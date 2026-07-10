@@ -10,13 +10,15 @@ interface RequestCardProps {
   onPress?: () => void;
 }
 
-const STATUS_CONFIG = {
-  analyzing: { label: "Analyzing", color: "#8A8A8A", icon: "cpu" as const },
-  broadcasting: { label: "Broadcasting", color: "#F59E0B", icon: "radio" as const },
-  receiving_offers: { label: "Offers Received", color: "#22C55E", icon: "inbox" as const },
-  accepted: { label: "Accepted", color: "#FF5500", icon: "check-circle" as const },
-  completed: { label: "Completed", color: "#22C55E", icon: "check-circle" as const },
-  cancelled: { label: "Cancelled", color: "#8A8A8A", icon: "x-circle" as const },
+const STATUS_CONFIG: Record<string, { label: string; color: string; icon: keyof typeof Feather.glyphMap }> = {
+  analyzing: { label: "Analyzing", color: "#8A8A8A", icon: "cpu" },
+  broadcasting: { label: "Broadcasting", color: "#F59E0B", icon: "radio" },
+  receiving_offers: { label: "Offers Received", color: "#22C55E", icon: "inbox" },
+  accepted: { label: "Accepted", color: "#FF5A1F", icon: "check-circle" },
+  in_progress: { label: "In Progress", color: "#246BFD", icon: "clock" },
+  scheduled: { label: "Scheduled", color: "#8B5CF6", icon: "calendar" },
+  completed: { label: "Completed", color: "#22C55E", icon: "check-circle" },
+  cancelled: { label: "Cancelled", color: "#8A8A8A", icon: "x-circle" },
 };
 
 function formatTime(iso: string): string {

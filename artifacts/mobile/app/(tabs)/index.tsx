@@ -1,8 +1,8 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useState } from "react";
 import {
-  FlatList,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -10,162 +10,182 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Feather } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { useColors } from "@/hooks/useColors";
 import { useTorchy } from "@/context/TorchyContext";
-import MessageBubble from "@/components/MessageBubble";
-import type { ChatMessage } from "@/context/TorchyContext";
-
-const SUGGESTIONS = [
-  "My kitchen sink is leaking badly",
-  "My car won't start this morning",
-  "I need my apartment cleaned tomorrow",
-  "Power outlet stopped working",
-];
+import { ServiceCard } from "@/components/cards/ServiceCard";
+import { StatusBadge } from "@/components/feedback/StatusBadge";
+import { SERVICES, SUGGESTION_CHIPS } from "@/data/services";
+import Colors from "@/constants/colors";
 
 export default function HomeScreen() {
-  const colors = useColors();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { messages, isAnalyzing, sendRequest } = useTorchy();
-  const [inputText, setInputText] = useState("");
-  const flatListRef = useRef<FlatList>(null);
-
-  const handleSend = useCallback(async () => {
-    const text = inputText.trim();
-    if (!text || isAnalyzing) return;
-    setInputText("");
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    sendRequest(text);
-  }, [inputText, isAnalyzing, sendRequest]);
-
-  const handleSuggestion = useCallback(
-    async (text: string) => {
-      if (isAnalyzing) return;
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      sendRequest(text);
-    },
-    [isAnalyzing, sendRequest]
-  );
-
-  const renderMessage = useCallback(
-    ({ item }: { item: ChatMessage }) => (
-      <MessageBubble message={item} />
-    ),
-    []
-  );
-
-  const isEmpty = messages.length === 0;
+  const { sendRequest, requests, isAnalyzing } = useTorchy();
+  const [inputText, setInputText] = useState("My kitchen sink has been leaking since this morning and water is everywhere.");
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
-  const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+
+  const handleSubmit = async (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed || isAnalyzing) return;
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const rid = await sendRequest(trimmed);
+    setInputText("");
+    router.push({ pathname: "/analysis", params: { requestId: rid ?? "" } });
+  };
+
+  const recentRequests = requests.slice(0, 3);
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      behavior="padding"
-      keyboardVerticalOffset={0}
+    <ScrollView
+      style={[styles.container, { backgroundColor: Colors.light.background }]}
+      contentContainerStyle={{ paddingBottom: 120 }}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
     >
-      <View style={[styles.header, { paddingTop: topPad + 12, borderBottomColor: colors.border }]}>
-        <View style={styles.logoRow}>
-          <View style={[styles.logoIcon, { backgroundColor: colors.primary }]}>
-            <Feather name="zap" size={16} color="#fff" />
+      {/* Header */}
+      <View style={[styles.header, { paddingTop: topPad + 16 }]}>
+        <View style={styles.headerLeft}>
+          <View style={[styles.logoIcon, { backgroundColor: Colors.light.primary }]}>
+            <Feather name="zap" size={14} color="#fff" />
           </View>
-          <Text style={[styles.logoText, { color: colors.foreground }]}>Torchy</Text>
+          <View>
+            <Text style={styles.greeting}>Hi, Nawaf 👋</Text>
+            <Text style={styles.greetingSub}>Tell us. We'll handle the rest.</Text>
+          </View>
         </View>
-        <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
-          Describe what you need
+        <Pressable style={styles.bellBtn}>
+          <Feather name="bell" size={20} color={Colors.light.navy} />
+        </Pressable>
+      </View>
+
+      {/* Headline */}
+      <View style={styles.headlineSection}>
+        <Text style={styles.headline}>What can we help{"\n"}you with today?</Text>
+        <Text style={styles.headlineSub}>
+          Describe your problem naturally and we'll take care of the rest.
         </Text>
       </View>
 
-      {isEmpty ? (
-        <View style={styles.emptyState}>
-          <View style={[styles.emptyIconWrap, { backgroundColor: colors.primary + "18" }]}>
-            <Feather name="zap" size={32} color={colors.primary} />
-          </View>
-          <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
-            What do you need help with?
-          </Text>
-          <Text style={[styles.emptySubtitle, { color: colors.mutedForeground }]}>
-            Describe your problem and nearby businesses will compete for your job
-          </Text>
-          <View style={styles.suggestionsGrid}>
-            {SUGGESTIONS.map((s) => (
-              <Pressable
-                key={s}
-                onPress={() => handleSuggestion(s)}
-                style={[styles.suggestion, { backgroundColor: colors.card, borderColor: colors.border }]}
-              >
-                <Text style={[styles.suggestionText, { color: colors.foreground }]} numberOfLines={2}>
-                  {s}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      ) : (
-        <FlatList
-          ref={flatListRef}
-          data={[...messages].reverse()}
-          keyExtractor={(item) => item.id}
-          renderItem={renderMessage}
-          inverted
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          ListHeaderComponent={
-            isAnalyzing ? (
-              <View style={[styles.typingRow, { paddingHorizontal: 16 }]}>
-                <View style={[styles.torchyAvatar, { backgroundColor: colors.primary }]}>
-                  <Feather name="zap" size={14} color="#fff" />
-                </View>
-                <View style={[styles.typingBubble, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                  <ActivityIndicator size="small" color={colors.primary} />
-                  <Text style={[styles.typingText, { color: colors.mutedForeground }]}>
-                    Analyzing your request...
-                  </Text>
-                </View>
-              </View>
-            ) : null
-          }
+      {/* AI request card */}
+      <View style={styles.requestCard}>
+        <TextInput
+          style={styles.requestInput}
+          value={inputText}
+          onChangeText={setInputText}
+          placeholder="Describe what happened…"
+          placeholderTextColor={Colors.light.mutedForeground}
+          multiline
+          maxLength={500}
         />
-      )}
-
-      <View style={[styles.inputBar, { backgroundColor: colors.background, paddingBottom: bottomPad + 8, borderTopColor: colors.border }]}>
-        <View style={[styles.inputWrap, { backgroundColor: colors.input, borderColor: colors.border }]}>
-          <TextInput
-            style={[styles.input, { color: colors.foreground }]}
-            placeholder="Describe your problem..."
-            placeholderTextColor={colors.mutedForeground}
-            value={inputText}
-            onChangeText={setInputText}
-            multiline
-            maxLength={500}
-            onSubmitEditing={handleSend}
-            returnKeyType="send"
-          />
+        <View style={styles.requestActions}>
+          <View style={styles.requestLeft}>
+            <Pressable style={styles.iconBtn}>
+              <Feather name="mic" size={18} color={Colors.light.mutedForeground} />
+            </Pressable>
+            <Pressable style={styles.iconBtn}>
+              <Feather name="camera" size={18} color={Colors.light.mutedForeground} />
+            </Pressable>
+          </View>
           <Pressable
-            onPress={handleSend}
+            onPress={() => handleSubmit(inputText)}
             disabled={!inputText.trim() || isAnalyzing}
-            style={[
-              styles.sendBtn,
-              { backgroundColor: inputText.trim() && !isAnalyzing ? colors.primary : colors.secondary },
-            ]}
+            style={[styles.submitBtn, { backgroundColor: inputText.trim() && !isAnalyzing ? Colors.light.primary : Colors.light.border }]}
           >
             {isAnalyzing ? (
-              <ActivityIndicator size="small" color={colors.mutedForeground} />
+              <ActivityIndicator size="small" color="#fff" />
             ) : (
-              <Feather
-                name="arrow-up"
-                size={18}
-                color={inputText.trim() ? "#fff" : colors.mutedForeground}
-              />
+              <Feather name="arrow-up" size={18} color="#fff" />
             )}
           </Pressable>
         </View>
       </View>
-    </KeyboardAvoidingView>
+
+      {/* Suggestion chips */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll} contentContainerStyle={styles.chips}>
+        {SUGGESTION_CHIPS.map((chip) => (
+          <Pressable
+            key={chip}
+            onPress={() => handleSubmit(chip)}
+            style={({ pressed }) => [styles.chip, { opacity: pressed ? 0.8 : 1 }]}
+          >
+            <Text style={styles.chipText} numberOfLines={1}>{chip}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+
+      {/* Popular services */}
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Popular services</Text>
+          <Pressable>
+            <Text style={[styles.seeAll, { color: Colors.light.primary }]}>See all</Text>
+          </Pressable>
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.servicesRow}>
+          {SERVICES.map((svc) => (
+            <ServiceCard key={svc.id} service={svc} onPress={() => handleSubmit(`I need a ${svc.name.toLowerCase()} service`)} />
+          ))}
+        </ScrollView>
+      </View>
+
+      {/* Recent requests */}
+      {recentRequests.length > 0 && (
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Recent requests</Text>
+            <Pressable onPress={() => router.push("/(tabs)/jobs")}>
+              <Text style={[styles.seeAll, { color: Colors.light.primary }]}>See all</Text>
+            </Pressable>
+          </View>
+          <View style={styles.recentList}>
+            {recentRequests.map((req) => (
+              <View key={req.id} style={styles.recentCard}>
+                <View style={styles.recentLeft}>
+                  <View style={[styles.recentDot, { backgroundColor: Colors.light.primary + "20" }]}>
+                    <Feather name="zap" size={14} color={Colors.light.primary} />
+                  </View>
+                  <View style={styles.recentInfo}>
+                    <Text style={styles.recentTitle} numberOfLines={1}>{req.summary || req.userMessage}</Text>
+                    <Text style={styles.recentService}>{req.serviceType}</Text>
+                  </View>
+                </View>
+                <StatusBadge status={req.status} size="sm" />
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
+
+      {/* Sample recent requests when no real ones */}
+      {recentRequests.length === 0 && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Sample requests</Text>
+          <View style={styles.recentList}>
+            {[
+              { title: "Kitchen sink leaking", service: "Plumbing", status: "completed" },
+              { title: "AC not cooling", service: "AC Repair", status: "receiving_offers" },
+              { title: "Apartment cleaning", service: "Cleaning", status: "scheduled" },
+            ].map((item, i) => (
+              <View key={i} style={styles.recentCard}>
+                <View style={styles.recentLeft}>
+                  <View style={[styles.recentDot, { backgroundColor: Colors.light.primary + "20" }]}>
+                    <Feather name="zap" size={14} color={Colors.light.primary} />
+                  </View>
+                  <View style={styles.recentInfo}>
+                    <Text style={styles.recentTitle}>{item.title}</Text>
+                    <Text style={styles.recentService}>{item.service}</Text>
+                  </View>
+                </View>
+                <StatusBadge status={item.status} size="sm" />
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
+    </ScrollView>
   );
 }
 
@@ -174,135 +194,190 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 20,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    gap: 2,
-  },
-  logoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  logoIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logoText: {
-    fontSize: 20,
-    fontFamily: "Inter_700Bold",
-  },
-  subtitle: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 24,
-    gap: 16,
-  },
-  emptyIconWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  emptyTitle: {
-    fontSize: 20,
-    fontFamily: "Inter_600SemiBold",
-    textAlign: "center",
-  },
-  emptySubtitle: {
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-    textAlign: "center",
-    lineHeight: 22,
-    maxWidth: 280,
-  },
-  suggestionsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    justifyContent: "center",
-    marginTop: 8,
-  },
-  suggestion: {
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    maxWidth: 180,
-  },
-  suggestionText: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    lineHeight: 18,
-  },
-  listContent: {
-    paddingTop: 16,
     paddingBottom: 8,
   },
-  typingRow: {
+  headerLeft: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 8,
-    marginBottom: 10,
+    alignItems: "center",
+    gap: 10,
   },
-  torchyAvatar: {
-    width: 28,
-    height: 28,
+  logoIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  greeting: {
+    fontSize: 17,
+    fontFamily: "Inter_700Bold",
+    color: Colors.light.navy,
+  },
+  greetingSub: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.mutedForeground,
+  },
+  bellBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: Colors.light.card,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+  },
+  headlineSection: {
+    paddingHorizontal: 20,
+    paddingVertical: 20,
+    gap: 8,
+  },
+  headline: {
+    fontSize: 28,
+    fontFamily: "Inter_700Bold",
+    color: Colors.light.navy,
+    lineHeight: 36,
+  },
+  headlineSub: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.mutedForeground,
+    lineHeight: 22,
+  },
+  requestCard: {
+    marginHorizontal: 16,
+    backgroundColor: Colors.light.card,
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: Colors.light.border,
+    gap: 12,
+    shadowColor: Colors.light.navy,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  requestInput: {
+    fontSize: 15,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.navy,
+    minHeight: 64,
+    maxHeight: 120,
+    lineHeight: 22,
+  },
+  requestActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  requestLeft: {
+    flexDirection: "row",
+    gap: 4,
+  },
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: Colors.light.input,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  submitBtn: {
+    width: 44,
+    height: 44,
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 2,
   },
-  typingBubble: {
+  chipsScroll: {
+    marginTop: 12,
+  },
+  chips: {
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 100,
+    backgroundColor: Colors.light.card,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    marginRight: 8,
+  },
+  chipText: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.navy,
+  },
+  section: {
+    marginTop: 28,
+    paddingHorizontal: 20,
+    gap: 14,
+  },
+  sectionHeader: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    borderRadius: 18,
+    justifyContent: "space-between",
+  },
+  sectionTitle: {
+    fontSize: 17,
+    fontFamily: "Inter_700Bold",
+    color: Colors.light.navy,
+  },
+  seeAll: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+  },
+  servicesRow: {
+    gap: 0,
+  },
+  recentList: {
+    backgroundColor: Colors.light.card,
+    borderRadius: 16,
     borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    borderColor: Colors.light.border,
+    overflow: "hidden",
   },
-  typingText: {
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-  },
-  inputBar: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    borderTopWidth: 1,
-  },
-  inputWrap: {
+  recentCard: {
     flexDirection: "row",
-    alignItems: "flex-end",
-    borderRadius: 24,
-    borderWidth: 1,
-    paddingLeft: 16,
-    paddingRight: 6,
-    paddingVertical: 6,
-    gap: 8,
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.light.border,
   },
-  input: {
+  recentLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
     flex: 1,
-    fontSize: 15,
-    fontFamily: "Inter_400Regular",
-    maxHeight: 100,
-    paddingTop: 4,
-    paddingBottom: 4,
   },
-  sendBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  recentDot: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
+  },
+  recentInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  recentTitle: {
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+    color: Colors.light.navy,
+  },
+  recentService: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.mutedForeground,
   },
 });

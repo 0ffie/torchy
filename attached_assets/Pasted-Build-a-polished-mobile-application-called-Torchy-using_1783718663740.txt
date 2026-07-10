@@ -1,0 +1,804 @@
+Build a polished mobile application called **Torchy** using **React Native with Expo and TypeScript**.
+
+Torchy is an AI-powered local-services marketplace. Users describe a real-world problem in natural language, and the app identifies the service they need, matches them with nearby businesses, collects offers, and lets them choose the best provider.
+
+Replicate the visual concept and user flow described below as closely as possible.
+
+# Core Product Experience
+
+The app should feel like a combination of:
+
+* ChatGPT for describing a problem
+* Uber for live service tracking
+* Airbnb for comparing trusted providers
+* Apple for visual simplicity and polish
+
+The design must be minimalist, premium, spacious, modern, and easy to understand.
+
+Do not make the interface look crowded, overly colorful, childish, or like a generic template.
+
+# Technology
+
+Use:
+
+* React Native
+* Expo
+* TypeScript
+* Expo Router
+* React Native Safe Area Context
+* React Native Reanimated for smooth animations
+* Expo Linear Gradient where needed
+* Expo Vector Icons
+* Zustand or React Context for app state
+* AsyncStorage for local persistence
+* Mock data for the first working version
+* A structure that can later connect to Supabase, Firebase, OpenAI, Stripe, and Google Maps
+
+The app must run properly with:
+
+```bash
+npx expo start
+```
+
+Create clean, reusable, well-organized components.
+
+# Brand Identity
+
+App name:
+
+**Torchy**
+
+Tagline:
+
+**Tell us. We’ll handle the rest.**
+
+Primary colors:
+
+* Deep navy: `#0B132B`
+* Bright orange: `#FF5A1F`
+* Warm amber: `#FFB020`
+* White: `#FFFFFF`
+* Light background: `#F6F7FA`
+* Soft gray: `#8A94A6`
+* Success green: `#22C55E`
+* Blue accent: `#246BFD`
+
+Use orange mainly for primary actions, highlights, active navigation icons, and important status indicators.
+
+Use dark navy for headings, text, and premium dark-mode surfaces.
+
+# Logo
+
+Create a simple placeholder logo component based on this idea:
+
+* A bold letter “T”
+* A small curved flame shape above or flowing from the upper part of the T
+* Minimal and geometric
+* Navy and orange
+* Suitable for an App Store icon
+
+Do not use a Tinder-style flame.
+
+# Typography
+
+Use a clean modern sans-serif typeface.
+
+Recommended:
+
+* Inter
+* Manrope
+* SF Pro-style system fonts
+
+Use:
+
+* Large bold headlines
+* Medium-weight section titles
+* Regular body text
+* Smaller muted secondary text
+
+Maintain strong visual hierarchy.
+
+# Navigation
+
+Create bottom-tab navigation for the customer app with five tabs:
+
+1. Home
+2. Jobs
+3. New Request
+4. Messages
+5. Profile
+
+The center “New Request” tab should appear as a floating circular orange button with a plus icon.
+
+Create a separate business dashboard route that can be accessed from the profile page using a button called:
+
+**Switch to Business Preview**
+
+# Screen 1: Welcome and Onboarding
+
+Create three onboarding slides.
+
+Slide 1:
+
+Headline:
+
+**Describe what you need**
+
+Text:
+
+Tell Torchy what happened in your own words.
+
+Visual:
+
+A simple chat bubble with a microphone icon.
+
+Slide 2:
+
+Headline:
+
+**Receive offers quickly**
+
+Text:
+
+Nearby trusted businesses compete to help you.
+
+Visual:
+
+Three provider cards appearing around a location pin.
+
+Slide 3:
+
+Headline:
+
+**Choose the best one**
+
+Text:
+
+Compare price, rating, and arrival time before accepting.
+
+Visual:
+
+A comparison card with a checkmark.
+
+Buttons:
+
+* Continue
+* Skip
+* Get Started
+
+Save onboarding completion locally using AsyncStorage.
+
+# Screen 2: Customer Home
+
+Create a clean white or very light-gray screen.
+
+Top section:
+
+* Greeting: “Hi, Nawaf”
+* Small waving-hand symbol
+* Notification bell icon
+
+Main headline:
+
+**What can we help you with today?**
+
+Subtext:
+
+Describe your problem naturally and we’ll take care of the rest.
+
+Create a large rounded AI request card.
+
+Inside it:
+
+* Multiline text input
+* Placeholder: “Describe what happened…”
+* Microphone button
+* Camera or image-upload button
+* Orange submit arrow button
+
+Pre-fill the demo request with:
+
+“My kitchen sink has been leaking since this morning and water is everywhere.”
+
+Below it, display selectable suggestion chips:
+
+* My car won’t start
+* I need someone to clean my apartment
+* My AC is not cooling
+* I need a birthday cake tonight
+
+Add a section titled:
+
+**Popular services**
+
+Display horizontal rounded service cards for:
+
+* Plumbing
+* Electrical
+* Cleaning
+* Car repair
+* AC repair
+* Moving
+
+Each card should have a simple icon, title, and soft colored background.
+
+Add another section:
+
+**Recent requests**
+
+Include sample requests with status labels:
+
+* Kitchen sink leaking — Completed
+* AC not cooling — Waiting for offers
+* Apartment cleaning — Scheduled
+
+# Screen 3: AI Analysis
+
+When the user submits a problem, navigate to an animated AI analysis screen.
+
+Show the Torchy icon in the center with soft expanding rings or pulses around it.
+
+Headline:
+
+**Analyzing your request…**
+
+Show animated progress steps:
+
+1. Understanding your problem
+2. Identifying the service
+3. Checking urgency
+4. Finding nearby businesses
+5. Sending your request
+
+For the plumbing example, show:
+
+* Service: Plumbing
+* Urgency: High
+* Location: Near you
+
+Mark completed steps with green checkmarks.
+
+Show this helpful card near the bottom:
+
+**Tip: Add a photo to receive more accurate offers.**
+
+After around 3 to 5 seconds, automatically navigate to the offers screen.
+
+Include a visible button called:
+
+**View Matches Now**
+
+This button should allow the user to skip the animation.
+
+# Screen 4: Offers List
+
+Header:
+
+**Offers for your request**
+
+Subheading:
+
+Kitchen sink leaking
+
+Display a simple map preview at the top.
+
+The map may be a styled placeholder for the MVP, but it should visually contain:
+
+* Light road lines
+* Location pins
+* User location marker
+* Business markers
+
+Below the map, create filter chips:
+
+* Best Match
+* Lowest Price
+* Fastest Arrival
+* Highest Rated
+
+Show provider offer cards.
+
+Each offer card must include:
+
+* Business logo or avatar
+* Business name
+* Verified badge
+* Star rating
+* Number of reviews
+* Price
+* Estimated arrival time
+* Distance
+* Short service summary
+* “View Offer” button
+
+Use this sample data:
+
+Provider 1:
+
+* FixIt Plumbing
+* Rating: 4.8
+* Reviews: 230
+* Price: QAR 120
+* Arrival: 20 minutes
+* Distance: 2.3 km
+* Verified: Yes
+
+Provider 2:
+
+* AquaFlow Services
+* Rating: 4.6
+* Reviews: 180
+* Price: QAR 95
+* Arrival: 45 minutes
+* Distance: 3.7 km
+* Verified: Yes
+
+Provider 3:
+
+* PlumbPro
+* Rating: 4.9
+* Reviews: 220
+* Price: QAR 150
+* Arrival: 10 minutes
+* Distance: 4.1 km
+* Verified: Yes
+
+Highlight the recommended offer with:
+
+**Best Match**
+
+Allow filters to reorder the offers.
+
+# Screen 5: Offer Details
+
+Create a detailed provider page.
+
+Top section:
+
+* Business logo
+* Business name
+* Verified badge
+* Rating
+* Review count
+* Distance
+
+Main price section:
+
+* Large price
+* Estimated arrival time
+
+Create a section titled:
+
+**What’s included**
+
+For FixIt Plumbing, show:
+
+* Fix the leak
+* Inspect connected pipes
+* Test water flow
+* Clean the work area
+
+Create a provider message card:
+
+“Hello! We can fix this quickly. Our plumber is approximately 20 minutes away from your location.”
+
+Add a section:
+
+**Why choose this provider**
+
+Include:
+
+* Verified business
+* Fast response
+* Highly rated
+* Transparent pricing
+
+Bottom fixed action area:
+
+Primary button:
+
+**Accept Offer**
+
+Secondary button:
+
+**Chat First**
+
+When Accept Offer is pressed, display a confirmation modal containing:
+
+* Provider name
+* Total price
+* Estimated arrival
+* Payment method
+* Confirm Booking button
+
+# Screen 6: Job Tracking and Chat
+
+Create a live job screen titled:
+
+**Job in Progress**
+
+Show:
+
+* Provider name
+* Service category
+* Current status
+* Estimated arrival time
+
+Display a large map card with:
+
+* Customer location
+* Provider vehicle or technician marker
+* Route line
+* Destination marker
+
+Mock the provider moving closer by updating the estimated arrival time.
+
+Initial arrival time:
+
+18 minutes
+
+Add a status timeline:
+
+* Offer accepted
+* Provider on the way
+* Provider arrived
+* Work started
+* Job completed
+
+Below the map, create an embedded chat interface.
+
+Sample messages:
+
+Provider:
+
+“On my way! I’ll be there in about 18 minutes.”
+
+Customer:
+
+“Perfect, thank you.”
+
+Include:
+
+* Message input
+* Send button
+* Camera button
+* Call-provider button
+
+Add a prominent emergency-style but non-alarming button:
+
+**Contact Provider**
+
+# Screen 7: Job Completion and Review
+
+Create a success screen with a soft green background accent.
+
+Show a large animated green checkmark.
+
+Headline:
+
+**Job Completed!**
+
+Subheading:
+
+How was your experience?
+
+Create rating rows for:
+
+* Quality of work
+* Communication
+* Punctuality
+* Professionalism
+
+Each row should allow a 1-to-5-star rating.
+
+Add a multiline comment box.
+
+Placeholder:
+
+“Share your experience…”
+
+Add a button:
+
+**Submit Review**
+
+After submission, display:
+
+“Thank you! Your review helps improve the Torchy community.”
+
+# Jobs Screen
+
+Create segmented tabs:
+
+* Active
+* Scheduled
+* Completed
+* Cancelled
+
+Each job card should show:
+
+* Service category
+* Provider
+* Date and time
+* Price
+* Status
+* Thumbnail or icon
+
+Selecting a job should open its details.
+
+# Messages Screen
+
+Create a list of conversations.
+
+Each item should contain:
+
+* Provider avatar
+* Provider name
+* Latest message
+* Timestamp
+* Unread badge
+* Service category
+
+Tapping a conversation opens the chat screen.
+
+# Profile Screen
+
+Show:
+
+* Profile photo placeholder
+* Name: Nawaf
+* Location: Doha, Qatar
+* Average customer rating
+* Number of completed jobs
+
+Add menu items:
+
+* Personal information
+* Saved addresses
+* Payment methods
+* Notifications
+* Help and support
+* Privacy and security
+* Language
+* Dark mode
+* Switch to Business Preview
+* Log out
+
+# Business Dashboard Preview
+
+Create a dark-mode business dashboard.
+
+The business dashboard should visually feel premium and professional.
+
+Header:
+
+**Dashboard**
+
+Show a notification bell.
+
+Create an earnings card:
+
+* Earnings this week: QAR 1,250
+* Increase: +18%
+* Small line graph
+
+Create summary cards:
+
+* New Requests
+* Active Jobs
+* Messages
+* Earnings
+
+Create a section:
+
+**Recent Requests**
+
+Show sample requests:
+
+1. Kitchen sink leaking
+
+   * Plumbing
+   * 2 minutes ago
+   * 1.2 km away
+
+2. AC not cooling
+
+   * AC repair
+   * 5 minutes ago
+   * 2.4 km away
+
+3. Electrical issue
+
+   * Electrical
+   * 10 minutes ago
+   * 3.1 km away
+
+Each request should have:
+
+* View button
+* Send Offer button
+* Decline button
+
+Create business bottom navigation:
+
+* Dashboard
+* Requests
+* Jobs
+* Earnings
+* Profile
+
+# Reusable Components
+
+Create reusable components for:
+
+* PrimaryButton
+* SecondaryButton
+* AppHeader
+* ServiceCard
+* OfferCard
+* JobCard
+* ProviderAvatar
+* RatingStars
+* FilterChip
+* StatusBadge
+* MessageBubble
+* ProgressStep
+* EmptyState
+* ConfirmationModal
+* ToastNotification
+* BottomSheet
+* MapPlaceholder
+* LoadingSkeleton
+
+# Animations
+
+Use smooth, subtle animations.
+
+Include:
+
+* AI logo pulse
+* Expanding analysis rings
+* Offer cards fading and sliding into view
+* Button press scaling
+* Screen transitions
+* Animated success checkmark
+* Star-rating interaction
+* Loading skeletons
+* Floating center navigation button
+
+Avoid excessive motion.
+
+# Responsive Design
+
+The app should look polished on common iPhone and Android screen sizes.
+
+Use:
+
+* Safe areas
+* Responsive spacing
+* Scroll views
+* Keyboard avoidance
+* Proper touch targets
+* No clipped text
+* No overflowing cards
+
+# Accessibility
+
+Add:
+
+* Accessible labels
+* Clear button states
+* High contrast
+* Readable font sizes
+* Large touch targets
+* Support for dynamic text where practical
+
+# Functional Requirements
+
+The prototype must be interactive.
+
+The user should be able to:
+
+* Complete onboarding
+* Enter or select a problem
+* Submit the request
+* Watch the AI analysis
+* View offers
+* Sort offers
+* Open an offer
+* Accept an offer
+* Confirm booking
+* Track the provider
+* Send chat messages
+* Complete the job
+* Submit a review
+* View job history
+* Open profile settings
+* Switch into the business dashboard preview
+
+Use mock data and simulated delays where a real backend is not yet connected.
+
+# Project Architecture
+
+Organize the code approximately like this:
+
+```text
+app/
+  _layout.tsx
+  onboarding.tsx
+  analysis.tsx
+  offers.tsx
+  offer-details.tsx
+  tracking.tsx
+  review.tsx
+  business/
+    dashboard.tsx
+    requests.tsx
+    jobs.tsx
+    earnings.tsx
+    profile.tsx
+  (tabs)/
+    _layout.tsx
+    home.tsx
+    jobs.tsx
+    new-request.tsx
+    messages.tsx
+    profile.tsx
+
+components/
+  buttons/
+  cards/
+  navigation/
+  feedback/
+  forms/
+  maps/
+  chat/
+
+constants/
+  colors.ts
+  typography.ts
+  spacing.ts
+
+data/
+  offers.ts
+  jobs.ts
+  messages.ts
+  services.ts
+
+store/
+  useAppStore.ts
+
+types/
+  index.ts
+```
+
+# Code Quality
+
+Requirements:
+
+* Use TypeScript interfaces
+* Avoid duplicated code
+* Create reusable design tokens
+* Add clear comments where useful
+* Handle empty states
+* Handle loading states
+* Handle simple errors
+* Avoid broken navigation
+* Avoid placeholder screens with no content
+* Do not generate a plain website
+* Build a real mobile app interface using React Native and Expo
+
+# Final Result
+
+The finished prototype should demonstrate the full Torchy customer journey:
+
+1. User describes a problem.
+2. AI analyzes the request.
+3. Nearby businesses send offers.
+4. User compares and accepts an offer.
+5. User tracks and chats with the provider.
+6. Job is completed.
+7. User submits a review.
+
+The app should look credible enough to present to investors, early business partners, and potential users.
+
+Start by creating the complete project structure, design system, navigation, mock data, and all main screens. Then connect the screens into a functional end-to-end demo.

@@ -27,7 +27,7 @@ export interface ServiceRequest {
   urgency: Urgency;
   summary: string;
   followUpQuestion: string | null;
-  status: "analyzing" | "broadcasting" | "receiving_offers" | "accepted" | "completed" | "cancelled";
+  status: "analyzing" | "broadcasting" | "receiving_offers" | "accepted" | "in_progress" | "completed" | "cancelled" | "scheduled";
   offers: BusinessOffer[];
   acceptedOfferId?: string;
   createdAt: string;
@@ -48,7 +48,7 @@ interface TorchyContextValue {
   activeRequestId: string | null;
   isAnalyzing: boolean;
   addMessage: (msg: Omit<ChatMessage, "id" | "createdAt">) => ChatMessage;
-  sendRequest: (userMessage: string) => Promise<void>;
+  sendRequest: (userMessage: string) => Promise<string>;
   acceptOffer: (requestId: string, offerId: string) => void;
   cancelRequest: (requestId: string) => void;
   clearMessages: () => void;
@@ -57,8 +57,8 @@ interface TorchyContextValue {
 
 const TorchyContext = createContext<TorchyContextValue | null>(null);
 
-const STORAGE_KEY = "torchy_requests";
-const MESSAGES_KEY = "torchy_messages";
+const STORAGE_KEY = "torchy_requests_v2";
+const MESSAGES_KEY = "torchy_messages_v2";
 
 function generateId(): string {
   return Date.now().toString() + Math.random().toString(36).substring(2, 9);
@@ -122,14 +122,32 @@ export function TorchyProvider({ children }: { children: React.ReactNode }) {
   );
 
   const sendRequest = useCallback(
-    async (userMessage: string) => {
-      if (isAnalyzing) return;
+    async (userMessage: string): Promise<string> => {
+      const requestId = generateId();
+      if (isAnalyzing) return requestId;
       setIsAnalyzing(true);
-
-      addMessage({ role: "user", content: userMessage, type: "text" });
 
       const domain = process.env.EXPO_PUBLIC_DOMAIN;
       const baseUrl = domain ? `https://${domain}` : "";
+
+      const newRequest: ServiceRequest = {
+        id: requestId,
+        userMessage,
+        serviceType: "General Service",
+        urgency: "medium",
+        summary: userMessage,
+        followUpQuestion: null,
+        status: "broadcasting",
+        offers: [],
+        createdAt: new Date().toISOString(),
+      };
+
+      setRequests((prev) => {
+        const updated = [newRequest, ...prev];
+        persistRequests(updated);
+        return updated;
+      });
+      setActiveRequestId(requestId);
 
       try {
         const response = await fetch(`${baseUrl}/api/ai/analyze`, {
@@ -141,36 +159,21 @@ export function TorchyProvider({ children }: { children: React.ReactNode }) {
         if (!response.ok) throw new Error("Analysis failed");
         const data = await response.json();
 
-        const requestId = generateId();
-        const newRequest: ServiceRequest = {
-          id: requestId,
-          userMessage,
-          serviceType: data.serviceType ?? "General Service",
-          urgency: data.urgency ?? "medium",
-          summary: data.summary ?? userMessage,
-          followUpQuestion: data.followUpQuestion ?? null,
-          status: "broadcasting",
-          offers: [],
-          createdAt: new Date().toISOString(),
-        };
-
         setRequests((prev) => {
-          const updated = [newRequest, ...prev];
+          const updated = prev.map((r) =>
+            r.id === requestId
+              ? {
+                  ...r,
+                  serviceType: data.serviceType ?? r.serviceType,
+                  urgency: data.urgency ?? r.urgency,
+                  summary: data.summary ?? r.summary,
+                  followUpQuestion: data.followUpQuestion ?? null,
+                  status: "broadcasting" as const,
+                }
+              : r
+          );
           persistRequests(updated);
           return updated;
-        });
-        setActiveRequestId(requestId);
-
-        addMessage({
-          role: "assistant",
-          content: JSON.stringify({
-            serviceType: data.serviceType,
-            urgency: data.urgency,
-            summary: data.summary,
-            followUpQuestion: data.followUpQuestion,
-          }),
-          type: "analysis",
-          requestId,
         });
 
         setTimeout(() => {
@@ -184,26 +187,23 @@ export function TorchyProvider({ children }: { children: React.ReactNode }) {
               persistRequests(updated);
               return updated;
             });
-
-            addMessage({
-              role: "assistant",
-              content: `${data.offers.length} businesses responded to your request.`,
-              type: "offer_update",
-              requestId,
-            });
           }
         }, 2500);
-      } catch (err) {
-        addMessage({
-          role: "assistant",
-          content: "Sorry, I couldn't analyze your request right now. Please try again.",
-          type: "text",
+      } catch (_) {
+        setRequests((prev) => {
+          const updated = prev.map((r) =>
+            r.id === requestId ? { ...r, status: "receiving_offers" as const } : r
+          );
+          persistRequests(updated);
+          return updated;
         });
       } finally {
         setIsAnalyzing(false);
       }
+
+      return requestId;
     },
-    [isAnalyzing, addMessage, persistRequests]
+    [isAnalyzing, persistRequests]
   );
 
   const acceptOffer = useCallback(

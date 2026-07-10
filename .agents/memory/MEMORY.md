@@ -1,0 +1,3 @@
+- [Torchy nav architecture](torchy-nav.md) — 5-tab layout with floating center button; stack routes for analysis/offers/offer-details/tracking/review/business-dashboard
+- [TorchyContext sendRequest](torchy-context.md) — sendRequest now returns Promise<string> (the requestId); callers navigate to /analysis?requestId=xxx after calling it
+- [Feather icon names](feather-icons.md) — "droplet" not "droplets"; always verify feather icon names before using
