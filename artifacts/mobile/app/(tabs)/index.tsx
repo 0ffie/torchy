@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import {
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -9,6 +10,7 @@ import {
   View,
   ActivityIndicator,
 } from "react-native";
+
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -16,6 +18,8 @@ import * as Haptics from "expo-haptics";
 import { useTorchy } from "@/context/TorchyContext";
 import { SUGGESTION_CHIPS } from "@/data/services";
 import Colors from "@/constants/colors";
+
+const LOGO = require("@/assets/images/torchy-logo.jpeg");
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -45,7 +49,12 @@ export default function HomeScreen() {
     >
       {/* Header */}
       <View style={[styles.header, { paddingTop: topPad + 12 }]}>
-        <Text style={styles.greeting}>Hi, Nawaf 👋</Text>
+        <View style={styles.logoRow}>
+          <View style={styles.logoWrap}>
+            <Image source={LOGO} style={styles.logoImg} resizeMode="contain" />
+          </View>
+          <Text style={styles.greeting}>Hi, Nawaf 👋</Text>
+        </View>
         <Pressable style={styles.bellBtn}>
           <Feather name="bell" size={20} color={Colors.light.navy} />
         </Pressable>
@@ -128,6 +137,27 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 20,
     paddingBottom: 4,
+  },
+  logoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  logoWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: "#fff",
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  logoImg: {
+    width: 32,
+    height: 32,
   },
   greeting: {
     fontSize: 15,

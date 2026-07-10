@@ -1,18 +1,22 @@
 import React, { useRef, useState } from "react";
 import {
   Dimensions,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import Colors from "@/constants/colors";
+
+const LOGO = require("@/assets/images/torchy-logo.jpeg");
 
 const { width } = Dimensions.get("window");
 export const ONBOARDING_KEY = "torchy_onboarded_v1";
@@ -66,6 +70,14 @@ export default function OnboardingScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom + 24 }]}>
+      {/* Brand header */}
+      <View style={styles.brandRow}>
+        <View style={styles.brandLogoWrap}>
+          <Image source={LOGO} style={styles.brandLogo} resizeMode="contain" />
+        </View>
+        <Text style={styles.brandName}>Torchy</Text>
+      </View>
+
       {/* Skip */}
       {!isLast && (
         <Pressable onPress={complete} style={styles.skipBtn}>
@@ -132,6 +144,35 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.light.background,
+  },
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 24,
+    paddingTop: 8,
+    paddingBottom: 4,
+  },
+  brandLogoWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: "#fff",
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  brandLogo: {
+    width: 36,
+    height: 36,
+  },
+  brandName: {
+    fontSize: 20,
+    fontFamily: "Inter_700Bold",
+    color: Colors.light.navy,
   },
   skipBtn: {
     position: "absolute",

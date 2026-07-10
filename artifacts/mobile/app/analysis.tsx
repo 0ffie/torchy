@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Animated,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -11,6 +12,8 @@ import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTorchy } from "@/context/TorchyContext";
 import Colors from "@/constants/colors";
+
+const LOGO = require("@/assets/images/torchy-logo.jpeg");
 
 const STEPS = [
   { label: "Identifying service", sub: "Plumbing" },
@@ -82,8 +85,7 @@ export default function AnalysisScreen() {
         <Animated.View style={[styles.ring2, { transform: [{ scale: ring2 }] }]} />
         <Animated.View style={[styles.ring1, { transform: [{ scale: ring1 }] }]} />
         <Animated.View style={[styles.logoCircle, { transform: [{ scale: pulseAnim }] }]}>
-          <Text style={styles.logoT}>T</Text>
-          <Text style={styles.logoFlame}>🔥</Text>
+          <Image source={LOGO} style={styles.logoImg} resizeMode="contain" />
         </Animated.View>
       </View>
 
@@ -187,29 +189,22 @@ const styles = StyleSheet.create({
     borderColor: Colors.light.navy + "07",
   },
   logoCircle: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: Colors.light.navy,
+    width: 88,
+    height: 88,
+    borderRadius: 22,
+    backgroundColor: "#fff",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: Colors.light.navy,
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3,
-    shadowRadius: 16,
+    shadowOpacity: 0.12,
+    shadowRadius: 20,
     elevation: 10,
+    overflow: "hidden",
   },
-  logoT: {
-    fontSize: 28,
-    fontFamily: "Inter_700Bold",
-    color: "#fff",
-    lineHeight: 32,
-    marginTop: 4,
-  },
-  logoFlame: {
-    position: "absolute",
-    top: -2,
-    fontSize: 14,
+  logoImg: {
+    width: 88,
+    height: 88,
   },
   title: {
     fontSize: 22,
