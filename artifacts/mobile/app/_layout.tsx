@@ -7,7 +7,7 @@ import {
 } from "@expo-google-fonts/inter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { setBaseUrl } from "@workspace/api-client-react";
-import { Stack, useRouter, useSegments } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -18,6 +18,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { TorchyProvider } from "@/context/TorchyContext";
 import { ProfileProvider } from "@/context/ProfileContext";
+import { BusinessProvider } from "@/context/BusinessContext";
 import { ONBOARDING_KEY } from "@/app/onboarding";
 
 if (process.env.EXPO_PUBLIC_DOMAIN) {
@@ -30,7 +31,6 @@ const queryClient = new QueryClient();
 
 function RootLayoutNav({ onboarded }: { onboarded: boolean }) {
   const router = useRouter();
-  const segments = useSegments();
 
   useEffect(() => {
     if (!onboarded) {
@@ -40,6 +40,7 @@ function RootLayoutNav({ onboarded }: { onboarded: boolean }) {
 
   return (
     <Stack screenOptions={{ headerShown: false, animation: "slide_from_right" }}>
+      {/* Consumer */}
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="onboarding" options={{ headerShown: false, animation: "fade" }} />
       <Stack.Screen name="analysis" options={{ headerShown: false, animation: "slide_from_right" }} />
@@ -47,7 +48,18 @@ function RootLayoutNav({ onboarded }: { onboarded: boolean }) {
       <Stack.Screen name="offer-details" options={{ headerShown: false }} />
       <Stack.Screen name="tracking" options={{ headerShown: false }} />
       <Stack.Screen name="review" options={{ headerShown: false }} />
+
+      {/* Business */}
       <Stack.Screen name="business/dashboard" options={{ headerShown: false, animation: "slide_from_bottom" }} />
+      <Stack.Screen name="business/create-business" options={{ headerShown: false, animation: "slide_from_right" }} />
+      <Stack.Screen name="business/jobs" options={{ headerShown: false, animation: "slide_from_right" }} />
+      <Stack.Screen name="business/earnings" options={{ headerShown: false, animation: "slide_from_right" }} />
+      <Stack.Screen name="business/business-profile" options={{ headerShown: false, animation: "slide_from_right" }} />
+      <Stack.Screen name="business/notifications" options={{ headerShown: false, animation: "slide_from_right" }} />
+      <Stack.Screen name="business/requests" options={{ headerShown: false, animation: "slide_from_right" }} />
+      <Stack.Screen name="business/request-detail" options={{ headerShown: false, animation: "slide_from_right" }} />
+
+      {/* Consumer profile sub-screens */}
       <Stack.Screen name="profile/personal-info" options={{ headerShown: false, animation: "slide_from_right" }} />
       <Stack.Screen name="profile/saved-addresses" options={{ headerShown: false, animation: "slide_from_right" }} />
       <Stack.Screen name="profile/payment-methods" options={{ headerShown: false, animation: "slide_from_right" }} />
@@ -94,11 +106,13 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <ProfileProvider>
             <TorchyProvider>
-              <GestureHandlerRootView style={{ flex: 1 }}>
-                <KeyboardProvider>
-                  <RootLayoutNav onboarded={onboarded} />
-                </KeyboardProvider>
-              </GestureHandlerRootView>
+              <BusinessProvider>
+                <GestureHandlerRootView style={{ flex: 1 }}>
+                  <KeyboardProvider>
+                    <RootLayoutNav onboarded={onboarded} />
+                  </KeyboardProvider>
+                </GestureHandlerRootView>
+              </BusinessProvider>
             </TorchyProvider>
           </ProfileProvider>
         </QueryClientProvider>

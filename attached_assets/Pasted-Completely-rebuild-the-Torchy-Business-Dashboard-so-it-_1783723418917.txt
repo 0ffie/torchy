@@ -1,0 +1,545 @@
+Completely rebuild the Torchy Business Dashboard so it functions as a real business management system instead of a static mockup.
+
+IMPORTANT:
+The dashboard must never display fake, demo, placeholder, or hardcoded information unless the app is explicitly running in Demo Mode. By default, the app should use real data only.
+
+──────────────────────────────
+1. BUSINESS PROFILE REQUIREMENT
+──────────────────────────────
+
+Do not automatically create a business for every user.
+
+Before loading the dashboard, check if the current authenticated user owns a business profile.
+
+If no business exists, DO NOT show:
+
+- Fake earnings
+- Fake requests
+- Fake jobs
+- Fake messages
+- Fake chart
+- Fake statistics
+
+Instead show a professional empty state:
+
+Title:
+Create your Business Profile
+
+Subtitle:
+Create your business to start receiving customer requests, sending offers, managing jobs, chatting with customers and tracking your earnings.
+
+Buttons:
+
+• Create Business
+• Return to Customer Mode
+
+Nothing else should appear until the business is created.
+
+──────────────────────────────
+2. BUSINESS PROFILE SYSTEM
+──────────────────────────────
+
+Create a real business profile system.
+
+The business should include:
+
+- Business Name
+- Logo
+- Description
+- Phone
+- Email
+- Categories
+- Service Radius
+- City
+- Country
+- Working Hours
+- Availability
+- Verification Status
+
+Everything should be editable.
+
+Persist the data.
+
+──────────────────────────────
+3. REMOVE ALL HARDCODED DATA
+──────────────────────────────
+
+Remove every fake value currently visible including:
+
+$1,250
+
++18%
+
+Kitchen sink leaking
+
+AC not cooling
+
+Electrical issue
+
+Fake timestamps
+
+Fake distances
+
+Fake unread messages
+
+Fake request counts
+
+Fake jobs
+
+Fake earnings graph
+
+Fake notifications
+
+Fake badges
+
+Replace everything with dynamic data.
+
+──────────────────────────────
+4. EARNINGS
+──────────────────────────────
+
+Earnings should only come from:
+
+Completed
+AND Paid
+Jobs belonging to the current business.
+
+If no completed paid jobs exist:
+
+Display:
+
+QAR 0
+
+NOT
+$1,250
+
+Do not hardcode any currency.
+
+Support the app's configured currency.
+
+──────────────────────────────
+5. WEEKLY CHANGE
+──────────────────────────────
+
+Calculate percentage change from previous week.
+
+If no previous data exists:
+
+Show:
+
+No previous data
+
+If both weeks equal zero:
+
+Show:
+
+0%
+
+Never hardcode +18%.
+
+──────────────────────────────
+6. CHART
+──────────────────────────────
+
+Generate the earnings graph from actual earnings.
+
+Monday
+Tuesday
+Wednesday
+Thursday
+Friday
+Saturday
+Sunday
+
+If there is no data:
+
+Show an empty graph or flat line with:
+
+No earnings this week.
+
+──────────────────────────────
+7. NEW REQUESTS
+──────────────────────────────
+
+Show only requests that:
+
+• Match the business category
+• Are inside service radius
+• Are still open
+• Have not been declined
+• Have not already received an offer from this business
+
+Calculate the badge dynamically.
+
+If zero:
+
+Show 0.
+
+──────────────────────────────
+8. RECENT REQUESTS
+──────────────────────────────
+
+Remove all sample requests.
+
+Display only real customer requests.
+
+Each request should show:
+
+Title
+
+Category
+
+Distance
+
+Created Time
+
+Urgency
+
+Approximate location
+
+Tap should open Request Details.
+
+──────────────────────────────
+9. REQUEST DETAILS
+──────────────────────────────
+
+When opening a request show:
+
+Customer description
+
+Photos
+
+Preferred time
+
+Urgency
+
+Category
+
+Approximate location
+
+Buttons:
+
+Send Offer
+
+Decline
+
+Message Customer (when permitted)
+
+──────────────────────────────
+10. SEND OFFER
+──────────────────────────────
+
+Create a real offer flow.
+
+Fields:
+
+Price
+
+Arrival Time
+
+Message
+
+Included Services
+
+Offer Expiration
+
+Save the offer.
+
+The customer should immediately receive it.
+
+The request disappears from New Requests for that business.
+
+──────────────────────────────
+11. DECLINE REQUEST
+──────────────────────────────
+
+Declining should:
+
+Ask for confirmation.
+
+Remove the request only for that business.
+
+Do not delete it globally.
+
+──────────────────────────────
+12. JOBS
+──────────────────────────────
+
+Jobs must only exist after a customer accepts an offer.
+
+Business job tabs:
+
+Pending
+
+Scheduled
+
+On The Way
+
+Arrived
+
+In Progress
+
+Completed
+
+Cancelled
+
+Allow valid status updates only.
+
+──────────────────────────────
+13. MESSAGES
+──────────────────────────────
+
+Messages should come only from:
+
+Real customers
+
+Real requests
+
+Real jobs
+
+Real offers
+
+Remove fake conversations.
+
+Unread badge must be calculated dynamically.
+
+──────────────────────────────
+14. EARNINGS SCREEN
+──────────────────────────────
+
+The Earnings tab should open a real page showing:
+
+This Week
+
+This Month
+
+Pending Payouts
+
+Completed Payouts
+
+Transaction History
+
+Net Earnings
+
+Fees
+
+Source Job
+
+No fake payment history.
+
+──────────────────────────────
+15. BUSINESS PROFILE PAGE
+──────────────────────────────
+
+The Profile tab should become a real business profile page.
+
+Allow editing:
+
+Business Name
+
+Description
+
+Logo
+
+Phone
+
+Email
+
+Categories
+
+Service Radius
+
+Working Hours
+
+Availability
+
+Verification
+
+Notifications
+
+Support
+
+Switch Back to Customer Mode
+
+Everything must work.
+
+──────────────────────────────
+16. MORE BUTTON
+──────────────────────────────
+
+The More shortcut must work.
+
+Either:
+
+Open a menu
+
+or
+
+Remove it.
+
+Do not leave inactive UI.
+
+──────────────────────────────
+17. NOTIFICATIONS
+──────────────────────────────
+
+Notification bell should open:
+
+Business Notifications
+
+Examples:
+
+New Request
+
+Offer Accepted
+
+New Message
+
+Payment Received
+
+Verification Updates
+
+Unread dot must be real.
+
+──────────────────────────────
+18. ALL BUTTONS MUST WORK
+──────────────────────────────
+
+Everything visible must be clickable.
+
+This includes:
+
+Dashboard Card
+
+Jobs
+
+Messages
+
+More
+
+Requests
+
+Notification Bell
+
+Bottom Navigation
+
+No frozen UI.
+
+──────────────────────────────
+19. COUNTS
+──────────────────────────────
+
+Every badge must come from real data.
+
+Examples:
+
+New Requests
+
+Messages
+
+Jobs
+
+Notifications
+
+No hardcoded numbers.
+
+──────────────────────────────
+20. EMPTY STATES
+──────────────────────────────
+
+Create proper empty states.
+
+No Business
+
+No Requests
+
+No Jobs
+
+No Messages
+
+No Earnings
+
+No Notifications
+
+Do not fill empty screens with fake data.
+
+──────────────────────────────
+21. DATA STORAGE
+──────────────────────────────
+
+Use the existing backend (Supabase/Firebase) if available.
+
+Otherwise persist everything locally using user-specific storage.
+
+Never mix users' data.
+
+──────────────────────────────
+22. SECURITY
+──────────────────────────────
+
+Only the owner of the business can see:
+
+Requests
+
+Jobs
+
+Messages
+
+Earnings
+
+Customers
+
+Offers
+
+Payouts
+
+Never expose another business's data.
+
+──────────────────────────────
+23. DESIGN
+──────────────────────────────
+
+Keep the existing visual design exactly as it is:
+
+Dark theme
+
+Orange accent
+
+Rounded cards
+
+Spacing
+
+Typography
+
+Animations
+
+Do not redesign the dashboard.
+
+Only replace fake content with real functionality.
+
+──────────────────────────────
+24. TEST
+──────────────────────────────
+
+Verify this flow:
+
+• User has no business → sees Create Business screen.
+• User creates business.
+• Dashboard starts at zero.
+• Customer submits request.
+• Matching request appears.
+• Business sends offer.
+• Customer accepts.
+• Job appears.
+• Customer sends message.
+• Messages update.
+• Job completes.
+• Payment recorded.
+• Earnings update.
+• Graph updates.
+• Restart app.
+• Data persists.
+• Log in as another business.
+• Previous business data is not visible.
+
+The final dashboard must behave exactly like a real production marketplace, with every value generated from actual business activity rather than hardcoded demo content.

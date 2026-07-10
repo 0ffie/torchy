@@ -1,3 +1,5 @@
 - [Torchy nav architecture](torchy-nav.md) — 5-tab layout with floating center button; stack routes for analysis/offers/offer-details/tracking/review/business-dashboard
 - [TorchyContext sendRequest](torchy-context.md) — sendRequest now returns Promise<string> (the requestId); callers navigate to /analysis?requestId=xxx after calling it
 - [Feather icon names](feather-icons.md) — "droplet" not "droplets"; always verify feather icon names before using
+- [Business context architecture](business-context.md) — BusinessProvider must be inside TorchyProvider; uses stable ownerId UUID for per-device data isolation.
+- [Expo Router typed routes](expo-router-typed-routes.md) — Tab routes like "/(tabs)/index" fail TS; use `"/" as any` to navigate to consumer root from business screens.

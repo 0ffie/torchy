@@ -11,6 +11,7 @@ export type Urgency = "low" | "medium" | "high" | "emergency";
 
 export interface BusinessOffer {
   id: string;
+  businessId?: string;
   businessName: string;
   price: number;
   etaMinutes: number;
@@ -80,6 +81,7 @@ interface TorchyContextValue {
   findOrCreateConversation: (params: FindOrCreateConversationParams) => Conversation;
   markConversationRead: (conversationId: string) => void;
   updateConversationMessage: (requestId: string, message: string) => void;
+  addOfferToRequest: (requestId: string, offer: BusinessOffer) => void;
 }
 
 const TorchyContext = createContext<TorchyContextValue | null>(null);
@@ -337,6 +339,19 @@ export function TorchyProvider({ children }: { children: React.ReactNode }) {
     [persistConversations]
   );
 
+  const addOfferToRequest = useCallback(
+    (requestId: string, offer: BusinessOffer) => {
+      setRequests((prev) => {
+        const updated = prev.map((r) =>
+          r.id === requestId ? { ...r, offers: [...r.offers, offer] } : r
+        );
+        persistRequests(updated);
+        return updated;
+      });
+    },
+    [persistRequests]
+  );
+
   const updateConversationMessage = useCallback(
     (requestId: string, message: string) => {
       setConversations((prev) => {
@@ -370,6 +385,7 @@ export function TorchyProvider({ children }: { children: React.ReactNode }) {
         findOrCreateConversation,
         markConversationRead,
         updateConversationMessage,
+        addOfferToRequest,
       }}
     >
       {children}

@@ -242,7 +242,7 @@ export default function ProfileScreen() {
           <View style={styles.sectionCard}>
             <SettingRow
               icon="briefcase"
-              label="Switch to Business Preview"
+              label="Switch to Business Mode"
               iconColor="#246BFD"
               iconBg="#EEF4FF"
               onPress={() => router.push("/business/dashboard")}

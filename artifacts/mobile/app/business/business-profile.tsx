@@ -1,0 +1,404 @@
+import React, { useEffect, useState } from "react";
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Feather } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import { useBusiness } from "@/context/BusinessContext";
+import BusinessBottomNav from "@/components/business/BusinessBottomNav";
+
+const DARK = {
+  bg: "#0B132B",
+  card: "#13213D",
+  border: "#1E3055",
+  text: "#FFFFFF",
+  muted: "#8A94A6",
+  primary: "#FF5A1F",
+  success: "#22C55E",
+  danger: "#EF4444",
+  inputBg: "#0F1C34",
+};
+
+const CATEGORIES = [
+  "Plumbing", "Electrical", "AC Repair", "Carpentry", "Cleaning",
+  "Painting", "Moving", "Appliance Repair", "Pest Control",
+  "Landscaping", "Security", "IT Support", "General Handyman",
+];
+
+export default function BusinessProfileScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { business, updateBusiness } = useBusiness();
+
+  const [name, setName] = useState(business?.name ?? "");
+  const [description, setDescription] = useState(business?.description ?? "");
+  const [phone, setPhone] = useState(business?.phone ?? "");
+  const [email, setEmail] = useState(business?.email ?? "");
+  const [city, setCity] = useState(business?.city ?? "");
+  const [country, setCountry] = useState(business?.country ?? "");
+  const [radius, setRadius] = useState(String(business?.serviceRadiusKm ?? "10"));
+  const [categories, setCategories] = useState<string[]>(business?.categories ?? []);
+  const [isAvailable, setIsAvailable] = useState(business?.isAvailable ?? true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (business) {
+      setName(business.name);
+      setDescription(business.description);
+      setPhone(business.phone);
+      setEmail(business.email);
+      setCity(business.city);
+      setCountry(business.country);
+      setRadius(String(business.serviceRadiusKm));
+      setCategories(business.categories);
+      setIsAvailable(business.isAvailable);
+    }
+  }, [business?.id]);
+
+  const toggleCat = (cat: string) => {
+    setCategories((prev) => prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]);
+  };
+
+  const handleSave = async () => {
+    if (!name.trim()) {
+      Alert.alert("Required", "Business name is required.");
+      return;
+    }
+    setSaving(true);
+    await updateBusiness({
+      name: name.trim(),
+      description: description.trim(),
+      phone: phone.trim(),
+      email: email.trim(),
+      city: city.trim(),
+      country: country.trim(),
+      serviceRadiusKm: Number(radius) || 10,
+      categories,
+      isAvailable,
+    });
+    setSaving(false);
+    Alert.alert("Saved", "Your business profile has been updated.");
+  };
+
+  const verificationColor = {
+    unverified: DARK.muted,
+    pending: "#FFB020",
+    verified: DARK.success,
+  }[business?.verificationStatus ?? "unverified"];
+
+  const verificationLabel = {
+    unverified: "Unverified",
+    pending: "Pending Review",
+    verified: "Verified",
+  }[business?.verificationStatus ?? "unverified"];
+
+  if (!business) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top, alignItems: "center", justifyContent: "center" }]}>
+        <Text style={{ color: DARK.muted, fontFamily: "Inter_400Regular" }}>No business profile found.</Text>
+        <Pressable onPress={() => router.replace("/business/dashboard")} style={{ marginTop: 16 }}>
+          <Text style={{ color: DARK.primary, fontFamily: "Inter_500Medium" }}>Go to Dashboard</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: DARK.bg }}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>Business Profile</Text>
+          <Pressable style={styles.bellBtn} onPress={() => router.push("/business/notifications")}>
+            <Feather name="bell" size={20} color={DARK.text} />
+          </Pressable>
+        </View>
+
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Availability + Verification */}
+          <View style={styles.card}>
+            <Row label="Available for Requests">
+              <Switch
+                value={isAvailable}
+                onValueChange={setIsAvailable}
+                trackColor={{ false: DARK.border, true: DARK.primary }}
+                thumbColor="#fff"
+              />
+            </Row>
+            <View style={styles.divider} />
+            <Row label="Verification Status">
+              <View style={styles.verifyTag}>
+                <Feather
+                  name={business.verificationStatus === "verified" ? "shield" : "shield-off"}
+                  size={12}
+                  color={verificationColor}
+                />
+                <Text style={[styles.verifyText, { color: verificationColor }]}>{verificationLabel}</Text>
+              </View>
+            </Row>
+          </View>
+
+          {/* Basic info */}
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Business Info</Text>
+            <Field label="Business Name" required>
+              <TextInput
+                style={styles.input}
+                value={name}
+                onChangeText={setName}
+                placeholder="Business name"
+                placeholderTextColor={DARK.muted}
+                maxLength={60}
+              />
+            </Field>
+            <Field label="Description">
+              <TextInput
+                style={[styles.input, styles.textarea]}
+                value={description}
+                onChangeText={setDescription}
+                placeholder="Describe your services..."
+                placeholderTextColor={DARK.muted}
+                multiline
+                numberOfLines={3}
+                textAlignVertical="top"
+                maxLength={300}
+              />
+            </Field>
+          </View>
+
+          {/* Contact */}
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Contact</Text>
+            <Field label="Phone">
+              <TextInput
+                style={styles.input}
+                value={phone}
+                onChangeText={setPhone}
+                placeholder="+974 1234 5678"
+                placeholderTextColor={DARK.muted}
+                keyboardType="phone-pad"
+              />
+            </Field>
+            <Field label="Email">
+              <TextInput
+                style={styles.input}
+                value={email}
+                onChangeText={setEmail}
+                placeholder="business@example.com"
+                placeholderTextColor={DARK.muted}
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
+            </Field>
+          </View>
+
+          {/* Location */}
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Location & Radius</Text>
+            <Field label="City">
+              <TextInput
+                style={styles.input}
+                value={city}
+                onChangeText={setCity}
+                placeholder="Doha"
+                placeholderTextColor={DARK.muted}
+              />
+            </Field>
+            <Field label="Country">
+              <TextInput
+                style={styles.input}
+                value={country}
+                onChangeText={setCountry}
+                placeholder="Qatar"
+                placeholderTextColor={DARK.muted}
+              />
+            </Field>
+            <Field label="Service Radius (km)">
+              <TextInput
+                style={styles.input}
+                value={radius}
+                onChangeText={setRadius}
+                keyboardType="numeric"
+                placeholderTextColor={DARK.muted}
+              />
+            </Field>
+          </View>
+
+          {/* Categories */}
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Service Categories</Text>
+            <View style={styles.catGrid}>
+              {CATEGORIES.map((cat) => {
+                const sel = categories.includes(cat);
+                return (
+                  <Pressable
+                    key={cat}
+                    style={[styles.catChip, sel && { backgroundColor: DARK.primary + "22", borderColor: DARK.primary }]}
+                    onPress={() => toggleCat(cat)}
+                  >
+                    {sel && <Feather name="check" size={11} color={DARK.primary} />}
+                    <Text style={[styles.catText, sel && { color: DARK.primary }]}>{cat}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* Switch to Customer Mode */}
+          <View style={styles.card}>
+            <Pressable
+              style={styles.switchModeRow}
+              onPress={() => {
+                Alert.alert(
+                  "Switch to Customer Mode",
+                  "This will take you back to the customer app.",
+                  [
+                    { text: "Cancel", style: "cancel" },
+                    { text: "Switch", onPress: () => router.replace("/" as any) },
+                  ]
+                );
+              }}
+            >
+              <View style={styles.switchModeIcon}>
+                <Feather name="repeat" size={18} color={DARK.primary} />
+              </View>
+              <Text style={styles.switchModeText}>Switch to Customer Mode</Text>
+              <Feather name="chevron-right" size={16} color={DARK.muted} />
+            </Pressable>
+          </View>
+
+          {/* Save */}
+          <Pressable
+            style={[styles.saveBtn, saving && { opacity: 0.6 }]}
+            onPress={handleSave}
+            disabled={saving}
+          >
+            <Text style={styles.saveBtnText}>{saving ? "Saving…" : "Save Changes"}</Text>
+          </Pressable>
+
+          <View style={{ height: 100 }} />
+        </ScrollView>
+
+        <BusinessBottomNav />
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <View style={styles.row}>
+      <Text style={styles.rowLabel}>{label}</Text>
+      {children}
+    </View>
+  );
+}
+
+function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.fieldLabel}>
+        {label}
+        {required && <Text style={{ color: DARK.primary }}> *</Text>}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingBottom: 14,
+    paddingTop: 10,
+  },
+  headerTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: DARK.text },
+  bellBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: DARK.card,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: DARK.border,
+  },
+  scroll: { padding: 16, gap: 14 },
+  card: {
+    backgroundColor: DARK.card,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: DARK.border,
+    padding: 16,
+    gap: 14,
+  },
+  sectionTitle: { fontSize: 15, fontFamily: "Inter_700Bold", color: DARK.text },
+  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  rowLabel: { fontSize: 14, fontFamily: "Inter_500Medium", color: DARK.text },
+  divider: { height: 1, backgroundColor: DARK.border },
+  verifyTag: { flexDirection: "row", alignItems: "center", gap: 6 },
+  verifyText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  field: { gap: 6 },
+  fieldLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: DARK.text },
+  input: {
+    backgroundColor: DARK.inputBg,
+    borderWidth: 1,
+    borderColor: DARK.border,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 15,
+    fontFamily: "Inter_400Regular",
+    color: DARK.text,
+  },
+  textarea: { height: 80, paddingTop: 11, textAlignVertical: "top" },
+  catGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  catChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    borderWidth: 1,
+    borderColor: DARK.border,
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  catText: { fontSize: 12, fontFamily: "Inter_500Medium", color: DARK.muted },
+  switchModeRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  switchModeIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: DARK.primary + "22",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  switchModeText: { flex: 1, fontSize: 15, fontFamily: "Inter_600SemiBold", color: DARK.text },
+  saveBtn: {
+    backgroundColor: DARK.primary,
+    borderRadius: 14,
+    paddingVertical: 16,
+    alignItems: "center",
+  },
+  saveBtnText: { fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff" },
+});
