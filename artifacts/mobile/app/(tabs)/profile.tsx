@@ -14,6 +14,7 @@ import { useRouter } from "expo-router";
 import Constants from "expo-constants";
 import { useTorchy } from "@/context/TorchyContext";
 import { useProfile } from "@/context/ProfileContext";
+import Logo from "@/components/common/Logo";
 import Colors from "@/constants/colors";
 
 const APP_VERSION =
@@ -259,9 +260,7 @@ export default function ProfileScreen() {
 
         {/* App info */}
         <View style={styles.appInfo}>
-          <View style={[styles.appLogo, { backgroundColor: Colors.light.primary }]}>
-            <Feather name="zap" size={14} color="#fff" />
-          </View>
+          <Logo size={44} style={styles.appLogo} />
           <Text style={styles.appName}>Torchy</Text>
           <Text style={styles.appTagline}>Tell us. We'll handle the rest.</Text>
           <Text style={styles.appVersion}>v{APP_VERSION}</Text>
@@ -400,11 +399,8 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   appLogo: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
+    borderRadius: 10,
+    overflow: "hidden",
   },
   appName: { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.light.navy },
   appTagline: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.light.mutedForeground },

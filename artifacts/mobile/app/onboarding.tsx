@@ -30,7 +30,7 @@ const SLIDES = [
     body: "Tell Torchy what happened in your own words. No forms, no categories — just talk.",
   },
   {
-    icon: "zap",
+    icon: "radio",
     color: Colors.light.blue,
     bg: "#EEF4FF",
     headline: "Receive offers quickly",

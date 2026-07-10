@@ -1,11 +1,13 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import Animated, { FadeInUp } from "react-native-reanimated";
 import { useColors } from "@/hooks/useColors";
 import ServiceBadge from "./ServiceBadge";
 import type { ChatMessage } from "@/context/TorchyContext";
 import type { Urgency } from "@/context/TorchyContext";
+
+const LOGO = require("@/assets/branding/torchy-logo.jpeg");
 
 interface MessageBubbleProps {
   message: ChatMessage;
@@ -52,8 +54,8 @@ export default function MessageBubble({ message, offerCount }: MessageBubbleProp
 
     return (
       <Animated.View entering={FadeInUp.duration(250)} style={styles.assistantRow}>
-        <View style={[styles.torchyAvatar, { backgroundColor: colors.primary }]}>
-          <Feather name="zap" size={14} color="#fff" />
+        <View style={styles.torchyAvatar}>
+          <Image source={LOGO} style={styles.avatarLogo} resizeMode="contain" />
         </View>
         <View style={[styles.analysisCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.analysisHeader}>
@@ -90,8 +92,8 @@ export default function MessageBubble({ message, offerCount }: MessageBubbleProp
   if (message.type === "offer_update") {
     return (
       <Animated.View entering={FadeInUp.duration(250)} style={styles.assistantRow}>
-        <View style={[styles.torchyAvatar, { backgroundColor: colors.primary }]}>
-          <Feather name="zap" size={14} color="#fff" />
+        <View style={styles.torchyAvatar}>
+          <Image source={LOGO} style={styles.avatarLogo} resizeMode="contain" />
         </View>
         <View style={[styles.offerUpdateCard, { backgroundColor: colors.primary + "15", borderColor: colors.primary + "30" }]}>
           <Feather name="inbox" size={16} color={colors.primary} />
@@ -110,8 +112,8 @@ export default function MessageBubble({ message, offerCount }: MessageBubbleProp
 function AssistantText({ message, colors }: { message: ChatMessage; colors: ReturnType<typeof useColors> }) {
   return (
     <Animated.View entering={FadeInUp.duration(200)} style={styles.assistantRow}>
-      <View style={[styles.torchyAvatar, { backgroundColor: colors.primary }]}>
-        <Feather name="zap" size={14} color="#fff" />
+      <View style={styles.torchyAvatar}>
+        <Image source={LOGO} style={styles.avatarLogo} resizeMode="contain" />
       </View>
       <View style={[styles.assistantBubble, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <Text style={[styles.assistantText, { color: colors.foreground }]}>{message.content}</Text>
@@ -150,11 +152,14 @@ const styles = StyleSheet.create({
   torchyAvatar: {
     width: 28,
     height: 28,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
+    borderRadius: 6,
+    overflow: "hidden",
     marginTop: 2,
     flexShrink: 0,
+  },
+  avatarLogo: {
+    width: 28,
+    height: 28,
   },
   assistantBubble: {
     flex: 1,

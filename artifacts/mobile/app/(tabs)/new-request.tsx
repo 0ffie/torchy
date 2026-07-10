@@ -16,6 +16,7 @@ import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useTorchy } from "@/context/TorchyContext";
 import { SERVICES, SUGGESTION_CHIPS } from "@/data/services";
+import Logo from "@/components/common/Logo";
 import Colors from "@/constants/colors";
 
 export default function NewRequestScreen() {
@@ -40,9 +41,7 @@ export default function NewRequestScreen() {
     >
       {/* Header */}
       <View style={styles.header}>
-        <View style={[styles.logoIcon, { backgroundColor: Colors.light.primary }]}>
-          <Feather name="zap" size={16} color="#fff" />
-        </View>
+        <Logo size={36} />
         <View style={styles.headerText}>
           <Text style={styles.headerTitle}>New Request</Text>
           <Text style={styles.headerSub}>Describe your problem below</Text>
@@ -159,13 +158,6 @@ const styles = StyleSheet.create({
     gap: 12,
     borderBottomWidth: 1,
     borderBottomColor: Colors.light.border,
-  },
-  logoIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
   },
   headerText: {
     gap: 2,
