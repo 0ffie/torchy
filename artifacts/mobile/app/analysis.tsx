@@ -10,15 +10,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTorchy } from "@/context/TorchyContext";
-import { ProgressStep } from "@/components/feedback/ProgressStep";
 import Colors from "@/constants/colors";
 
 const STEPS = [
-  "Understanding your problem",
-  "Identifying the service",
-  "Checking urgency",
-  "Finding nearby businesses",
-  "Sending your request",
+  { label: "Identifying service", sub: "Plumbing" },
+  { label: "Checking urgency", sub: "High" },
+  { label: "Finding best matches", sub: "Near you" },
+  { label: "Sending to businesses…", sub: "" },
 ];
 
 export default function AnalysisScreen() {
@@ -27,78 +25,107 @@ export default function AnalysisScreen() {
   const { requestId } = useLocalSearchParams<{ requestId: string }>();
   const { requests } = useTorchy();
 
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(-1);
   const pulseAnim = useRef(new Animated.Value(1)).current;
-  const ring1 = useRef(new Animated.Value(0.8)).current;
-  const ring2 = useRef(new Animated.Value(0.6)).current;
+  const ring1 = useRef(new Animated.Value(0.85)).current;
+  const ring2 = useRef(new Animated.Value(0.7)).current;
+  const ring3 = useRef(new Animated.Value(0.55)).current;
 
   const navigateToOffers = () => {
     router.replace({ pathname: "/offers", params: { requestId: requestId ?? "" } });
   };
 
   useEffect(() => {
-    // Pulse animation
     Animated.loop(
       Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1.08, duration: 700, useNativeDriver: true }),
-        Animated.timing(pulseAnim, { toValue: 1, duration: 700, useNativeDriver: true }),
-      ])
-    ).start();
-    // Expanding rings
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(ring1, { toValue: 1.3, duration: 1200, useNativeDriver: true }),
-        Animated.timing(ring1, { toValue: 0.8, duration: 0, useNativeDriver: true }),
-      ])
-    ).start();
-    Animated.loop(
-      Animated.sequence([
-        Animated.delay(400),
-        Animated.timing(ring2, { toValue: 1.4, duration: 1200, useNativeDriver: true }),
-        Animated.timing(ring2, { toValue: 0.6, duration: 0, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1.05, duration: 800, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
       ])
     ).start();
 
-    // Advance steps
+    const animRing = (anim: Animated.Value, delay: number) => {
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(delay),
+          Animated.timing(anim, { toValue: 1.4, duration: 1400, useNativeDriver: true }),
+          Animated.timing(anim, { toValue: 0.6, duration: 0, useNativeDriver: true }),
+        ])
+      ).start();
+    };
+    animRing(ring1, 0);
+    animRing(ring2, 450);
+    animRing(ring3, 900);
+
     let current = 0;
     const advance = () => {
+      setStep(current);
+      current++;
       if (current < STEPS.length) {
-        setStep(current);
-        current++;
-        const delay = current === STEPS.length ? 600 : 700;
-        setTimeout(advance, delay);
+        setTimeout(advance, 900);
       } else {
-        setTimeout(navigateToOffers, 800);
+        setTimeout(navigateToOffers, 1200);
       }
     };
-    setTimeout(advance, 300);
+    setTimeout(advance, 400);
   }, []);
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 24 }]}>
-      {/* Logo with pulse */}
+    <View
+      style={[
+        styles.container,
+        { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 32 },
+      ]}
+    >
+      {/* Logo with animated rings */}
       <View style={styles.logoSection}>
+        <Animated.View style={[styles.ring3, { transform: [{ scale: ring3 }] }]} />
         <Animated.View style={[styles.ring2, { transform: [{ scale: ring2 }] }]} />
         <Animated.View style={[styles.ring1, { transform: [{ scale: ring1 }] }]} />
         <Animated.View style={[styles.logoCircle, { transform: [{ scale: pulseAnim }] }]}>
-          <Feather name="zap" size={32} color="#fff" />
+          <Text style={styles.logoT}>T</Text>
+          <Text style={styles.logoFlame}>🔥</Text>
         </Animated.View>
       </View>
 
       <Text style={styles.title}>Analyzing your request…</Text>
-      <Text style={styles.subtitle}>This usually takes a few seconds</Text>
 
       {/* Steps */}
       <View style={styles.stepsCard}>
-        {STEPS.map((label, i) => (
-          <ProgressStep
-            key={i}
-            index={i}
-            label={label}
-            done={i < step}
-            active={i === step}
-          />
-        ))}
+        {STEPS.map((s, i) => {
+          const isDone = i < step;
+          const isActive = i === step;
+          return (
+            <View key={i} style={[styles.stepRow, i < STEPS.length - 1 && styles.stepBorder]}>
+              <View style={styles.stepIconWrap}>
+                {isDone ? (
+                  <View style={styles.checkCircle}>
+                    <Feather name="check" size={12} color="#fff" />
+                  </View>
+                ) : isActive ? (
+                  <View style={styles.activeCircle}>
+                    <Animated.View style={styles.activeDot} />
+                  </View>
+                ) : (
+                  <View style={styles.pendingCircle} />
+                )}
+              </View>
+              <View style={styles.stepContent}>
+                <Text
+                  style={[
+                    styles.stepLabel,
+                    isDone && styles.stepLabelDone,
+                    isActive && styles.stepLabelActive,
+                  ]}
+                >
+                  {s.label}
+                </Text>
+                {isDone && s.sub ? (
+                  <Text style={styles.stepSub}>{s.sub}</Text>
+                ) : null}
+              </View>
+            </View>
+          );
+        })}
       </View>
 
       {/* Tip */}
@@ -106,17 +133,16 @@ export default function AnalysisScreen() {
         <Feather name="camera" size={16} color={Colors.light.primary} />
         <Text style={styles.tipText}>
           <Text style={styles.tipBold}>Tip: </Text>
-          Add a photo to receive more accurate offers.
+          Add a photo to get more accurate offers.
         </Text>
       </View>
 
-      {/* Skip */}
       <Pressable
         onPress={navigateToOffers}
         style={({ pressed }) => [styles.skipBtn, { opacity: pressed ? 0.7 : 1 }]}
       >
         <Text style={styles.skipText}>View Matches Now</Text>
-        <Feather name="arrow-right" size={16} color={Colors.light.primary} />
+        <Feather name="arrow-right" size={15} color={Colors.light.primary} />
       </Pressable>
     </View>
   );
@@ -132,71 +158,149 @@ const styles = StyleSheet.create({
   logoSection: {
     alignItems: "center",
     justifyContent: "center",
-    width: 160,
-    height: 160,
-    marginBottom: 28,
+    width: 180,
+    height: 180,
+    marginBottom: 24,
   },
   ring1: {
     position: "absolute",
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    borderWidth: 2,
-    borderColor: Colors.light.primary + "30",
+    width: 104,
+    height: 104,
+    borderRadius: 52,
+    borderWidth: 1.5,
+    borderColor: Colors.light.navy + "20",
   },
   ring2: {
     position: "absolute",
-    width: 130,
-    height: 130,
-    borderRadius: 65,
-    borderWidth: 2,
-    borderColor: Colors.light.primary + "18",
+    width: 136,
+    height: 136,
+    borderRadius: 68,
+    borderWidth: 1.5,
+    borderColor: Colors.light.navy + "12",
+  },
+  ring3: {
+    position: "absolute",
+    width: 168,
+    height: 168,
+    borderRadius: 84,
+    borderWidth: 1,
+    borderColor: Colors.light.navy + "07",
   },
   logoCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: Colors.light.primary,
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: Colors.light.navy,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: Colors.light.primary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 8,
+    shadowColor: Colors.light.navy,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.3,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  logoT: {
+    fontSize: 28,
+    fontFamily: "Inter_700Bold",
+    color: "#fff",
+    lineHeight: 32,
+    marginTop: 4,
+  },
+  logoFlame: {
+    position: "absolute",
+    top: -2,
+    fontSize: 14,
   },
   title: {
-    fontSize: 24,
+    fontSize: 22,
     fontFamily: "Inter_700Bold",
     color: Colors.light.navy,
     textAlign: "center",
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-    color: Colors.light.mutedForeground,
-    marginBottom: 32,
+    marginBottom: 28,
   },
   stepsCard: {
     width: "100%",
     backgroundColor: Colors.light.card,
     borderRadius: 18,
-    padding: 20,
     borderWidth: 1,
     borderColor: Colors.light.border,
-    gap: 2,
+    overflow: "hidden",
     marginBottom: 20,
+  },
+  stepRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    gap: 14,
+  },
+  stepBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.light.border,
+  },
+  stepIconWrap: {
+    marginTop: 2,
+  },
+  checkCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: Colors.light.success,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  activeCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: Colors.light.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  activeDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.light.primary,
+  },
+  pendingCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: Colors.light.border,
+  },
+  stepContent: {
+    flex: 1,
+    gap: 3,
+  },
+  stepLabel: {
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+    color: Colors.light.mutedForeground,
+  },
+  stepLabelDone: {
+    color: Colors.light.navy,
+  },
+  stepLabelActive: {
+    color: Colors.light.navy,
+    fontFamily: "Inter_600SemiBold",
+  },
+  stepSub: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.mutedForeground,
   },
   tipCard: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: Colors.light.primary + "10",
-    borderRadius: 12,
+    backgroundColor: Colors.light.primary + "0F",
+    borderRadius: 14,
     padding: 14,
     width: "100%",
-    marginBottom: "auto",
+    marginBottom: "auto" as any,
   },
   tipText: {
     flex: 1,
@@ -212,8 +316,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    marginTop: 32,
-    paddingVertical: 12,
+    marginTop: 28,
+    paddingVertical: 11,
     paddingHorizontal: 20,
     borderRadius: 100,
     borderWidth: 1.5,

@@ -42,29 +42,21 @@ export default function OfferCard({
     transform: [{ scale: scale.value }],
   }));
 
-  const handleAccept = async () => {
-    if (!onAccept || accepting) return;
-    scale.value = withSpring(0.97, {}, () => { scale.value = withSpring(1); });
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    onAccept(offer.id);
-  };
-
-  const formatEta = (minutes: number) => {
-    if (minutes < 60) return `${minutes} min`;
-    const h = Math.floor(minutes / 60);
-    const m = minutes % 60;
-    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  const handleViewOffer = async () => {
+    scale.value = withSpring(0.98, {}, () => { scale.value = withSpring(1); });
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    onViewDetails?.(offer.id);
   };
 
   return (
     <AnimatedPressable
-      onPress={() => onViewDetails?.(offer.id)}
+      onPress={handleViewOffer}
       style={[
         animStyle,
         styles.card,
         {
           backgroundColor: colors.card,
-          borderColor: isAccepted ? colors.primary : isBestMatch ? colors.primary + "40" : colors.border,
+          borderColor: isBestMatch ? colors.primary + "35" : colors.border,
         },
       ]}
     >
@@ -73,74 +65,73 @@ export default function OfferCard({
           <Text style={styles.bestText}>Best Match</Text>
         </View>
       )}
-      <View style={styles.top}>
-        <View style={[styles.avatar, { backgroundColor: colors.primary + "18" }]}>
-          <Text style={[styles.avatarText, { color: colors.primary }]}>
-            {offer.businessName.charAt(0)}
+
+      <View style={styles.row}>
+        {/* Avatar */}
+        <View style={[styles.avatar, { backgroundColor: "#246BFD18" }]}>
+          <Text style={[styles.avatarText, { color: "#246BFD" }]}>
+            {offer.businessName.slice(0, 2).toUpperCase()}
           </Text>
         </View>
-        <View style={styles.nameBlock}>
-          <View style={styles.nameRow}>
-            <Text style={[styles.businessName, { color: colors.foreground }]} numberOfLines={1}>
-              {offer.businessName}
+
+        {/* Main info */}
+        <View style={styles.info}>
+          {/* Name + Price row */}
+          <View style={styles.namePrice}>
+            <View style={styles.nameWrap}>
+              <Text style={[styles.businessName, { color: colors.foreground }]} numberOfLines={1}>
+                {offer.businessName}
+              </Text>
+              {offer.isVerified && (
+                <Feather name="check-circle" size={14} color="#246BFD" />
+              )}
+            </View>
+            <Text style={[styles.price, { color: colors.foreground }]}>
+              ${offer.price}
             </Text>
-            {offer.isVerified && (
-              <Feather name="check-circle" size={14} color={colors.primary} />
-            )}
           </View>
+
+          {/* Rating row */}
           <View style={styles.ratingRow}>
-            <Feather name="star" size={11} color="#FFB020" />
+            {[1, 2, 3, 4, 5].map((s) => (
+              <Feather
+                key={s}
+                name="star"
+                size={11}
+                color={s <= Math.round(offer.rating) ? "#FFB020" : colors.border}
+              />
+            ))}
             <Text style={[styles.ratingText, { color: colors.mutedForeground }]}>
-              {" "}{offer.rating.toFixed(1)} · {offer.reviewCount} reviews
+              {" "}{offer.rating.toFixed(1)} ({offer.reviewCount})
             </Text>
           </View>
-        </View>
-        {isAccepted && (
-          <View style={[styles.acceptedBadge, { backgroundColor: colors.primary + "18" }]}>
-            <Text style={[styles.acceptedText, { color: colors.primary }]}>Accepted</Text>
-          </View>
-        )}
-      </View>
 
-      <Text style={[styles.message, { color: colors.mutedForeground }]} numberOfLines={2}>
-        {offer.message}
-      </Text>
-
-      <View style={[styles.divider, { backgroundColor: colors.border }]} />
-
-      <View style={styles.footer}>
-        <View>
-          <Text style={[styles.price, { color: colors.foreground }]}>
-            QAR {offer.price}
-          </Text>
-          <View style={styles.etaRow}>
-            <Feather name="clock" size={11} color={colors.mutedForeground} />
+          {/* ETA + View Offer button */}
+          <View style={styles.etaAction}>
             <Text style={[styles.eta, { color: colors.mutedForeground }]}>
-              {" "}{formatEta(offer.etaMinutes)}
+              Can arrive in {offer.etaMinutes} min
             </Text>
+            {!isAccepted ? (
+              <Pressable
+                onPress={handleViewOffer}
+                disabled={accepting}
+                style={[styles.viewBtn, { borderColor: colors.primary }]}
+              >
+                {accepting ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Text style={[styles.viewBtnText, { color: colors.primary }]}>
+                    View Offer
+                  </Text>
+                )}
+              </Pressable>
+            ) : (
+              <View style={[styles.acceptedBadge, { backgroundColor: colors.success + "18" }]}>
+                <Text style={[styles.acceptedText, { color: colors.success }]}>Accepted</Text>
+              </View>
+            )}
           </View>
         </View>
-        {!isAccepted && onAccept && (
-          <Pressable
-            onPress={handleAccept}
-            disabled={accepting}
-            style={[styles.acceptBtn, { backgroundColor: colors.primary }]}
-          >
-            {accepting ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <Text style={styles.acceptBtnText}>Accept</Text>
-            )}
-          </Pressable>
-        )}
-        {!isAccepted && onViewDetails && !onAccept && (
-          <Pressable
-            onPress={() => onViewDetails(offer.id)}
-            style={[styles.viewBtn, { borderColor: colors.primary }]}
-          >
-            <Text style={[styles.viewBtnText, { color: colors.primary }]}>View Offer</Text>
-          </Pressable>
-        )}
       </View>
     </AnimatedPressable>
   );
@@ -150,9 +141,8 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: 16,
     padding: 16,
-    marginBottom: 12,
-    borderWidth: 1.5,
-    gap: 12,
+    marginBottom: 10,
+    borderWidth: 1,
     overflow: "hidden",
   },
   bestBadge: {
@@ -168,35 +158,47 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: "Inter_600SemiBold",
   },
-  top: {
+  row: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
+    alignItems: "flex-start",
+    gap: 12,
   },
   avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
   },
   avatarText: {
-    fontSize: 18,
+    fontSize: 14,
     fontFamily: "Inter_700Bold",
   },
-  nameBlock: {
+  info: {
     flex: 1,
-    gap: 3,
+    gap: 5,
   },
-  nameRow: {
+  namePrice: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  nameWrap: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
+    flex: 1,
+    marginRight: 8,
   },
   businessName: {
     fontSize: 15,
     fontFamily: "Inter_600SemiBold",
-    flex: 1,
+    flexShrink: 1,
+  },
+  price: {
+    fontSize: 18,
+    fontFamily: "Inter_700Bold",
   },
   ratingRow: {
     flexDirection: "row",
@@ -206,62 +208,34 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: "Inter_400Regular",
   },
-  acceptedBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 100,
-  },
-  acceptedText: {
-    fontSize: 11,
-    fontFamily: "Inter_600SemiBold",
-  },
-  message: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    lineHeight: 20,
-  },
-  divider: {
-    height: 1,
-  },
-  footer: {
+  etaAction: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-  },
-  price: {
-    fontSize: 20,
-    fontFamily: "Inter_700Bold",
-  },
-  etaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 2,
   },
   eta: {
     fontSize: 12,
     fontFamily: "Inter_400Regular",
   },
-  acceptBtn: {
-    paddingHorizontal: 22,
-    paddingVertical: 11,
-    borderRadius: 100,
-    alignItems: "center",
-    minWidth: 88,
-  },
-  acceptBtnText: {
-    color: "#fff",
-    fontSize: 14,
-    fontFamily: "Inter_600SemiBold",
-  },
   viewBtn: {
-    paddingHorizontal: 22,
-    paddingVertical: 10,
-    borderRadius: 100,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 8,
     borderWidth: 1.5,
     alignItems: "center",
+    minWidth: 80,
   },
   viewBtnText: {
-    fontSize: 14,
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
+  acceptedBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  acceptedText: {
+    fontSize: 12,
     fontFamily: "Inter_600SemiBold",
   },
 });

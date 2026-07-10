@@ -9,6 +9,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import Svg, { Path } from "react-native-svg";
 
 const DARK = {
   bg: "#0B132B",
@@ -22,26 +23,85 @@ const DARK = {
   blue: "#246BFD",
 };
 
-const SUMMARY_CARDS = [
-  { label: "New Requests", value: "12", icon: "inbox", color: DARK.primary, bg: "#FF5A1F20" },
-  { label: "Active Jobs", value: "4", icon: "briefcase", color: DARK.blue, bg: "#246BFD20" },
-  { label: "Messages", value: "7", icon: "message-circle", color: DARK.amber, bg: "#FFB02020" },
-  { label: "Earnings", value: "QAR 1,250", icon: "dollar-sign", color: DARK.success, bg: "#22C55E20" },
+const CHART_DATA = [40, 65, 45, 80, 60, 90, 75];
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const ACTIVE_DAY = 5; // Saturday
+
+const STAT_TABS = [
+  { icon: "inbox", label: "New Requests", badge: 8, color: DARK.primary },
+  { icon: "briefcase", label: "Jobs", badge: 0, color: DARK.blue },
+  { icon: "message-circle", label: "Messages", badge: 2, color: DARK.amber },
+  { icon: "more-horizontal", label: "More", badge: 0, color: DARK.muted },
 ];
 
 const RECENT_REQUESTS = [
-  { id: "1", title: "Kitchen sink leaking", type: "Plumbing", time: "2 min ago", distance: "1.2 km" },
-  { id: "2", title: "AC not cooling", type: "AC Repair", time: "5 min ago", distance: "2.4 km" },
-  { id: "3", title: "Electrical issue", type: "Electrical", time: "10 min ago", distance: "3.1 km" },
+  { id: "1", title: "Kitchen sink leaking", type: "Plumbing", time: "2 min ago", distance: "1.2 km", icon: "droplet", color: DARK.blue },
+  { id: "2", title: "AC not cooling", type: "AC Repair", time: "5 min ago", distance: "2.4 km", icon: "wind", color: DARK.primary },
+  { id: "3", title: "Electrical issue", type: "Electrical", time: "10 min ago", distance: "3.1 km", icon: "zap", color: DARK.amber },
 ];
 
 const BUSINESS_TABS = [
   { icon: "grid", label: "Dashboard" },
-  { icon: "inbox", label: "Requests" },
   { icon: "briefcase", label: "Jobs" },
   { icon: "dollar-sign", label: "Earnings" },
   { icon: "user", label: "Profile" },
 ];
+
+function LineChart() {
+  const W = 280;
+  const H = 70;
+  const pad = 6;
+  const max = Math.max(...CHART_DATA);
+  const min = Math.min(...CHART_DATA);
+  const range = max - min || 1;
+
+  const pts: [number, number][] = CHART_DATA.map((v, i) => [
+    pad + (i / (CHART_DATA.length - 1)) * (W - pad * 2),
+    pad + (1 - (v - min) / range) * (H - pad * 2),
+  ]);
+
+  let d = `M ${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[i + 1];
+    const cpX = (x0 + x1) / 2;
+    d += ` C ${cpX} ${y0} ${cpX} ${y1} ${x1} ${y1}`;
+  }
+
+  return (
+    <View style={chartStyles.container}>
+      <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`}>
+        <Path
+          d={d}
+          stroke={DARK.primary}
+          strokeWidth="2.5"
+          fill="none"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </Svg>
+      <View style={chartStyles.labels}>
+        {DAYS.map((d, i) => (
+          <Text
+            key={i}
+            style={[
+              chartStyles.label,
+              { color: i === ACTIVE_DAY ? DARK.primary : DARK.muted },
+            ]}
+          >
+            {d}
+          </Text>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+const chartStyles = StyleSheet.create({
+  container: { gap: 6 },
+  labels: { flexDirection: "row", justifyContent: "space-between" },
+  label: { fontSize: 11, fontFamily: "Inter_500Medium" },
+});
 
 export default function BusinessDashboard() {
   const router = useRouter();
@@ -51,10 +111,7 @@ export default function BusinessDashboard() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.headerLabel}>Business Dashboard</Text>
-          <Text style={styles.headerSub}>Welcome back, FixIt Plumbing</Text>
-        </View>
+        <Text style={styles.headerTitle}>Dashboard</Text>
         <Pressable style={styles.bellBtn}>
           <Feather name="bell" size={20} color={DARK.text} />
           <View style={styles.bellBadge} />
@@ -62,41 +119,42 @@ export default function BusinessDashboard() {
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-        {/* Earnings card */}
+        {/* Earnings card with line chart */}
         <View style={styles.earningsCard}>
           <View style={styles.earningsHeader}>
             <View>
-              <Text style={styles.earningsLabel}>Earnings this week</Text>
-              <Text style={styles.earningsValue}>QAR 1,250</Text>
+              <Text style={styles.earningsLabel}>Earnings (This Week)</Text>
+              <View style={styles.earningsValueRow}>
+                <Text style={styles.earningsValue}>$1,250</Text>
+                <View style={[styles.growthBadge, { backgroundColor: DARK.success + "22" }]}>
+                  <Feather name="trending-up" size={12} color={DARK.success} />
+                  <Text style={[styles.growthText, { color: DARK.success }]}>+18%</Text>
+                </View>
+              </View>
             </View>
-            <View style={[styles.growthBadge, { backgroundColor: DARK.success + "22" }]}>
-              <Feather name="trending-up" size={14} color={DARK.success} />
-              <Text style={[styles.growthText, { color: DARK.success }]}>+18%</Text>
-            </View>
+            <Pressable>
+              <Feather name="more-horizontal" size={18} color={DARK.muted} />
+            </Pressable>
           </View>
-          {/* Mini bar chart */}
-          <View style={styles.barChart}>
-            {[40, 65, 45, 80, 60, 90, 75].map((h, i) => (
-              <View key={i} style={[styles.bar, { height: h, backgroundColor: i === 5 ? DARK.primary : DARK.primary + "40" }]} />
-            ))}
-          </View>
-          <View style={styles.barLabels}>
-            {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
-              <Text key={i} style={[styles.barLabel, { color: i === 5 ? DARK.primary : DARK.muted }]}>{d}</Text>
-            ))}
-          </View>
+          <LineChart />
         </View>
 
-        {/* Summary cards */}
-        <View style={styles.summaryGrid}>
-          {SUMMARY_CARDS.map((card) => (
-            <View key={card.label} style={styles.summaryCard}>
-              <View style={[styles.summaryIcon, { backgroundColor: card.bg }]}>
-                <Feather name={card.icon as any} size={18} color={card.color} />
+        {/* Stat tabs */}
+        <View style={styles.statsRow}>
+          {STAT_TABS.map((tab) => (
+            <Pressable key={tab.label} style={styles.statTab}>
+              <View style={styles.statIconWrap}>
+                <View style={[styles.statIcon, { backgroundColor: tab.color + "22" }]}>
+                  <Feather name={tab.icon as any} size={20} color={tab.color} />
+                </View>
+                {tab.badge > 0 && (
+                  <View style={[styles.badge, { backgroundColor: DARK.primary }]}>
+                    <Text style={styles.badgeText}>{tab.badge}</Text>
+                  </View>
+                )}
               </View>
-              <Text style={styles.summaryValue}>{card.value}</Text>
-              <Text style={styles.summaryLabel}>{card.label}</Text>
-            </View>
+              <Text style={styles.statLabel}>{tab.label}</Text>
+            </Pressable>
           ))}
         </View>
 
@@ -104,22 +162,28 @@ export default function BusinessDashboard() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Recent Requests</Text>
           {RECENT_REQUESTS.map((req, i) => (
-            <View key={req.id} style={[styles.requestCard, i < RECENT_REQUESTS.length - 1 && styles.requestBorder]}>
-              <View style={styles.requestInfo}>
-                <Text style={styles.requestTitle}>{req.title}</Text>
-                <Text style={styles.requestMeta}>{req.type} · {req.time} · {req.distance}</Text>
+            <View
+              key={req.id}
+              style={[styles.requestCard, i < RECENT_REQUESTS.length - 1 && styles.requestBorder]}
+            >
+              <View style={[styles.reqIcon, { backgroundColor: req.color + "22" }]}>
+                <Feather name={req.icon as any} size={16} color={req.color} />
               </View>
-              <View style={styles.requestActions}>
-                <Pressable style={[styles.actionBtn, { backgroundColor: DARK.primary }]}>
-                  <Text style={styles.actionBtnText}>Send Offer</Text>
-                </Pressable>
-                <Pressable style={[styles.actionBtn, { backgroundColor: DARK.border }]}>
-                  <Text style={[styles.actionBtnText, { color: DARK.muted }]}>Decline</Text>
-                </Pressable>
+              <View style={styles.reqInfo}>
+                <Text style={styles.reqTitle}>{req.title}</Text>
+                <Text style={styles.reqMeta}>{req.type}</Text>
+              </View>
+              <View style={styles.reqRight}>
+                <Text style={styles.reqTime}>{req.time}</Text>
+                <View style={styles.reqDistRow}>
+                  <Feather name="map-pin" size={10} color={DARK.muted} />
+                  <Text style={styles.reqDist}>{req.distance}</Text>
+                </View>
               </View>
             </View>
           ))}
         </View>
+
         <View style={{ height: 100 }} />
       </ScrollView>
 
@@ -128,18 +192,24 @@ export default function BusinessDashboard() {
         <View style={styles.topLine} />
         <View style={styles.navRow}>
           {BUSINESS_TABS.map((tab, i) => (
-            <Pressable key={tab.label} style={styles.navTab}>
-              <Feather name={tab.icon as any} size={20} color={i === 0 ? DARK.primary : DARK.muted} />
-              <Text style={[styles.navLabel, { color: i === 0 ? DARK.primary : DARK.muted }]}>{tab.label}</Text>
+            <Pressable
+              key={tab.label}
+              style={styles.navTab}
+              onPress={i === 0 ? undefined : undefined}
+            >
+              <Feather name={tab.icon as any} size={22} color={i === 0 ? DARK.primary : DARK.muted} />
+              <Text style={[styles.navLabel, { color: i === 0 ? DARK.primary : DARK.muted }]}>
+                {tab.label}
+              </Text>
             </Pressable>
           ))}
         </View>
       </View>
 
-      {/* Exit button */}
+      {/* Tap anywhere outside to go back — invisible back button */}
       <Pressable
         onPress={() => router.back()}
-        style={[styles.exitBtn, { top: insets.top + 12 }]}
+        style={[styles.exitHitbox, { top: insets.top + 8 }]}
       />
     </View>
   );
@@ -156,20 +226,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 20,
     paddingBottom: 14,
-    paddingTop: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: DARK.border,
+    paddingTop: 10,
   },
-  headerLabel: {
-    fontSize: 20,
+  headerTitle: {
+    fontSize: 22,
     fontFamily: "Inter_700Bold",
     color: DARK.text,
-  },
-  headerSub: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-    color: DARK.muted,
-    marginTop: 2,
   },
   bellBtn: {
     width: 40,
@@ -183,21 +245,21 @@ const styles = StyleSheet.create({
   },
   bellBadge: {
     position: "absolute",
-    top: 8,
-    right: 8,
-    width: 8,
-    height: 8,
+    top: 9,
+    right: 9,
+    width: 7,
+    height: 7,
     borderRadius: 4,
     backgroundColor: DARK.primary,
   },
   scroll: {
     padding: 16,
-    gap: 16,
+    gap: 14,
   },
   earningsCard: {
     backgroundColor: DARK.card,
     borderRadius: 18,
-    padding: 20,
+    padding: 18,
     borderWidth: 1,
     borderColor: DARK.border,
     gap: 16,
@@ -208,13 +270,18 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   earningsLabel: {
-    fontSize: 13,
+    fontSize: 12,
     fontFamily: "Inter_400Regular",
     color: DARK.muted,
-    marginBottom: 4,
+    marginBottom: 6,
+  },
+  earningsValueRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
   },
   earningsValue: {
-    fontSize: 28,
+    fontSize: 30,
     fontFamily: "Inter_700Bold",
     color: DARK.text,
   },
@@ -222,65 +289,58 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     borderRadius: 100,
   },
   growthText: {
-    fontSize: 13,
+    fontSize: 12,
     fontFamily: "Inter_600SemiBold",
   },
-  barChart: {
+  statsRow: {
     flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 6,
-    height: 80,
-  },
-  bar: {
-    flex: 1,
-    borderRadius: 4,
-  },
-  barLabels: {
-    flexDirection: "row",
-    gap: 6,
-  },
-  barLabel: {
-    flex: 1,
-    textAlign: "center",
-    fontSize: 11,
-    fontFamily: "Inter_500Medium",
-  },
-  summaryGrid: {
-    flexDirection: "row",
-    gap: 10,
-    flexWrap: "wrap",
-  },
-  summaryCard: {
-    flex: 1,
-    minWidth: "44%",
     backgroundColor: DARK.card,
-    borderRadius: 16,
-    padding: 14,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: DARK.border,
+    paddingVertical: 16,
+  },
+  statTab: {
+    flex: 1,
+    alignItems: "center",
     gap: 6,
   },
-  summaryIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+  statIconWrap: {
+    position: "relative",
+  },
+  statIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
   },
-  summaryValue: {
-    fontSize: 18,
-    fontFamily: "Inter_700Bold",
-    color: DARK.text,
+  badge: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 3,
   },
-  summaryLabel: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
+  badgeText: {
+    fontSize: 10,
+    fontFamily: "Inter_700Bold",
+    color: "#fff",
+  },
+  statLabel: {
+    fontSize: 10,
+    fontFamily: "Inter_500Medium",
     color: DARK.muted,
+    textAlign: "center",
   },
   section: {
     backgroundColor: DARK.card,
@@ -294,42 +354,58 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_700Bold",
     color: DARK.text,
     padding: 16,
-    paddingBottom: 8,
+    paddingBottom: 10,
   },
   requestCard: {
-    padding: 16,
-    gap: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   requestBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: DARK.border,
+    borderTopWidth: 1,
+    borderTopColor: DARK.border,
   },
-  requestInfo: {
+  reqIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  reqInfo: {
+    flex: 1,
     gap: 3,
   },
-  requestTitle: {
+  reqTitle: {
     fontSize: 14,
     fontFamily: "Inter_600SemiBold",
     color: DARK.text,
   },
-  requestMeta: {
+  reqMeta: {
     fontSize: 12,
     fontFamily: "Inter_400Regular",
     color: DARK.muted,
   },
-  requestActions: {
+  reqRight: {
+    alignItems: "flex-end",
+    gap: 3,
+  },
+  reqTime: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+    color: DARK.muted,
+  },
+  reqDistRow: {
     flexDirection: "row",
-    gap: 8,
+    alignItems: "center",
+    gap: 3,
   },
-  actionBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 8,
-  },
-  actionBtnText: {
-    fontSize: 12,
-    fontFamily: "Inter_600SemiBold",
-    color: "#fff",
+  reqDist: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+    color: DARK.muted,
   },
   bottomNav: {
     position: "absolute",
@@ -356,9 +432,9 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontFamily: "Inter_500Medium",
   },
-  exitBtn: {
+  exitHitbox: {
     position: "absolute",
-    right: 20,
+    left: 0,
     width: 40,
     height: 40,
   },

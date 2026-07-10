@@ -88,12 +88,13 @@ export default function NewRequestScreen() {
           <View style={styles.chipsGrid}>
             {SUGGESTION_CHIPS.map((chip) => (
               <Pressable
-                key={chip}
-                onPress={() => setInputText(chip)}
-                style={({ pressed }) => [styles.chip, { opacity: pressed ? 0.8 : 1, borderColor: inputText === chip ? Colors.light.primary : Colors.light.border, backgroundColor: inputText === chip ? Colors.light.primary + "10" : Colors.light.card }]}
+                key={chip.text}
+                onPress={() => setInputText(chip.text)}
+                style={({ pressed }) => [styles.chip, { opacity: pressed ? 0.8 : 1, borderColor: inputText === chip.text ? Colors.light.primary : Colors.light.border, backgroundColor: inputText === chip.text ? Colors.light.primary + "10" : Colors.light.card }]}
               >
-                <Text style={[styles.chipText, { color: inputText === chip ? Colors.light.primary : Colors.light.navy }]}>
-                  {chip}
+                <Text style={styles.chipEmoji}>{chip.emoji}</Text>
+                <Text style={[styles.chipText, { color: inputText === chip.text ? Colors.light.primary : Colors.light.navy }]}>
+                  {chip.text}
                 </Text>
               </Pressable>
             ))}
@@ -240,10 +241,16 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: 100,
     borderWidth: 1.5,
+  },
+  chipEmoji: {
+    fontSize: 14,
   },
   chipText: {
     fontSize: 13,

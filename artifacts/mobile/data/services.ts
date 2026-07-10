@@ -9,11 +9,8 @@ export const SERVICES: Service[] = [
   { id: "6", name: "Moving", icon: "package", color: "#EC4899", bgColor: "#FDF2F8" },
 ];
 
-export const SUGGESTION_CHIPS = [
-  "My car won't start",
-  "I need someone to clean my apartment",
-  "My AC is not cooling",
-  "I need a birthday cake tonight",
-  "Kitchen sink is leaking",
-  "Power outlet stopped working",
+export const SUGGESTION_CHIPS: Array<{ emoji: string; text: string }> = [
+  { emoji: "🚗", text: "My car won't start" },
+  { emoji: "🧹", text: "I need someone to clean my apartment" },
+  { emoji: "🎂", text: "I need a birthday cake tonight" },
 ];

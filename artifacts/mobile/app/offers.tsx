@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import {
-  FlatList,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,14 +12,13 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useTorchy } from "@/context/TorchyContext";
 import OfferCard from "@/components/OfferCard";
-import { FilterChip } from "@/components/feedback/FilterChip";
 import { MapPlaceholder } from "@/components/maps/MapPlaceholder";
 import { MOCK_OFFERS } from "@/data/offers";
 import Colors from "@/constants/colors";
 import type { BusinessOffer } from "@/context/TorchyContext";
 
-type Filter = "Best Match" | "Lowest Price" | "Fastest Arrival" | "Highest Rated";
-const FILTERS: Filter[] = ["Best Match", "Lowest Price", "Fastest Arrival", "Highest Rated"];
+type Filter = "Best Match" | "Price" | "Arrival Time";
+const FILTERS: Filter[] = ["Best Match", "Price", "Arrival Time"];
 
 export default function OffersScreen() {
   const router = useRouter();
@@ -46,25 +44,16 @@ export default function OffersScreen() {
       }));
 
   const sortedOffers = [...rawOffers].sort((a, b) => {
-    if (filter === "Lowest Price") return a.price - b.price;
-    if (filter === "Fastest Arrival") return a.etaMinutes - b.etaMinutes;
-    if (filter === "Highest Rated") return b.rating - a.rating;
+    if (filter === "Price") return a.price - b.price;
+    if (filter === "Arrival Time") return a.etaMinutes - b.etaMinutes;
     return 0;
   });
 
-  const handleAccept = async (offerId: string) => {
-    if (acceptingId) return;
-    setAcceptingId(offerId);
-    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    if (liveRequest) acceptOffer(liveRequest.id, offerId);
-    setTimeout(() => {
-      setAcceptingId(null);
-      router.push({ pathname: "/tracking", params: { requestId: requestId ?? "demo", offerId } });
-    }, 600);
-  };
-
   const handleViewDetails = (offerId: string) => {
-    router.push({ pathname: "/offer-details", params: { offerId, requestId: requestId ?? "demo" } });
+    router.push({
+      pathname: "/offer-details",
+      params: { offerId, requestId: requestId ?? "demo" },
+    });
   };
 
   const requestLabel = liveRequest?.summary ?? "Kitchen sink leaking";
@@ -80,33 +69,53 @@ export default function OffersScreen() {
           <Text style={styles.headerTitle}>Offers for your request</Text>
           <Text style={styles.headerSub} numberOfLines={1}>{requestLabel}</Text>
         </View>
+        <Pressable style={styles.searchBtn}>
+          <Feather name="search" size={18} color={Colors.light.navy} />
+        </Pressable>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} stickyHeaderIndices={[1]}>
         {/* Map */}
         <View style={styles.mapWrap}>
-          <MapPlaceholder height={180} label="Near you · Doha, Qatar" />
+          <MapPlaceholder height={190} label="Near you · Doha, Qatar" />
         </View>
 
-        {/* Filters */}
-        <View style={styles.filtersWrap}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-            {FILTERS.map((f) => (
-              <FilterChip key={f} label={f} active={filter === f} onPress={() => setFilter(f)} />
-            ))}
-          </ScrollView>
+        {/* Filters — sticky */}
+        <View style={styles.filtersRow}>
+          {FILTERS.map((f) => (
+            <Pressable
+              key={f}
+              onPress={() => setFilter(f)}
+              style={[
+                styles.filterPill,
+                filter === f
+                  ? { backgroundColor: Colors.light.navy }
+                  : { backgroundColor: Colors.light.card, borderColor: Colors.light.border },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.filterPillText,
+                  { color: filter === f ? "#fff" : Colors.light.mutedForeground },
+                ]}
+              >
+                {f}
+              </Text>
+            </Pressable>
+          ))}
+          <Pressable style={[styles.filterPill, styles.filterIconPill, { backgroundColor: Colors.light.card, borderColor: Colors.light.border }]}>
+            <Feather name="sliders" size={15} color={Colors.light.mutedForeground} />
+          </Pressable>
         </View>
 
         {/* Offers */}
         <View style={styles.offersList}>
-          <Text style={styles.offerCount}>{sortedOffers.length} offers available</Text>
           {sortedOffers.map((offer, i) => (
             <OfferCard
               key={offer.id}
               offer={offer}
               isBestMatch={i === 0 && filter === "Best Match"}
               isAccepted={liveRequest?.acceptedOfferId === offer.id}
-              onAccept={!liveRequest?.acceptedOfferId ? handleAccept : undefined}
               onViewDetails={handleViewDetails}
               accepting={acceptingId === offer.id}
             />
@@ -126,10 +135,10 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingBottom: 14,
-    paddingTop: 12,
-    gap: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    paddingTop: 10,
+    gap: 10,
     backgroundColor: Colors.light.background,
     borderBottomWidth: 1,
     borderBottomColor: Colors.light.border,
@@ -148,7 +157,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontFamily: "Inter_700Bold",
     color: Colors.light.navy,
   },
@@ -158,26 +167,47 @@ const styles = StyleSheet.create({
     color: Colors.light.mutedForeground,
     marginTop: 1,
   },
+  searchBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: Colors.light.card,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+  },
   mapWrap: {
     marginHorizontal: 16,
-    marginTop: 16,
+    marginTop: 14,
+    marginBottom: 4,
   },
-  filtersWrap: {
-    backgroundColor: Colors.light.background,
+  filtersRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 16,
     paddingVertical: 12,
+    backgroundColor: Colors.light.background,
     borderBottomWidth: 1,
     borderBottomColor: Colors.light.border,
   },
-  filters: {
-    paddingHorizontal: 16,
+  filterPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 100,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  filterPillText: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+  },
+  filterIconPill: {
+    paddingHorizontal: 10,
+    marginLeft: "auto" as any,
   },
   offersList: {
     padding: 16,
-  },
-  offerCount: {
-    fontSize: 13,
-    fontFamily: "Inter_500Medium",
-    color: Colors.light.mutedForeground,
-    marginBottom: 14,
   },
 });
