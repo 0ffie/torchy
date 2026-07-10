@@ -1,0 +1,205 @@
+Fix the Torchy “My Jobs” screen so it displays only real jobs created by the current user.
+
+Right now, the screen contains hardcoded demo jobs such as:
+
+- Kitchen sink leaking
+- Apartment deep cleaning
+- AC not cooling properly
+- Power outlet not working
+
+These are placeholder examples and must be completely removed from the production UI.
+
+1. Remove all hardcoded job data
+
+Search the entire project for mock or static job arrays, especially files such as:
+
+- jobs.ts
+- mockData.ts
+- sampleJobs.ts
+- constants.ts
+- the Jobs screen component
+- Zustand or Context default state
+
+Remove the sample jobs from the visible app.
+
+Do not display fake jobs automatically when the app starts.
+
+2. Jobs must come from actual user activity
+
+The Jobs screen should display jobs that the current user has genuinely created or booked through Torchy.
+
+A job should be added only after the user completes the real flow:
+
+1. User submits a service request
+2. User receives offers
+3. User selects an offer
+4. User confirms the booking
+5. The confirmed booking is saved as a job
+
+When the user confirms a booking, create and save a job record with fields such as:
+
+```ts
+interface Job {
+  id: string;
+  userId: string;
+  requestId: string;
+  providerId: string;
+  providerName: string;
+  serviceTitle: string;
+  serviceCategory: string;
+  price: number;
+  currency: 'QAR';
+  scheduledAt: string;
+  createdAt: string;
+  updatedAt: string;
+  status:
+    | 'active'
+    | 'scheduled'
+    | 'completed'
+    | 'cancelled';
+}
+Connect the booking flow to the Jobs screen
+
+When the user presses “Confirm Booking”:
+
+Save the accepted provider
+Save the service request title
+Save the agreed price
+Save the scheduled date and time
+Save the current status
+Add the new job to the user’s Jobs list
+Navigate to the tracking screen or the Jobs screen
+
+The new job must appear immediately without restarting the app.
+
+Persist jobs
+
+For the current prototype, persist jobs using AsyncStorage or the app’s existing state-management system.
+
+Use a storage key tied to the current user, for example:
+
+const storageKey = user?.id
+  ? `torchy_jobs_${user.id}`
+  : 'torchy_jobs_guest';
+
+If Supabase or Firebase is already connected, save and load jobs from the database instead of relying only on local mock data.
+
+Never mix demo data with real user jobs.
+
+Filter the tabs dynamically
+
+The tabs should be generated from the saved jobs:
+
+Active
+Scheduled
+Completed
+Cancelled
+
+Example:
+
+const activeJobs = jobs.filter(job => job.status === 'active');
+const scheduledJobs = jobs.filter(job => job.status === 'scheduled');
+const completedJobs = jobs.filter(job => job.status === 'completed');
+const cancelledJobs = jobs.filter(job => job.status === 'cancelled');
+
+The number badge beside each tab must show the real number of jobs in that category.
+
+The “total” under the My Jobs heading must equal:
+
+jobs.length
+
+Do not hardcode “4 total” or any tab count.
+
+Add proper empty states
+
+When the user has no jobs at all, show a polished empty state instead of fake examples.
+
+Use:
+
+Title:
+“No jobs yet”
+
+Text:
+“Once you accept an offer, your booked services will appear here.”
+
+Button:
+“Create a Request”
+
+The button should open the New Request screen.
+
+For an individual empty tab, use messages such as:
+
+Active:
+“No active jobs”
+
+Scheduled:
+“No scheduled jobs”
+
+Completed:
+“No completed jobs yet”
+
+Cancelled:
+“No cancelled jobs”
+
+Do not show an empty blank screen.
+
+Job status behavior
+
+Use these rules:
+
+A booking scheduled for later should begin as scheduled
+A provider currently travelling or working should be active
+A finished service should become completed
+A cancelled booking should become cancelled
+
+When the job status changes elsewhere in the app, the Jobs screen should update automatically.
+
+Authentication and privacy
+
+Only show jobs belonging to the currently authenticated user.
+
+Never show one user’s jobs to another user.
+
+When the user logs out:
+
+Clear the Jobs screen state
+Do not display the previous user’s locally cached jobs
+Load the newly logged-in user’s jobs
+
+For a guest user, keep guest jobs separate from authenticated-user jobs.
+
+Preserve the current visual design
+
+Keep the current:
+
+My Jobs heading
+Tab layout
+Job-card appearance
+Orange active-tab styling
+Bottom navigation
+Status pills
+Overall spacing and colors
+
+Only replace the fake data system with real dynamic data and add polished empty states.
+
+Important final check
+
+After making the changes, test this exact flow:
+
+Open the app with no existing bookings
+Jobs screen shows “No jobs yet”
+Create a new service request
+Select an offer
+Confirm the booking
+Open My Jobs
+The newly booked service appears in the correct tab
+Its real provider, price, time, and status are shown
+Restart the app
+The job is still present
+Cancel or complete the job
+It moves to the correct tab and all counts update
+
+Do not leave any sample job visible anywhere in the user-facing app.
+
+
+This will make the screen start empty for new users, then populate only after they actually accept an offer and book a provider.
