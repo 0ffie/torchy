@@ -1,0 +1,489 @@
+Fix the Torchy Profile screen completely.
+
+Right now, the Profile page contains multiple hardcoded values and most buttons do nothing. I want every visible profile option to work, and I want all displayed information to come from real user data or real app state.
+
+Do not redesign the screen. Preserve the current visual appearance, spacing, cards, icons, colors, and bottom navigation.
+
+1. Remove all hardcoded profile data
+
+Search the project for hardcoded values currently shown on the Profile screen, including:
+
+- Set your name
+- Doha, Qatar
+- 4.9 rating
+- 0 Requests
+- 0 Completed
+- 1 saved
+- Notifications On
+- Language English
+- Dark mode Off
+- v1.0.0
+- Any mock profile object
+- Any default statistics not based on real data
+
+Replace them with dynamic values.
+
+2. Create a real profile model
+
+Use a structure similar to:
+
+```ts
+interface UserProfile {
+  id: string;
+  firstName?: string;
+  lastName?: string;
+  displayName?: string;
+  email?: string;
+  phone?: string;
+  avatarUrl?: string;
+  city?: string;
+  country?: string;
+  language: string;
+  darkModeEnabled: boolean;
+  notificationsEnabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+Use the authenticated user ID when authentication exists.
+
+For guest users, create a separate local guest profile.
+
+Profile header behavior
+
+The profile card must display real user information.
+
+Name behavior:
+
+If the user has a saved display name, show it
+If no name exists, show:
+“Set your name”
+
+Location behavior:
+
+Show the saved city and country
+If no location is saved, show:
+“Add your location”
+
+Avatar behavior:
+
+Show the uploaded profile image if one exists
+Otherwise show the user’s initials
+If no name exists, show a neutral user icon instead of a question mark
+
+The edit icon on the avatar must work.
+
+When pressed, allow the user to:
+
+Choose a photo from the device
+Take a photo if camera permissions are available
+Remove the current photo
+
+Use Expo Image Picker if this is an Expo app.
+
+Fix Personal Information
+
+The “Personal information” row must open a real screen.
+
+Create a screen where the user can view and edit:
+
+First name
+Last name
+Display name
+Email
+Phone number
+City
+Country
+Profile photo
+
+Add:
+
+Save Changes button
+Form validation
+Loading state
+Success confirmation
+Error handling
+
+When saved:
+
+Update the profile header immediately
+Persist the profile
+Update the Home greeting to use the saved first name
+Do not require an app restart
+Fix Saved Addresses
+
+The “Saved addresses” row must open a real saved-addresses screen.
+
+Create a data model such as:
+
+interface SavedAddress {
+  id: string;
+  userId: string;
+  label: string;
+  addressLine1: string;
+  addressLine2?: string;
+  city: string;
+  country: string;
+  latitude?: number;
+  longitude?: number;
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+The user must be able to:
+
+Add an address
+Edit an address
+Delete an address
+Set an address as default
+Add a label such as Home, Work, or Other
+
+The number shown on the Profile screen must be calculated dynamically.
+
+Examples:
+
+0 saved
+1 saved
+3 saved
+
+Do not hardcode “1 saved”.
+
+Fix Payment Methods
+
+The “Payment methods” row must open a functional payment-methods screen.
+
+For the prototype, create a safe UI for:
+
+Add payment method
+View saved payment methods
+Set default payment method
+Remove payment method
+
+Do not store full card numbers or CVV locally.
+
+Use only safe display fields such as:
+
+interface PaymentMethod {
+  id: string;
+  userId: string;
+  type: 'card' | 'apple_pay' | 'google_pay' | 'cash';
+  brand?: string;
+  last4?: string;
+  expiryMonth?: number;
+  expiryYear?: number;
+  isDefault: boolean;
+}
+
+If Stripe is not connected yet:
+
+Use a prototype-only placeholder flow
+Clearly structure the code for later Stripe integration
+Do not pretend a card was actually verified
+Allow Cash as a selectable payment method
+Fix Notifications
+
+The “Notifications” row must open a real notification-settings screen.
+
+Include working toggles for:
+
+New offers
+Provider messages
+Job status updates
+Promotions
+Email notifications
+Push notifications
+
+The value shown on the Profile screen must reflect the current main notification setting:
+
+On
+Off
+
+Persist changes.
+
+If push permissions are needed, request them properly.
+
+Fix Language
+
+The “Language” row must open a language-selection screen.
+
+Include at least:
+
+English
+Arabic
+
+Selecting a language should:
+
+Save the preference
+Update the value shown on the Profile screen
+Prepare the app for localization
+Change text direction to RTL for Arabic where supported
+
+Do not hardcode “English”.
+
+Use an i18n library if one is already installed. Otherwise create a simple localization structure that can be expanded later.
+
+Fix Dark Mode
+
+The “Dark mode” row must work.
+
+Preferred behavior:
+
+Tapping the row opens appearance settings
+Provide:
+System default
+Light
+Dark
+
+Use a model like:
+
+type ThemePreference = 'system' | 'light' | 'dark';
+
+The selected theme must:
+
+Persist after restart
+Update the entire app immediately
+Update the value shown on Profile:
+System
+On
+Off
+
+Do not only change the Profile page. Apply theme colors throughout the app using shared theme tokens.
+
+Fix Help and Support
+
+The “Help and support” row must open a real support screen.
+
+Include:
+
+Frequently asked questions
+Contact support
+Report a problem
+Terms of service
+App guide
+
+The Contact Support button should either:
+
+Open the device email composer
+Or open an in-app support form
+
+Use a placeholder support email from configuration, not hardcoded inside the screen component.
+
+Fix Privacy and Security
+
+The “Privacy and security” row must open a working screen.
+
+Include:
+
+Change password
+Sign out from all devices
+Manage permissions
+Delete account
+Privacy policy
+Terms and conditions
+
+Only show Change Password if the authentication provider supports passwords.
+
+For destructive actions:
+
+Show a confirmation modal
+Require clear confirmation
+Do not delete data immediately without confirmation
+Fix Switch to Business Preview
+
+The “Switch to Business Preview” row must navigate to the business dashboard route.
+
+It should:
+
+Open the existing business dashboard
+Not create a fake business account automatically
+Clearly label the environment as preview mode if the user is not a registered provider
+Allow returning to the customer app
+
+Do not leave the button inactive.
+
+Fix Clear Chat History
+
+The “Clear chat history” row must work.
+
+When pressed:
+
+Show a confirmation modal
+Explain that this removes all local conversation history for the current account
+Provide:
+Cancel
+Clear History
+
+After confirmation:
+
+Delete the current user’s conversations and messages
+Update the Messages screen immediately
+Reset unread counts
+Do not delete jobs or profile data
+Do not affect another user’s data
+Fix profile statistics
+
+The cards showing Requests, Completed, and Rating must be dynamic.
+
+Requests:
+
+const requestCount = requests.filter(
+  request => request.userId === currentUserId
+).length;
+
+Completed:
+
+const completedCount = jobs.filter(
+  job =>
+    job.userId === currentUserId &&
+    job.status === 'completed'
+).length;
+
+Rating:
+
+Use the real customer rating if available
+If the user has no rating yet, show:
+“—”
+Do not show 4.9 by default
+Do not show a star badge with fake data
+
+The top rating badge in the profile card must follow the same rule.
+
+Persist all profile settings
+
+Use the existing backend if Supabase or Firebase is connected.
+
+Otherwise use AsyncStorage with user-specific keys.
+
+Example:
+
+const profileKey = user?.id
+  ? `torchy_profile_${user.id}`
+  : 'torchy_profile_guest';
+
+const addressesKey = user?.id
+  ? `torchy_addresses_${user.id}`
+  : 'torchy_addresses_guest';
+
+const settingsKey = user?.id
+  ? `torchy_settings_${user.id}`
+  : 'torchy_settings_guest';
+
+Do not mix data between users.
+
+Authentication and privacy rules
+
+When the user logs out:
+
+Clear in-memory profile state
+Do not display the previous user’s name, photo, addresses, payment methods, messages, or preferences
+Load the next user’s own data
+Keep guest data separate
+
+Never expose one user’s information to another user.
+
+Fix navigation for every row
+
+Every visible row must have a working onPress handler.
+
+These rows must all work:
+
+Personal information
+Saved addresses
+Payment methods
+Notifications
+Language
+Dark mode
+Help and support
+Privacy and security
+Switch to Business Preview
+Clear chat history
+
+No row should be decorative only.
+
+Use Expo Router routes or the app’s existing navigation system.
+
+Add loading and empty states
+
+While profile data is loading:
+
+Show skeleton placeholders
+Do not flash hardcoded values
+
+If there is no data:
+
+Show meaningful empty values
+Use actions such as:
+Set your name
+Add your location
+Add address
+Add payment method
+App version
+
+Do not hardcode the version text.
+
+Read the app version from Expo configuration or package metadata.
+
+Example:
+
+import Constants from 'expo-constants';
+
+const appVersion =
+  Constants.expoConfig?.version ??
+  Constants.manifest2?.extra?.expoClient?.version ??
+  'Unknown';
+
+Display:
+
+v${appVersion}
+
+Preserve the current design
+
+Keep:
+
+Existing profile layout
+Current cards
+Orange accent color
+Existing icons
+Rounded rows
+Section headings
+Bottom tab bar
+Torchy branding footer
+
+Only replace the fake values and inactive behavior with real functionality.
+
+Test the complete flow
+
+Test all of the following:
+
+Open the Profile screen as a new user
+No fake name, location, rating, addresses, or statistics appear
+Tap Personal information
+Save a name and location
+Return to Profile
+Header updates immediately
+Home greeting uses the saved first name
+Add a saved address
+Profile count updates
+Change notification settings
+Profile value updates
+Change language
+Language value updates
+Enable dark mode
+Entire app switches theme
+Open Help and support
+Open Privacy and security
+Open Business Preview
+Clear chat history
+Messages are removed after confirmation
+Restart the app
+Saved profile and settings remain
+Log out
+Previous user’s data disappears
+Log in as another user
+Only that user’s own data appears
+
+Do not leave any hardcoded profile values or inactive profile buttons in the production UI.
+
+
+This prompt should turn the Profile page from a visual mockup into an actual working settings and account

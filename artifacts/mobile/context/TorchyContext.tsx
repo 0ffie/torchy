@@ -75,6 +75,7 @@ interface TorchyContextValue {
   acceptOffer: (requestId: string, offerId: string) => void;
   cancelRequest: (requestId: string) => void;
   clearMessages: () => void;
+  clearConversations: () => void;
   getActiveRequest: () => ServiceRequest | null;
   findOrCreateConversation: (params: FindOrCreateConversationParams) => Conversation;
   markConversationRead: (conversationId: string) => void;
@@ -278,6 +279,11 @@ export function TorchyProvider({ children }: { children: React.ReactNode }) {
     persistMessages([]);
   }, [persistMessages]);
 
+  const clearConversations = useCallback(() => {
+    setConversations([]);
+    persistConversations([]);
+  }, [persistConversations]);
+
   const getActiveRequest = useCallback((): ServiceRequest | null => {
     if (!activeRequestId) return null;
     return requests.find((r) => r.id === activeRequestId) ?? null;
@@ -359,6 +365,7 @@ export function TorchyProvider({ children }: { children: React.ReactNode }) {
         acceptOffer,
         cancelRequest,
         clearMessages,
+        clearConversations,
         getActiveRequest,
         findOrCreateConversation,
         markConversationRead,

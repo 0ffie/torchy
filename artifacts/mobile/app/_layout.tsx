@@ -17,6 +17,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { TorchyProvider } from "@/context/TorchyContext";
+import { ProfileProvider } from "@/context/ProfileContext";
 import { ONBOARDING_KEY } from "@/app/onboarding";
 
 if (process.env.EXPO_PUBLIC_DOMAIN) {
@@ -47,6 +48,14 @@ function RootLayoutNav({ onboarded }: { onboarded: boolean }) {
       <Stack.Screen name="tracking" options={{ headerShown: false }} />
       <Stack.Screen name="review" options={{ headerShown: false }} />
       <Stack.Screen name="business/dashboard" options={{ headerShown: false, animation: "slide_from_bottom" }} />
+      <Stack.Screen name="profile/personal-info" options={{ headerShown: false, animation: "slide_from_right" }} />
+      <Stack.Screen name="profile/saved-addresses" options={{ headerShown: false, animation: "slide_from_right" }} />
+      <Stack.Screen name="profile/payment-methods" options={{ headerShown: false, animation: "slide_from_right" }} />
+      <Stack.Screen name="profile/notifications-settings" options={{ headerShown: false, animation: "slide_from_right" }} />
+      <Stack.Screen name="profile/language-settings" options={{ headerShown: false, animation: "slide_from_right" }} />
+      <Stack.Screen name="profile/appearance" options={{ headerShown: false, animation: "slide_from_right" }} />
+      <Stack.Screen name="profile/help-support" options={{ headerShown: false, animation: "slide_from_right" }} />
+      <Stack.Screen name="profile/privacy-security" options={{ headerShown: false, animation: "slide_from_right" }} />
     </Stack>
   );
 }
@@ -83,13 +92,15 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ErrorBoundary>
         <QueryClientProvider client={queryClient}>
-          <TorchyProvider>
-            <GestureHandlerRootView style={{ flex: 1 }}>
-              <KeyboardProvider>
-                <RootLayoutNav onboarded={onboarded} />
-              </KeyboardProvider>
-            </GestureHandlerRootView>
-          </TorchyProvider>
+          <ProfileProvider>
+            <TorchyProvider>
+              <GestureHandlerRootView style={{ flex: 1 }}>
+                <KeyboardProvider>
+                  <RootLayoutNav onboarded={onboarded} />
+                </KeyboardProvider>
+              </GestureHandlerRootView>
+            </TorchyProvider>
+          </ProfileProvider>
         </QueryClientProvider>
       </ErrorBoundary>
     </SafeAreaProvider>

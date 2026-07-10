@@ -15,28 +15,21 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTorchy } from "@/context/TorchyContext";
+import { useProfile } from "@/context/ProfileContext";
 import { SUGGESTION_CHIPS } from "@/data/services";
 import Colors from "@/constants/colors";
 
 const LOGO = require("@/assets/images/torchy-logo.jpeg");
-export const USER_NAME_KEY = "torchy_user_name";
 
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { sendRequest, isAnalyzing } = useTorchy();
+  const { profile } = useProfile();
   const [inputText, setInputText] = useState(
     "My kitchen sink has been leaking since this morning and water is everywhere."
   );
-  const [firstName, setFirstName] = useState<string | null>(null);
-
-  useEffect(() => {
-    AsyncStorage.getItem(USER_NAME_KEY).then((name) => {
-      if (name?.trim()) setFirstName(name.trim());
-    });
-  }, []);
 
   const topPad = Platform.OS === "web" ? 60 : insets.top;
 
@@ -63,7 +56,7 @@ export default function HomeScreen() {
             <Image source={LOGO} style={styles.logoImg} resizeMode="contain" />
           </View>
           <Text style={styles.greeting}>
-            {firstName ? `Hi, ${firstName} 👋` : "Hi there 👋"}
+            {profile.firstName ? `Hi, ${profile.firstName} 👋` : "Hi there 👋"}
           </Text>
         </View>
         <Pressable style={styles.bellBtn}>
