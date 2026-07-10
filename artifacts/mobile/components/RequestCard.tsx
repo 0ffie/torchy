@@ -1,0 +1,120 @@
+import React from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Feather } from "@expo/vector-icons";
+import { useColors } from "@/hooks/useColors";
+import ServiceBadge from "./ServiceBadge";
+import type { ServiceRequest } from "@/context/TorchyContext";
+
+interface RequestCardProps {
+  request: ServiceRequest;
+  onPress?: () => void;
+}
+
+const STATUS_CONFIG = {
+  analyzing: { label: "Analyzing", color: "#8A8A8A", icon: "cpu" as const },
+  broadcasting: { label: "Broadcasting", color: "#F59E0B", icon: "radio" as const },
+  receiving_offers: { label: "Offers Received", color: "#22C55E", icon: "inbox" as const },
+  accepted: { label: "Accepted", color: "#FF5500", icon: "check-circle" as const },
+  completed: { label: "Completed", color: "#22C55E", icon: "check-circle" as const },
+  cancelled: { label: "Cancelled", color: "#8A8A8A", icon: "x-circle" as const },
+};
+
+function formatTime(iso: string): string {
+  const d = new Date(iso);
+  const now = new Date();
+  const diff = now.getTime() - d.getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+export default function RequestCard({ request, onPress }: RequestCardProps) {
+  const colors = useColors();
+  const config = STATUS_CONFIG[request.status];
+
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.card,
+        { backgroundColor: colors.card, borderColor: colors.border },
+        pressed && { opacity: 0.8 },
+      ]}
+    >
+      <View style={styles.topRow}>
+        <ServiceBadge serviceType={request.serviceType} urgency={request.urgency} size="sm" />
+        <Text style={[styles.time, { color: colors.mutedForeground }]}>
+          {formatTime(request.createdAt)}
+        </Text>
+      </View>
+
+      <Text style={[styles.summary, { color: colors.foreground }]} numberOfLines={2}>
+        {request.summary}
+      </Text>
+
+      <View style={styles.bottomRow}>
+        <View style={styles.statusRow}>
+          <Feather name={config.icon} size={12} color={config.color} />
+          <Text style={[styles.status, { color: config.color }]}>{config.label}</Text>
+        </View>
+        {request.offers.length > 0 && (
+          <View style={[styles.offerCount, { backgroundColor: colors.primary + "18" }]}>
+            <Text style={[styles.offerCountText, { color: colors.primary }]}>
+              {request.offers.length} offers
+            </Text>
+          </View>
+        )}
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 10,
+    borderWidth: 1,
+    gap: 10,
+  },
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  time: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+  },
+  summary: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 20,
+  },
+  bottomRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  statusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  status: {
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
+  },
+  offerCount: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 100,
+  },
+  offerCountText: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+  },
+});

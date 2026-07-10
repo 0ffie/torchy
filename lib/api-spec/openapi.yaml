@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: ai
+    description: AI service request analysis
 paths:
   /healthz:
     get:
@@ -24,6 +26,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /ai/analyze:
+    post:
+      operationId: analyzeServiceRequest
+      tags: [ai]
+      summary: Analyze a service request with AI
+      description: Processes natural language input, classifies service type, extracts details, and returns simulated business offers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeServiceRequest"
+      responses:
+        "200":
+          description: AI analysis result with business offers
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceAnalysis"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: AI analysis failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +66,78 @@ components:
           type: string
       required:
         - status
-
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+    AnalyzeServiceRequest:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Natural language description of the problem or service needed
+        location:
+          type: string
+          description: Optional location context
+      required:
+        - message
+    BusinessOffer:
+      type: object
+      properties:
+        id:
+          type: string
+        businessName:
+          type: string
+        price:
+          type: number
+          description: Price in USD
+        etaMinutes:
+          type: integer
+          description: Estimated time of arrival in minutes
+        rating:
+          type: number
+          description: Business rating 1-5
+        reviewCount:
+          type: integer
+        message:
+          type: string
+          description: Personalized message from the business
+        isVerified:
+          type: boolean
+      required:
+        - id
+        - businessName
+        - price
+        - etaMinutes
+        - rating
+        - reviewCount
+        - message
+        - isVerified
+    ServiceAnalysis:
+      type: object
+      properties:
+        serviceType:
+          type: string
+          description: Classified service category (e.g., Plumbing, Electrical)
+        urgency:
+          type: string
+          enum: [low, medium, high, emergency]
+        summary:
+          type: string
+          description: Concise job description for businesses
+        followUpQuestion:
+          type: string
+          nullable: true
+          description: Optional clarifying question if critical info is missing
+        offers:
+          type: array
+          items:
+            $ref: "#/components/schemas/BusinessOffer"
+      required:
+        - serviceType
+        - urgency
+        - summary
+        - offers

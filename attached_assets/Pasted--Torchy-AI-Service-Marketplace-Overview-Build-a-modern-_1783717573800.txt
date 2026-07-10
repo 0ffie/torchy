@@ -1,0 +1,371 @@
+# Torchy – AI Service Marketplace
+
+## Overview
+
+Build a modern mobile application called **Torchy**.
+
+Torchy is an AI-powered marketplace that connects people who have problems with businesses that can solve them.
+
+Unlike traditional marketplaces where users manually search through hundreds of businesses, Torchy allows users to simply describe their problem naturally, as if they were talking to another person.
+
+The AI understands the request, identifies the type of service required, and instantly sends the request to relevant nearby businesses.
+
+Businesses then compete for the customer by sending personalized offers, prices, estimated arrival times, and messages.
+
+The customer chooses whichever offer they prefer.
+
+The goal is to remove the need for users to search manually while helping businesses receive highly qualified customers.
+
+---
+
+# Example
+
+Instead of:
+
+"I need to search for plumbers."
+
+The user simply says:
+
+> "My kitchen sink has been leaking since this morning and water is everywhere."
+
+The AI understands that this is a plumbing emergency.
+
+Torchy immediately sends the request to nearby plumbing companies.
+
+Within seconds, the customer receives responses like:
+
+• "$120 — Can arrive in 20 minutes."
+
+• "$95 — Available in 45 minutes."
+
+• "$150 — Emergency service, arriving in 10 minutes."
+
+The customer simply presses **Accept**.
+
+---
+
+# Another Example
+
+User:
+
+"My car won't start."
+
+AI:
+
+Recognizes roadside assistance.
+
+Sends request to mechanics and towing companies.
+
+Businesses respond with offers.
+
+---
+
+# Another Example
+
+User:
+
+"I need someone to clean my apartment tomorrow morning."
+
+AI:
+
+Recognizes cleaning services.
+
+Sends request to cleaning companies.
+
+---
+
+# Another Example
+
+User:
+
+"I need a birthday cake delivered tonight."
+
+AI:
+
+Finds bakeries.
+
+Requests offers.
+
+Displays available options.
+
+---
+
+# Another Example
+
+User:
+
+"I need a lawyer for a rental dispute."
+
+AI:
+
+Finds lawyers.
+
+Collects offers.
+
+Displays consultations.
+
+---
+
+# Categories
+
+The app should support virtually every local service, including:
+
+* Plumbing
+* Electrical
+* Car repair
+* Towing
+* Cleaning
+* House painting
+* Pest control
+* Air conditioning repair
+* Handyman services
+* Doctors
+* Dentists
+* Lawyers
+* Tutors
+* Photographers
+* Movers
+* Caterers
+* Event planners
+* Beauty salons
+* Barbers
+* Pet services
+* Delivery services
+* Appliance repair
+* Locksmiths
+* Home renovation
+* IT support
+* Computer repair
+* Roofing
+* Landscaping
+
+The AI should automatically classify the request into the appropriate category without requiring the user to choose manually.
+
+---
+
+# User Flow
+
+1. User opens the app.
+
+2. Large AI chat box appears.
+
+3. User types or speaks naturally.
+
+4. AI understands the request.
+
+5. AI extracts:
+
+* Service type
+* Urgency
+* Budget (if mentioned)
+* Preferred date/time
+* Location
+* Additional details
+
+6. AI asks follow-up questions only if necessary.
+
+7. Request is broadcast to matching businesses nearby.
+
+8. Businesses receive instant notifications.
+
+9. Businesses submit offers.
+
+10. User receives offers in real time.
+
+11. User compares offers.
+
+12. User selects one.
+
+13. Built-in chat opens.
+
+14. Business travels to customer or schedules appointment.
+
+15. User rates the business afterward.
+
+---
+
+# Business Dashboard
+
+Businesses should have a separate interface.
+
+They can:
+
+* Create profiles
+* Upload licenses
+* Add service categories
+* Set working hours
+* Define service area
+* Receive live requests
+* Accept or decline requests
+* Send custom quotations
+* Chat with customers
+* Track earnings
+* View analytics
+* Pause availability
+
+---
+
+# AI Features
+
+The AI is the core of the application.
+
+It should:
+
+* Understand natural language
+* Detect urgency
+* Ask clarifying questions only when needed
+* Detect multiple problems in one request
+* Recommend the best service category
+* Translate automatically if customer and business speak different languages
+* Summarize long requests into concise job descriptions for businesses
+* Detect spam or abusive requests
+* Suggest useful information the customer forgot to mention
+
+---
+
+# Smart Matching
+
+The AI should rank businesses based on:
+
+* Distance
+* Availability
+* Ratings
+* Price competitiveness
+* Response speed
+* Relevant experience
+* Verified status
+
+The best matches should receive the request first.
+
+---
+
+# Maps
+
+Include interactive maps.
+
+Show:
+
+* Business location
+* Technician live location (optional)
+* Estimated arrival time
+* Route tracking
+
+---
+
+# Notifications
+
+Businesses receive:
+
+* New job requests
+* Accepted offers
+* Customer messages
+
+Customers receive:
+
+* New quotations
+* Chat messages
+* Arrival updates
+* Job completion
+* Payment confirmation
+
+---
+
+# Payments
+
+Support:
+
+* Credit cards
+* Apple Pay
+* Google Pay
+* Local payment methods
+* Cash option
+
+Torchy should securely process payments and allow businesses to receive payouts.
+
+---
+
+# Reviews
+
+Customers can rate:
+
+* Quality
+* Communication
+* Punctuality
+* Professionalism
+
+Businesses build public reputations.
+
+---
+
+# Trust & Safety
+
+Include:
+
+* Verified businesses
+* License verification
+* Identity verification
+* Fraud detection
+* Secure messaging
+* Customer support
+* Report system
+
+---
+
+# Revenue Model
+
+Generate revenue through multiple methods:
+
+* Commission on completed jobs
+* Featured business listings
+* Business subscriptions
+* Priority lead access
+* Sponsored placements
+* Premium analytics
+* Promotional tools
+
+---
+
+# Design
+
+Use a premium modern design similar to Airbnb, Uber, and Apple.
+
+Requirements:
+
+* Minimalist
+* Elegant
+* Rounded cards
+* Smooth animations
+* Dark Mode
+* Light Mode
+* Beautiful typography
+* High-quality icons
+* Fast performance
+
+The AI chat should feel like ChatGPT while the marketplace experience should feel like Uber.
+
+---
+
+# Technology
+
+Build with:
+
+* React Native (Expo)
+* Firebase or Supabase backend
+* Authentication
+* Push notifications
+* Maps integration
+* AI integration (OpenAI or equivalent)
+* Secure payments
+* Scalable cloud architecture
+
+The codebase should be modular, production-ready, well-documented, and easy to scale internationally.
+
+---
+
+# Long-Term Vision
+
+Torchy aims to become the universal AI assistant for finding real-world services.
+
+Instead of searching through dozens of apps or websites, users simply describe what they need in natural language. The AI instantly finds the right businesses, gathers competitive offers, and lets customers choose the best one.
+
+The experience should feel effortless, intelligent, fast, and trustworthy, making Torchy the first app people open whenever they need help with anything in the real world.
