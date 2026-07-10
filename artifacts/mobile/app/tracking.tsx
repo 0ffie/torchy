@@ -31,7 +31,7 @@ export default function TrackingScreen() {
   const { offerId, requestId } = useLocalSearchParams<{ offerId: string; requestId: string }>();
   const { requests, updateConversationMessage } = useTorchy();
 
-  const [etaMinutes, setEtaMinutes] = useState(18);
+  const [etaMinutes, setEtaMinutes] = useState(0);
   const [currentStep, setCurrentStep] = useState(1);
   const [chatMessages, setChatMessages] = useState<ChatEntry[]>([]);
   const [inputText, setInputText] = useState("");
@@ -42,7 +42,12 @@ export default function TrackingScreen() {
   const liveOffer = liveRequest?.offers.find((o) => o.id === offerId);
   const providerName = liveOffer?.businessName ?? "Provider";
 
+  // Seed ETA from the real offer, then count down as a live UI indicator
+  const initialEta = liveOffer?.etaMinutes ?? 0;
+
   useEffect(() => {
+    if (initialEta <= 0) return;
+    setEtaMinutes(initialEta);
     const interval = setInterval(() => {
       setEtaMinutes((prev) => {
         if (prev <= 1) {
@@ -52,9 +57,9 @@ export default function TrackingScreen() {
         }
         return prev - 1;
       });
-    }, 4000);
+    }, 60000); // decrement every real minute
     return () => clearInterval(interval);
-  }, []);
+  }, [initialEta]);
 
   const sendMessage = () => {
     const text = inputText.trim();
@@ -84,7 +89,7 @@ export default function TrackingScreen() {
         </Pressable>
         <View style={styles.headerInfo}>
           <Text style={styles.headerTitle}>Job in Progress</Text>
-          <Text style={styles.headerSub}>{providerName} · Plumbing</Text>
+          <Text style={styles.headerSub}>{providerName}{liveRequest?.serviceType ? ` · ${liveRequest.serviceType}` : ""}</Text>
         </View>
         <Pressable style={[styles.callBtn, { backgroundColor: Colors.light.primary + "15" }]}>
           <Feather name="phone" size={18} color={Colors.light.primary} />

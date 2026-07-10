@@ -1,0 +1,691 @@
+Perform a complete production-data cleanup across the entire Torchy app.
+
+The app is still generating or displaying hardcoded, mock, sample, seeded, fake, fallback, demo, placeholder, or simulated content on multiple screens depending on the request category or page context.
+
+This must be fixed globally, not only on one page.
+
+The app must never invent or automatically generate:
+
+- Businesses
+- Offers
+- Prices
+- Ratings
+- Review counts
+- Arrival times
+- Distances
+- Locations
+- Jobs
+- Messages
+- Earnings
+- Requests
+- Notifications
+- User names
+- Profile details
+- Addresses
+- Payment methods
+- Statistics
+- Timestamps
+- Statuses
+- Map markers
+- Availability
+- Best Match labels
+
+If real data does not exist, show an honest empty state.
+
+Do not generate realistic-looking fake content as a fallback.
+
+Search the entire codebase for all sources of mock data, including:
+
+- mock
+- mocks
+- demo
+- sample
+- seed
+- seeded
+- fake
+- fixture
+- placeholder
+- example
+- dummy
+- testData
+- staticData
+- generatedOffers
+- fallbackOffers
+- simulatedOffers
+- mockBusinesses
+- sampleBusinesses
+- mockJobs
+- mockMessages
+- mockRequests
+- mockReviews
+- mockNotifications
+- mockEarnings
+- defaultOffers
+- initialOffers
+- demoMode
+- previewMode
+
+Also inspect:
+
+- Zustand stores
+- React Context
+- Redux initial state
+- AsyncStorage initialization
+- Local database seed functions
+- Supabase seed scripts
+- Firebase test data
+- API fallback handlers
+- Error fallback handlers
+- Navigation route parameters
+- Screen-level arrays
+- Hooks
+- Services
+- Utilities
+- AI parsers
+- Request analyzers
+- Offer generators
+- Development-only code
+- __DEV__ conditions
+- useEffect blocks that inject data
+- setTimeout functions that simulate offers
+- Functions that generate business names, prices, arrival times, ratings, or reviews
+- Category-based provider arrays
+- Cached seed data
+
+Remove all user-facing mock data from normal production behavior.
+
+The app currently appears to generate different fake businesses depending on category.
+
+Examples include fake businesses such as:
+
+- Cityline Home Cleaning
+- Downtown Sparkle Cleaning
+- BrightNest Cleaning Co.
+- Maple Street Maid Service
+- Downtown Auto Rescue
+- Metro Mobile Mechanic
+- Riverview Roadside & Towing
+- FixIt Plumbing
+- CleanPro
+- CoolTech AC
+
+Find the exact function, service, array, hook, store, or API fallback that creates these businesses and remove it completely.
+
+Submitting a cleaning, vehicle, plumbing, electrical, AC, moving, or any other request must not automatically create offers.
+
+The request category may only be used to match real registered businesses.
+
+Remove any logic similar to:
+
+```ts
+setTimeout(() => {
+  setOffers(mockOffers);
+}, 2000);
+const offers = generateOffersForCategory(category);
+const fallbackOffers = SAMPLE_OFFERS[request.category];
+if (!apiData.length) {
+  return defaultOffers;
+}
+
+If no real data exists, return an empty array.
+
+Example:
+
+const offers: BusinessOffer[] = [];
+
+The only valid offer flow is:
+
+A customer creates a real request.
+The request is saved.
+Eligible real businesses are notified.
+A real business owner opens the request.
+The business submits an offer.
+The offer is saved.
+The customer sees that saved offer.
+
+No business submission means no offer.
+
+A matching business profile alone must not automatically create an offer.
+
+Use Supabase, Firebase, or the existing shared backend as the source of truth if one is connected.
+
+If no shared backend exists:
+
+Do not pretend external businesses replied
+Do not generate fictional providers
+Do not generate fictional prices
+Do not generate fictional ratings
+Do not generate fictional arrival times
+Do not generate fictional offers
+
+Instead show:
+
+Title:
+“No offers yet”
+
+Text:
+“Your request is waiting for responses from registered businesses.”
+
+If there is currently no real connected business network, also show:
+
+“Business responses require connected business accounts.”
+
+Production must be the default data mode.
+
+Create a clear environment setting:
+
+type AppDataMode = 'production' | 'demo';
+
+const APP_DATA_MODE: AppDataMode = 'production';
+
+In production mode:
+
+No seeded data
+No sample providers
+No fake offers
+No fake messages
+No fake jobs
+No fake earnings
+No fake ratings
+No fake review counts
+No fake badges
+No fake timestamps
+
+If Demo Mode is retained for presentations:
+
+It must be manually enabled
+It must never activate automatically
+It must show a visible banner:
+“Demo Mode — Sample Data”
+It must remain fully separated from production data
+
+Add data-source metadata where useful:
+
+interface DataMetadata {
+  source: 'backend' | 'user_input' | 'device' | 'local_activity' | 'demo';
+  isDemo: boolean;
+}
+
+Do not render demo records in production.
+
+Example:
+
+function canRenderProductionRecord(record: any): boolean {
+  return Boolean(
+    record &&
+    record.id &&
+    record.isDemo !== true &&
+    record.source !== 'demo'
+  );
+}
+
+Use this rule before displaying:
+
+Offers
+Businesses
+Jobs
+Messages
+Requests
+Reviews
+Notifications
+Earnings records
+
+Fix the Offers screen so it loads only real offers tied to the current request and current customer.
+
+Example:
+
+const offers = await getOffersForRequest({
+  requestId: currentRequest.id,
+  customerUserId: currentUser.id,
+});
+
+Then filter strictly:
+
+const validOffers = offers.filter(
+  offer =>
+    offer.requestId === currentRequest.id &&
+    offer.customerUserId === currentUser.id &&
+    offer.status === 'pending' &&
+    offer.isDemo !== true &&
+    offer.source !== 'demo'
+);
+
+Do not use category-based fallback arrays.
+
+Do not populate the Offers screen while loading.
+
+Use:
+
+Skeleton loader
+Spinner
+Waiting state
+Empty state
+Error state
+
+Do not display fake cards during loading.
+
+The Offers header must be dynamic.
+
+Remove hardcoded text such as:
+
+4 offers
+sent just now
+Near you
+Doha, Qatar
+
+Use real counts and timestamps.
+
+Example:
+
+const offerCount = validOffers.length;
+
+Display:
+
+“No offers yet”
+“1 offer”
+“2 offers”
+“3 offers”
+
+Use the actual request creation time or latest offer timestamp.
+
+Each offer card must display only real linked business data:
+
+Real business name
+Real logo
+Real verification status
+Real rating
+Real review count
+Real price
+Real currency
+Real arrival estimate
+Real distance
+Real offer message
+Real included services
+
+If the linked business does not exist, do not invent one.
+
+Hide the invalid offer or show a proper error state.
+
+Ratings must come only from real completed-job reviews.
+
+If there are no reviews, show:
+
+“New business”
+
+Do not default to:
+
+4.9
+4.8
+5.0
+302 reviews
+214 reviews
+Any fake rating or review count
+
+Prices must come exactly from the real business offer.
+
+Do not invent values such as:
+
+QAR 185
+QAR 160
+QAR 135
+QAR 110
+$89
+$102
+$74
+
+If an offer has no valid price, do not render it as an active offer.
+
+Arrival time must come from:
+
+The business-submitted estimate
+A real route calculation
+A real scheduled time
+
+Do not invent:
+
+28 minutes
+75 minutes
+90 minutes
+120 minutes
+180 minutes
+
+If unavailable, show:
+
+“Arrival time not provided”
+
+Location must come from:
+
+Device location
+User-selected address
+Saved address
+Real business coordinates
+Real distance calculation
+
+Do not display:
+
+Doha, Qatar
+Near you
+Fake distances
+Fake map markers
+Fake search radius
+
+If location is missing, show a location-required state.
+
+The map must use real coordinates.
+
+If a real map provider and coordinates are not available, show a simple location summary card instead of a fake street-grid map.
+
+Do not show fake map pins.
+
+Do not automatically mark the first offer as Best Match.
+
+Only show Best Match after calculating a real score using actual available data such as:
+
+Distance
+Price
+Arrival time
+Rating
+Review count
+Verification
+Completion rate
+Cancellation rate
+Response time
+
+If insufficient data exists, show no Best Match label.
+
+The sorting and filters must work only on real offers.
+
+Supported filters:
+
+Best Match
+Lowest Price
+Fastest Arrival
+Highest Rated
+Nearest
+Verified Only
+
+Do not reorder or filter fake records.
+
+The search button must search only real received offers by:
+
+Business name
+Category
+Offer message
+Included services
+
+Every View Offer button must open the real selected offer.
+
+The Offer Details screen must show:
+
+Real business
+Real rating
+Real reviews
+Real price
+Real currency
+Real arrival estimate
+Real distance
+Real included services
+Real message
+Real expiry
+Chat First
+Accept Offer
+
+Offer expiry must use actual current time.
+
+If expired:
+
+Disable acceptance
+Mark the offer expired
+Show:
+“This offer has expired”
+
+Use accurate request statuses:
+
+Finding businesses
+Sent to businesses
+Waiting for offers
+Offers received
+Offer accepted
+No businesses found
+Expired
+Cancelled
+
+Do not fake these statuses.
+
+Notify the customer only when a real offer arrives.
+
+Do not simulate fake notifications.
+
+Apply the same strict real-data rule to every screen in the app:
+
+Home
+AI analysis
+Request submission
+Offers
+Offer details
+Tracking
+Jobs
+Messages
+Profile
+Saved addresses
+Payment methods
+Notifications
+Reviews
+Business dashboard
+Business requests
+Business offers
+Business jobs
+Business earnings
+Business messages
+Business profile
+Search
+Empty states
+Authentication
+Onboarding
+Modals
+Bottom sheets
+
+Remove all hardcoded counts such as:
+
+4 offers
+8 new requests
+2 messages
+4 jobs
+1 saved
+4.9 rating
+$1,250
++18%
+
+Every count must be calculated from real records.
+
+If no records exist, show zero or hide the badge.
+
+Remove all hardcoded timestamps such as:
+
+just now
+2m ago
+1h ago
+Today
+Tomorrow
+28 min
+75 min
+
+Generate all timestamps from real stored dates and the current device time.
+
+Remove all hardcoded user data.
+
+Never default to:
+
+Nawaf
+Doha, Qatar
+Any fixed profile
+Any fixed rating
+Any fixed saved address
+
+Use real saved profile data or neutral empty states.
+
+Use honest empty states throughout the app.
+
+Examples:
+
+Offers:
+“No offers yet”
+“Offers from registered businesses will appear here.”
+
+No matching businesses:
+“No businesses available nearby”
+“We could not find a registered business serving this request and location.”
+
+Jobs:
+“No jobs yet”
+“Accepted offers will appear here.”
+
+Messages:
+“No messages yet”
+“Provider conversations will appear here.”
+
+Business requests:
+“No new requests right now”
+
+Business earnings:
+“QAR 0”
+“No completed paid jobs yet.”
+
+Ratings:
+“New business”
+
+Profile:
+“Set your name”
+“Add your location”
+
+When an API or backend request fails, do not fall back to sample data.
+
+Show:
+
+Title:
+“Unable to load data”
+
+Text:
+“Please check your connection and try again.”
+
+Button:
+“Retry”
+
+While loading, use neutral skeletons or spinners.
+
+Do not show fake names or fake values as placeholders.
+
+Old fake data may already be cached in AsyncStorage or local storage.
+
+Add a one-time migration to remove known mock records.
+
+Use a versioned migration such as:
+
+const DATA_SCHEMA_VERSION = 2;
+
+Inspect and clear old keys such as:
+
+torchy_offers
+torchy_mock_offers
+torchy_businesses
+torchy_jobs
+torchy_messages
+torchy_requests
+torchy_demo_data
+torchy_seeded_data
+mockOffers
+sampleBusinesses
+demoMessages
+seededJobs
+
+Preserve legitimate user-entered data where possible.
+
+Add development warnings so remaining demo data can be found.
+
+Example:
+
+if (
+  __DEV__ &&
+  APP_DATA_MODE === 'production' &&
+  record?.isDemo === true
+) {
+  console.error(
+    'Demo record attempted to render in production mode',
+    record
+  );
+}
+
+Create a shared central data-policy file, for example:
+
+src/data/dataPolicy.ts
+
+Use it across the app to validate records before rendering.
+
+Test every service category:
+
+Cleaning
+Plumbing
+Car repair
+Towing
+Electrical
+AC repair
+Moving
+Food or cake requests
+Any additional category
+
+For each category:
+
+Submit a request.
+Confirm no offer appears automatically.
+Confirm no fake business appears.
+Confirm no fake price appears.
+Confirm no fake rating appears.
+Confirm no fake review count appears.
+Confirm no fake arrival time appears.
+Confirm no fake location appears.
+Confirm no fake map marker appears.
+Confirm the app shows Waiting for offers or No businesses available.
+Log in as a real matching business.
+Submit a real offer.
+Confirm only that real offer appears.
+Confirm another customer cannot see it.
+Restart the app.
+Confirm the real data remains.
+Confirm old fake records do not return.
+
+Also test:
+
+Offline mode
+Backend error
+Location denied
+No business profile
+No reviews
+No jobs
+No messages
+No earnings
+New account
+Guest account
+Different authenticated user
+
+The app is only considered fixed when:
+
+No request category generates automatic offers
+No screen shows sample businesses
+No screen invents prices
+No screen invents ratings
+No screen invents review counts
+No screen invents distances
+No screen invents arrival times
+No screen invents jobs
+No screen invents messages
+No screen invents earnings
+No screen invents profile details
+Empty data produces an honest empty state
+Failed data loading produces an error state
+Real records appear only after real user or business activity
+
+Final rule:
+
+In production mode, missing data must remain missing.
+
+Never make the app look populated by inventing realistic content.

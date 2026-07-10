@@ -62,7 +62,7 @@ export default function JobsScreen() {
           initials: (offer?.businessName ?? "P")[0].toUpperCase(),
           rating: offer?.rating ?? 0,
           reviewCount: offer?.reviewCount ?? 0,
-          isVerified: offer?.isVerified ?? true,
+          isVerified: offer?.isVerified ?? false,
           distance: "—",
           category: r.serviceType as any,
         },
