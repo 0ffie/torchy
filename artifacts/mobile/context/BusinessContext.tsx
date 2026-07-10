@@ -320,11 +320,14 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         businessId: business.id,
         businessName: business.name,
         price: offer.price,
+        currency: business.currency,
         etaMinutes: offer.arrivalMinutes,
-        rating: business.rating > 0 ? business.rating : 4.5,
+        rating: business.rating,
         reviewCount: business.reviewCount,
         message: offer.message,
         isVerified: business.verificationStatus === "verified",
+        services: offer.services,
+        createdAt: offer.createdAt,
       });
     },
     [business, ownerId, sentOffers, save, addOfferToRequest]

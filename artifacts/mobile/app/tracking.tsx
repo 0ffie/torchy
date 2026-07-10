@@ -14,7 +14,6 @@ import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTorchy } from "@/context/TorchyContext";
 import { MapPlaceholder } from "@/components/maps/MapPlaceholder";
-import { MOCK_OFFERS } from "@/data/offers";
 import Colors from "@/constants/colors";
 import type { ChatEntry } from "@/types";
 
@@ -41,8 +40,7 @@ export default function TrackingScreen() {
 
   const liveRequest = requests.find((r) => r.id === requestId);
   const liveOffer = liveRequest?.offers.find((o) => o.id === offerId);
-  const mockOffer = MOCK_OFFERS[0];
-  const providerName = liveOffer?.businessName ?? mockOffer.provider.name;
+  const providerName = liveOffer?.businessName ?? "Provider";
 
   useEffect(() => {
     const interval = setInterval(() => {

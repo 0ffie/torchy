@@ -1,6 +1,5 @@
 import React from "react";
 import {
-  ActivityIndicator,
   Pressable,
   StyleSheet,
   Text,
@@ -31,9 +30,7 @@ export default function OfferCard({
   offer,
   isAccepted,
   isBestMatch,
-  onAccept,
   onViewDetails,
-  accepting,
 }: OfferCardProps) {
   const colors = useColors();
   const scale = useSharedValue(1);
@@ -47,6 +44,9 @@ export default function OfferCard({
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     onViewDetails?.(offer.id);
   };
+
+  const currency = offer.currency ?? "QAR";
+  const hasReviews = offer.reviewCount > 0;
 
   return (
     <AnimatedPressable
@@ -87,43 +87,48 @@ export default function OfferCard({
               )}
             </View>
             <Text style={[styles.price, { color: colors.foreground }]}>
-              ${offer.price}
+              {currency} {offer.price}
             </Text>
           </View>
 
           {/* Rating row */}
           <View style={styles.ratingRow}>
-            {[1, 2, 3, 4, 5].map((s) => (
-              <Feather
-                key={s}
-                name="star"
-                size={11}
-                color={s <= Math.round(offer.rating) ? "#FFB020" : colors.border}
-              />
-            ))}
-            <Text style={[styles.ratingText, { color: colors.mutedForeground }]}>
-              {" "}{offer.rating.toFixed(1)} ({offer.reviewCount})
-            </Text>
+            {hasReviews ? (
+              <>
+                {[1, 2, 3, 4, 5].map((s) => (
+                  <Feather
+                    key={s}
+                    name="star"
+                    size={11}
+                    color={s <= Math.round(offer.rating) ? "#FFB020" : colors.border}
+                  />
+                ))}
+                <Text style={[styles.ratingText, { color: colors.mutedForeground }]}>
+                  {" "}{offer.rating.toFixed(1)} ({offer.reviewCount})
+                </Text>
+              </>
+            ) : (
+              <Text style={[styles.ratingText, { color: colors.mutedForeground, fontFamily: "Inter_500Medium" }]}>
+                New business
+              </Text>
+            )}
           </View>
 
           {/* ETA + View Offer button */}
           <View style={styles.etaAction}>
             <Text style={[styles.eta, { color: colors.mutedForeground }]}>
-              Can arrive in {offer.etaMinutes} min
+              {offer.etaMinutes > 0
+                ? `Can arrive in ${offer.etaMinutes} min`
+                : "Arrival time not provided"}
             </Text>
             {!isAccepted ? (
               <Pressable
                 onPress={handleViewOffer}
-                disabled={accepting}
                 style={[styles.viewBtn, { borderColor: colors.primary }]}
               >
-                {accepting ? (
-                  <ActivityIndicator size="small" color={colors.primary} />
-                ) : (
-                  <Text style={[styles.viewBtnText, { color: colors.primary }]}>
-                    View Offer
-                  </Text>
-                )}
+                <Text style={[styles.viewBtnText, { color: colors.primary }]}>
+                  View Offer
+                </Text>
               </Pressable>
             ) : (
               <View style={[styles.acceptedBadge, { backgroundColor: colors.success + "18" }]}>
@@ -197,7 +202,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   price: {
-    fontSize: 18,
+    fontSize: 16,
     fontFamily: "Inter_700Bold",
   },
   ratingRow: {
@@ -216,6 +221,8 @@ const styles = StyleSheet.create({
   eta: {
     fontSize: 12,
     fontFamily: "Inter_400Regular",
+    flex: 1,
+    marginRight: 8,
   },
   viewBtn: {
     paddingHorizontal: 14,

@@ -1,0 +1,676 @@
+Fix the Torchy “Offers for your request” screen so it is fully dynamic, location-aware, time-aware, and based only on real businesses and real offers.
+
+The current screen is using hardcoded data such as:
+
+- Downtown Auto Rescue
+- Metro Mobile Mechanic
+- Riverview Roadside & Towing
+- Fake prices
+- Fake ratings
+- Fake arrival times
+- Fake review counts
+- Fake map markers
+- Fake “Best Match” labels
+- Hardcoded Doha location
+- Hardcoded business distances
+
+Remove all of this sample data from the production app.
+
+The screen must only show actual businesses and actual offers connected to the submitted customer request.
+
+1. REMOVE ALL HARDCODED OFFER DATA
+
+Search the entire project for mock or static offer data, including files such as:
+
+- offers.ts
+- mockOffers.ts
+- sampleBusinesses.ts
+- mockData.ts
+- requestResults.ts
+- hardcoded arrays inside the Offers screen
+- default Zustand or Context data
+- fake business profiles
+- fake map pins
+
+Delete or disable all customer-facing demo offers.
+
+Do not automatically generate fake businesses after a customer submits a request.
+
+2. USE THE ACTUAL CUSTOMER REQUEST
+
+The Offers screen must load the real request that the user just submitted.
+
+Use a request model similar to:
+
+interface ServiceRequest {
+  id: string;
+  customerUserId: string;
+  title: string;
+  description: string;
+  category: string;
+  urgency: 'low' | 'normal' | 'high' | 'emergency';
+  preferredDate?: string;
+  preferredTime?: string;
+  latitude?: number;
+  longitude?: number;
+  addressLabel?: string;
+  city?: string;
+  country?: string;
+  status:
+    | 'draft'
+    | 'open'
+    | 'receiving_offers'
+    | 'offer_accepted'
+    | 'cancelled'
+    | 'completed';
+  createdAt: string;
+  updatedAt: string;
+}
+
+The page title and subtitle must use the real request data.
+
+Do not hardcode text such as:
+
+“Vehicle will not start and likely needs diagnosis”
+
+unless that is the real AI-generated summary of the submitted request.
+
+3. MAKE THE APP LOCATION-AWARE
+
+When the user submits a request, obtain the user’s location using the app’s location system.
+
+For Expo, use Expo Location.
+
+Request permission properly.
+
+Support these cases:
+
+- Permission granted
+- Permission denied
+- Location services disabled
+- Location unavailable
+- User chooses a saved address manually
+
+Never silently assume the user is in Doha.
+
+Use the real device location or a location selected by the user.
+
+Save:
+
+- latitude
+- longitude
+- city
+- country
+- approximate address label
+
+Do not expose the customer’s exact private address to businesses before necessary.
+
+Businesses should initially receive only approximate location information and distance.
+
+4. LOCATION FALLBACK
+
+If location permission is denied or unavailable, show:
+
+Title:
+“Location required”
+
+Text:
+“Add your location so Torchy can find businesses that serve your area.”
+
+Buttons:
+
+- Use Current Location
+- Choose Saved Address
+- Enter Address Manually
+
+Do not show fake businesses or fake results while location is unknown.
+
+5. REAL BUSINESS MATCHING
+
+Only match businesses that have a real business profile.
+
+A business should be eligible only if:
+
+- The business profile exists
+- The business is active
+- The business is accepting requests
+- The business category matches the request category
+- The customer is within the business service radius
+- The business serves the customer’s city or area
+- The business is open or available when the service is needed
+- The business has not blocked or declined the request
+- The business account is not suspended
+
+Example eligibility logic:
+
+const eligibleBusinesses = businesses.filter(business => {
+  return (
+    business.isActive &&
+    business.isAvailable &&
+    business.categories.includes(request.category) &&
+    isWithinServiceRadius(
+      request.latitude,
+      request.longitude,
+      business.latitude,
+      business.longitude,
+      business.serviceRadiusKm
+    ) &&
+    isBusinessAvailableForRequestTime(business, request)
+  );
+});
+
+Do not create businesses automatically.
+
+6. CALCULATE REAL DISTANCE
+
+Calculate distance using real latitude and longitude values.
+
+Use a reliable distance function such as the Haversine formula or the mapping provider’s distance API.
+
+Do not hardcode distances such as:
+
+- 1.2 km
+- 2.4 km
+- 3.1 km
+
+Display the calculated distance, for example:
+
+- 850 m away
+- 2.3 km away
+- 14 km away
+
+If the location is approximate, clearly show:
+
+“Approximate distance”
+
+7. MAKE THE APP TIME-AWARE
+
+Use the real current date and time.
+
+Use the user’s device timezone.
+
+Use the business’s timezone and working hours where necessary.
+
+Do not hardcode:
+
+- 28 minutes
+- 35 minutes
+- 42 minutes
+- “2 minutes ago”
+- fixed dates
+- fixed availability
+
+Business availability must depend on:
+
+- Current local time
+- Business working hours
+- Business availability toggle
+- Existing active jobs
+- Requested service time
+- Scheduled closures
+- Business capacity
+
+8. BUSINESS HOURS
+
+Use a model similar to:
+
+interface BusinessHours {
+  dayOfWeek: number;
+  isOpen: boolean;
+  openTime?: string;
+  closeTime?: string;
+}
+
+If the user requests immediate service, only show businesses that are currently open and available.
+
+If the request is scheduled for later, show businesses available at the requested date and time.
+
+If a business is closed, do not show it as immediately available.
+
+You may show it only if it can accept a scheduled request, clearly labeled:
+
+“Available tomorrow at 8:00 AM”
+
+9. REAL OFFERS ONLY
+
+The Offers screen must show only offers genuinely submitted by matching businesses.
+
+Use a model similar to:
+
+interface BusinessOffer {
+  id: string;
+  requestId: string;
+  businessId: string;
+  customerUserId: string;
+  price: number;
+  currency: string;
+  estimatedArrivalMinutes?: number;
+  scheduledArrivalAt?: string;
+  message?: string;
+  includedItems: string[];
+  status:
+    | 'pending'
+    | 'accepted'
+    | 'declined'
+    | 'expired'
+    | 'withdrawn';
+  createdAt: string;
+  expiresAt?: string;
+}
+
+Do not fabricate an offer just because a matching business exists.
+
+The flow must be:
+
+1. Customer submits request
+2. Eligible businesses receive the request
+3. Businesses send real offers
+4. The customer sees those offers
+5. No offer appears until a business actually submits it
+
+10. LIVE OFFER UPDATES
+
+The Offers screen should update when a new offer arrives.
+
+Use the connected backend’s real-time system if available:
+
+- Supabase Realtime
+- Firebase listeners
+- WebSockets
+
+If no real-time backend exists yet, use polling or manual refresh for the prototype.
+
+Add:
+
+- Pull to refresh
+- Loading state
+- Last updated time
+- New offer animation
+
+Do not simulate fake incoming offers in production.
+
+11. CORRECT EMPTY STATES
+
+If no eligible businesses exist nearby, show:
+
+Title:
+“No businesses available nearby”
+
+Text:
+“We couldn’t find a business currently serving your area for this request.”
+
+Actions:
+
+- Increase search radius
+- Schedule for another time
+- Edit request
+- Notify me when available
+- Cancel request
+
+Do not display fake businesses.
+
+If eligible businesses exist but none have sent offers yet, show:
+
+Title:
+“Waiting for offers”
+
+Text:
+“Your request has been sent to matching businesses nearby. Offers will appear here when businesses respond.”
+
+Show:
+
+- Number of eligible businesses notified, only if real
+- Time since request submission
+- Refresh button
+- Cancel request button
+
+Do not claim that businesses were notified unless they actually were.
+
+If businesses declined or did not respond, show an honest status.
+
+12. MAP MUST USE REAL DATA
+
+Replace the decorative placeholder map with a real map if a mapping library is already installed.
+
+Use:
+
+- React Native Maps
+- Google Maps
+- Apple Maps
+- Mapbox
+
+The map should show:
+
+- Customer approximate location
+- Eligible business locations, only when privacy rules allow
+- Real business markers
+- Real distances
+- Current search radius
+
+Do not show fake map pins.
+
+If no mapping service is connected, show a clean location card instead of a fake map.
+
+13. LOCATION PRIVACY
+
+Before a customer accepts an offer:
+
+- Do not reveal the exact customer address to businesses
+- Use approximate area or rounded coordinates
+- Show approximate distance only
+
+After the customer accepts an offer:
+
+- Reveal the service address only to the selected business
+- Keep it hidden from all other businesses
+
+14. REAL BUSINESS DETAILS
+
+Each offer card must display real data:
+
+- Business name
+- Business logo or real initials
+- Verification status
+- Real rating
+- Real review count
+- Real price
+- Real currency
+- Real arrival estimate
+- Real distance
+- Real offer message
+- Real included services
+- Real offer creation time
+
+If a business has no reviews:
+
+Show:
+
+“New business”
+
+Do not display fake ratings such as 4.8 or fake review counts.
+
+If the business is not verified, do not show a verification badge.
+
+15. REAL RATINGS
+
+Ratings must be calculated only from completed-job reviews.
+
+Example:
+
+const businessReviews = reviews.filter(
+  review =>
+    review.businessId === business.id &&
+    review.jobStatus === 'completed'
+);
+
+const rating =
+  businessReviews.length > 0
+    ? businessReviews.reduce(
+        (sum, review) => sum + review.overallRating,
+        0
+      ) / businessReviews.length
+    : null;
+
+If there are no reviews, do not default to 5.0 or 4.9.
+
+16. REAL ARRIVAL TIME
+
+Estimated arrival must be based on real information.
+
+Use either:
+
+- The arrival time submitted by the business
+- Real route duration from the business or technician location
+- The provider’s current availability
+- Current traffic, if a route API is connected
+
+Do not invent an arrival time.
+
+If arrival cannot be calculated, show:
+
+“Arrival time not provided”
+
+For scheduled offers, show the actual scheduled date and time.
+
+17. REAL PRICE AND CURRENCY
+
+Display exactly the price submitted by the business.
+
+Use the configured currency, such as:
+
+QAR 120
+
+Do not display dollar signs unless the offer currency is actually USD.
+
+Do not hardcode any prices.
+
+18. BEST MATCH LOGIC
+
+Do not hardcode “Best Match”.
+
+Calculate a recommendation score using real data such as:
+
+- Category match
+- Distance
+- Arrival time
+- Rating
+- Review count
+- Price
+- Verification
+- Completion rate
+- Cancellation rate
+- Response time
+- Availability
+
+Example:
+
+interface OfferScore {
+  distanceScore: number;
+  arrivalScore: number;
+  ratingScore: number;
+  priceScore: number;
+  reliabilityScore: number;
+  totalScore: number;
+}
+
+Mark only the highest qualifying offer as:
+
+“Best Match”
+
+If there is insufficient data, do not show the label.
+
+Do not rank an offer as best solely because it is cheapest.
+
+19. FIX SORTING AND FILTERS
+
+The current filters must work:
+
+- Best Match
+- Price
+- Arrival Time
+
+Add:
+
+- Highest Rated
+- Nearest
+- Verified Only
+
+Behavior:
+
+Best Match:
+Sort by calculated matching score.
+
+Price:
+Sort lowest to highest.
+
+Arrival Time:
+Sort fastest real arrival first.
+
+Highest Rated:
+Sort by real rating, with enough review data considered.
+
+Nearest:
+Sort by calculated real distance.
+
+Verified Only:
+Hide unverified businesses.
+
+Do not reorder fake data.
+
+20. FIX SEARCH BUTTON
+
+The search icon must work.
+
+Allow the user to search within received offers by:
+
+- Business name
+- Category
+- Offer details
+- Included service
+
+Do not search businesses that did not submit an offer.
+
+21. FIX VIEW OFFER
+
+Every “View Offer” button must open a real Offer Details screen.
+
+The screen should show:
+
+- Business information
+- Rating and reviews
+- Price
+- Currency
+- Arrival time
+- Distance
+- Included services
+- Business message
+- Offer expiry
+- Cancellation terms
+- Chat First
+- Accept Offer
+
+Use the selected real offer.
+
+22. OFFER EXPIRATION
+
+If an offer expires:
+
+- Mark it expired
+- Remove it from active offers or place it in an expired section
+- Disable Accept Offer
+- Show:
+  “This offer has expired”
+
+Use the actual current time.
+
+23. REQUEST STATUS
+
+Use accurate request statuses:
+
+- Finding businesses
+- Sent to businesses
+- Waiting for offers
+- Offers received
+- Offer accepted
+- No businesses found
+- Expired
+- Cancelled
+
+The status should come from real activity.
+
+24. NOTIFICATIONS
+
+Notify the customer only when a real offer arrives.
+
+Notification examples:
+
+- “You received a new offer from {businessName}”
+- “An offer expires in 15 minutes”
+- “A business updated its offer”
+
+Do not send fake offer notifications.
+
+25. DATA STORAGE
+
+Use the existing backend if Supabase or Firebase is connected.
+
+Store:
+
+- Requests
+- Business profiles
+- Business locations
+- Offers
+- Offer statuses
+- Reviews
+- Business hours
+- Availability
+- Notifications
+
+If the app is still prototype-only, use persistent local storage temporarily, but do not create fake external businesses.
+
+Real multi-user marketplace functionality requires a shared backend.
+
+26. AUTHORIZATION
+
+Only the customer who created the request may view its offers.
+
+Only eligible business owners may send offers.
+
+A business must not:
+
+- Send an offer for an unrelated category
+- Send an offer outside its permitted service area
+- Access another business’s offer
+- See the exact customer address before acceptance
+
+27. PRESERVE THE VISUAL DESIGN
+
+Keep the current visual style:
+
+- Light background
+- Dark navy offer cards
+- Orange accent
+- Rounded cards
+- Header
+- Filter controls
+- Bottom spacing
+- Typography
+
+Do not redesign the screen.
+
+Only replace fake information with real location-aware, time-aware, dynamic behavior.
+
+28. TEST THE COMPLETE FLOW
+
+Test this exact scenario:
+
+1. Open the app as a new customer
+2. Submit a real request
+3. Grant location permission
+4. Save the real latitude and longitude
+5. Find only eligible real businesses
+6. If none exist, show “No businesses available nearby”
+7. Do not display fake offers
+8. Log in as a real business account
+9. Ensure its category and radius match the request
+10. Send a real offer
+11. Return to the customer account
+12. The real offer appears
+13. Business name, price, distance, rating and time are accurate
+14. Send another offer from another eligible business
+15. Sorting works
+16. Best Match is calculated dynamically
+17. Close or disable a business
+18. It no longer receives immediate requests
+19. Change the requested time
+20. Availability updates correctly
+21. Restart the app
+22. All real request and offer data remains
+23. Log in as another customer
+24. The original customer’s offers are not visible
+
+Final rule:
+
+If there is no real matching business and no real submitted offer, show no business and no offer.
+
+Never fill an empty marketplace with invented companies, fake ratings, fake prices, fake locations, or fake arrival times.

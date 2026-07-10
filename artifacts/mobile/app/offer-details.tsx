@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -12,48 +12,107 @@ import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useTorchy } from "@/context/TorchyContext";
-import { MOCK_OFFERS, OFFER_WHY_CHOOSE } from "@/data/offers";
 import Colors from "@/constants/colors";
+
+function timeAgo(iso: string): string {
+  const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+  if (diff < 60) return "just now";
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  return `${Math.floor(diff / 86400)}d ago`;
+}
 
 export default function OfferDetailsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { offerId, requestId } = useLocalSearchParams<{ offerId: string; requestId: string }>();
+  const { offerId, requestId } = useLocalSearchParams<{
+    offerId: string;
+    requestId: string;
+  }>();
   const { requests, acceptOffer, findOrCreateConversation } = useTorchy();
   const [showModal, setShowModal] = useState(false);
 
-  const mockOffer = MOCK_OFFERS.find((o) => o.id === offerId) ?? MOCK_OFFERS[0];
   const liveRequest = requests.find((r) => r.id === requestId);
   const liveOffer = liveRequest?.offers.find((o) => o.id === offerId);
+  const isAccepted = liveRequest?.acceptedOfferId === offerId;
 
-  const displayOffer = {
-    businessName: liveOffer?.businessName ?? mockOffer.provider.name,
-    rating: liveOffer?.rating ?? mockOffer.provider.rating,
-    reviewCount: liveOffer?.reviewCount ?? mockOffer.provider.reviewCount,
-    price: liveOffer?.price ?? mockOffer.price,
-    currency: mockOffer.currency,
-    etaMinutes: liveOffer?.etaMinutes ?? mockOffer.etaMinutes,
-    isVerified: liveOffer?.isVerified ?? mockOffer.provider.isVerified,
-    distance: mockOffer.provider.distance,
-    message: liveOffer?.message ?? mockOffer.message,
-    included: mockOffer.included,
-  };
+  const whyChoose = useMemo(() => {
+    if (!liveOffer) return [];
+    const items: { icon: string; label: string }[] = [];
+    if (liveOffer.isVerified) items.push({ icon: "shield", label: "Verified business" });
+    if (liveOffer.etaMinutes > 0 && liveOffer.etaMinutes <= 30)
+      items.push({ icon: "zap", label: "Fast response" });
+    if (liveOffer.reviewCount > 0 && liveOffer.rating >= 4.5)
+      items.push({ icon: "star", label: "Highly rated" });
+    items.push({ icon: "dollar-sign", label: "Transparent pricing" });
+    return items;
+  }, [liveOffer]);
 
   const handleAccept = async () => {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setShowModal(false);
-    if (liveRequest && offerId) {
+    if (liveRequest && offerId && liveOffer) {
       acceptOffer(liveRequest.id, offerId);
       findOrCreateConversation({
         requestId: liveRequest.id,
         offerId,
-        providerName: displayOffer.businessName,
+        providerName: liveOffer.businessName,
         serviceType: liveRequest.serviceType,
-        isVerified: displayOffer.isVerified,
+        isVerified: liveOffer.isVerified,
       });
     }
-    router.push({ pathname: "/tracking", params: { requestId: requestId ?? "demo", offerId: offerId ?? mockOffer.id } });
+    router.push({
+      pathname: "/tracking",
+      params: { requestId: requestId ?? "", offerId: offerId ?? "" },
+    });
   };
+
+  const handleChat = () => {
+    if (liveRequest && offerId && liveOffer) {
+      findOrCreateConversation({
+        requestId: liveRequest.id,
+        offerId,
+        providerName: liveOffer.businessName,
+        serviceType: liveRequest.serviceType,
+        isVerified: liveOffer.isVerified,
+      });
+    }
+    router.push({
+      pathname: "/tracking",
+      params: { requestId, offerId, chatMode: "true" },
+    });
+  };
+
+  // ── Error state: offer not found ──────────────────────────────────────────
+  if (!liveOffer) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+        <View style={styles.header}>
+          <Pressable onPress={() => router.back()} style={styles.backBtn}>
+            <Feather name="arrow-left" size={22} color={Colors.light.navy} />
+          </Pressable>
+          <Text style={styles.headerTitle}>Offer Details</Text>
+        </View>
+        <View style={styles.errorWrap}>
+          <View style={styles.errorIcon}>
+            <Feather name="alert-circle" size={32} color={Colors.light.mutedForeground} />
+          </View>
+          <Text style={styles.errorTitle}>Offer not found</Text>
+          <Text style={styles.errorBody}>
+            This offer may have expired or been withdrawn. Go back to see available offers.
+          </Text>
+          <Pressable style={styles.errorBtn} onPress={() => router.back()}>
+            <Text style={styles.errorBtnText}>Back to offers</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  const currency = liveOffer.currency ?? "QAR";
+  const hasReviews = liveOffer.reviewCount > 0;
+  const initials = liveOffer.businessName.slice(0, 2).toUpperCase();
+  const includedServices = liveOffer.services ?? [];
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -63,113 +122,146 @@ export default function OfferDetailsScreen() {
           <Feather name="arrow-left" size={22} color={Colors.light.navy} />
         </Pressable>
         <Text style={styles.headerTitle}>Offer Details</Text>
+        {liveOffer.createdAt && (
+          <Text style={styles.headerMeta}>{timeAgo(liveOffer.createdAt)}</Text>
+        )}
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-        {/* Provider top */}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scroll}
+      >
+        {/* Provider card */}
         <View style={styles.providerCard}>
           <View style={[styles.avatar, { backgroundColor: Colors.light.primary + "18" }]}>
             <Text style={[styles.avatarText, { color: Colors.light.primary }]}>
-              {displayOffer.businessName.charAt(0)}
+              {initials}
             </Text>
           </View>
           <View style={styles.providerInfo}>
             <View style={styles.nameRow}>
-              <Text style={styles.providerName}>{displayOffer.businessName}</Text>
-              {displayOffer.isVerified && (
+              <Text style={styles.providerName}>{liveOffer.businessName}</Text>
+              {liveOffer.isVerified && (
                 <Feather name="check-circle" size={16} color={Colors.light.primary} />
               )}
             </View>
             <View style={styles.metaRow}>
-              <Feather name="star" size={13} color="#FFB020" />
-              <Text style={styles.metaText}>
-                {" "}{displayOffer.rating.toFixed(1)} · {displayOffer.reviewCount} reviews · {displayOffer.distance}
-              </Text>
+              {hasReviews ? (
+                <>
+                  <Feather name="star" size={13} color="#FFB020" />
+                  <Text style={styles.metaText}>
+                    {" "}
+                    {liveOffer.rating.toFixed(1)} · {liveOffer.reviewCount} review
+                    {liveOffer.reviewCount !== 1 ? "s" : ""}
+                  </Text>
+                </>
+              ) : (
+                <Text style={[styles.metaText, { fontFamily: "Inter_500Medium" }]}>
+                  New business
+                </Text>
+              )}
             </View>
           </View>
         </View>
 
-        {/* Price / ETA */}
+        {/* Price / ETA card */}
         <View style={styles.priceCard}>
           <View style={styles.priceBlock}>
-            <Text style={styles.priceCurrency}>{displayOffer.currency}</Text>
-            <Text style={styles.priceValue}>{displayOffer.price}</Text>
+            <Text style={styles.priceCurrency}>{currency}</Text>
+            <Text style={styles.priceValue}>{liveOffer.price}</Text>
           </View>
           <View style={styles.etaBlock}>
             <Feather name="clock" size={18} color={Colors.light.primary} />
-            <Text style={styles.etaValue}>{displayOffer.etaMinutes} minutes</Text>
-            <Text style={styles.etaLabel}>estimated arrival</Text>
+            {liveOffer.etaMinutes > 0 ? (
+              <>
+                <Text style={styles.etaValue}>{liveOffer.etaMinutes} min</Text>
+                <Text style={styles.etaLabel}>estimated arrival</Text>
+              </>
+            ) : (
+              <Text style={styles.etaLabel}>Arrival time not provided</Text>
+            )}
           </View>
         </View>
 
         {/* Provider message */}
-        <View style={styles.messageCard}>
-          <View style={styles.messageAvatar}>
-            <Text style={styles.messageAvatarText}>{displayOffer.businessName.charAt(0)}</Text>
+        {liveOffer.message ? (
+          <View style={styles.messageCard}>
+            <View style={styles.messageAvatar}>
+              <Text style={styles.messageAvatarText}>{initials.charAt(0)}</Text>
+            </View>
+            <View style={styles.messageBubble}>
+              <Text style={styles.messageText}>{liveOffer.message}</Text>
+            </View>
           </View>
-          <View style={styles.messageBubble}>
-            <Text style={styles.messageText}>{displayOffer.message}</Text>
-          </View>
-        </View>
+        ) : null}
 
         {/* What's included */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>What's included</Text>
-          <View style={styles.sectionCard}>
-            {displayOffer.included.map((item, i) => (
-              <View key={i} style={[styles.includedRow, i < displayOffer.included.length - 1 && styles.includedBorder]}>
-                <View style={styles.checkCircle}>
-                  <Feather name="check" size={12} color={Colors.light.success} />
+        {includedServices.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>What's included</Text>
+            <View style={styles.sectionCard}>
+              {includedServices.map((item, i) => (
+                <View
+                  key={i}
+                  style={[
+                    styles.includedRow,
+                    i < includedServices.length - 1 && styles.includedBorder,
+                  ]}
+                >
+                  <View style={styles.checkCircle}>
+                    <Feather name="check" size={12} color={Colors.light.success} />
+                  </View>
+                  <Text style={styles.includedText}>{item}</Text>
                 </View>
-                <Text style={styles.includedText}>{item}</Text>
-              </View>
-            ))}
+              ))}
+            </View>
           </View>
-        </View>
+        )}
 
         {/* Why choose */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Why choose this provider</Text>
-          <View style={styles.whyGrid}>
-            {OFFER_WHY_CHOOSE.map((item, i) => (
-              <View key={i} style={styles.whyCard}>
-                <Feather name={item.icon as any} size={18} color={Colors.light.primary} />
-                <Text style={styles.whyText}>{item.label}</Text>
-              </View>
-            ))}
+        {whyChoose.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Why choose this provider</Text>
+            <View style={styles.whyGrid}>
+              {whyChoose.map((item, i) => (
+                <View key={i} style={styles.whyCard}>
+                  <Feather name={item.icon as any} size={18} color={Colors.light.primary} />
+                  <Text style={styles.whyText}>{item.label}</Text>
+                </View>
+              ))}
+            </View>
           </View>
-        </View>
+        )}
+
+        {/* Accepted state */}
+        {isAccepted && (
+          <View style={styles.acceptedBanner}>
+            <Feather name="check-circle" size={18} color={Colors.light.success} />
+            <Text style={styles.acceptedText}>You accepted this offer</Text>
+          </View>
+        )}
 
         <View style={{ height: 140 }} />
       </ScrollView>
 
       {/* Bottom actions */}
-      <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
-        <Pressable
-          onPress={() => setShowModal(true)}
-          style={({ pressed }) => [styles.acceptBtn, { opacity: pressed ? 0.88 : 1 }]}
-        >
-          <Text style={styles.acceptBtnText}>Accept Offer</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => {
-            if (liveRequest && offerId) {
-              findOrCreateConversation({
-                requestId: liveRequest.id,
-                offerId,
-                providerName: displayOffer.businessName,
-                serviceType: liveRequest.serviceType,
-                isVerified: displayOffer.isVerified,
-              });
-            }
-            router.push({ pathname: "/tracking", params: { requestId, offerId, chatMode: "true" } });
-          }}
-          style={({ pressed }) => [styles.chatBtn, { opacity: pressed ? 0.88 : 1 }]}
-        >
-          <Feather name="message-circle" size={18} color={Colors.light.navy} />
-          <Text style={styles.chatBtnText}>Chat First</Text>
-        </Pressable>
-      </View>
+      {!isAccepted && (
+        <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
+          <Pressable
+            onPress={() => setShowModal(true)}
+            style={({ pressed }) => [styles.acceptBtn, { opacity: pressed ? 0.88 : 1 }]}
+          >
+            <Text style={styles.acceptBtnText}>Accept Offer</Text>
+          </Pressable>
+          <Pressable
+            onPress={handleChat}
+            style={({ pressed }) => [styles.chatBtn, { opacity: pressed ? 0.88 : 1 }]}
+          >
+            <Feather name="message-circle" size={18} color={Colors.light.navy} />
+            <Text style={styles.chatBtnText}>Chat First</Text>
+          </Pressable>
+        </View>
+      )}
 
       {/* Confirm modal */}
       <Modal visible={showModal} transparent animationType="slide">
@@ -181,22 +273,20 @@ export default function OfferDetailsScreen() {
 
             <View style={styles.modalRow}>
               <Text style={styles.modalLabel}>Provider</Text>
-              <Text style={styles.modalValue}>{displayOffer.businessName}</Text>
+              <Text style={styles.modalValue}>{liveOffer.businessName}</Text>
             </View>
             <View style={styles.modalRow}>
               <Text style={styles.modalLabel}>Total Price</Text>
               <Text style={[styles.modalValue, { color: Colors.light.primary, fontFamily: "Inter_700Bold" }]}>
-                {displayOffer.currency} {displayOffer.price}
+                {currency} {liveOffer.price}
               </Text>
             </View>
-            <View style={styles.modalRow}>
-              <Text style={styles.modalLabel}>Est. Arrival</Text>
-              <Text style={styles.modalValue}>{displayOffer.etaMinutes} minutes</Text>
-            </View>
-            <View style={styles.modalRow}>
-              <Text style={styles.modalLabel}>Payment</Text>
-              <Text style={styles.modalValue}>Cash on completion</Text>
-            </View>
+            {liveOffer.etaMinutes > 0 && (
+              <View style={styles.modalRow}>
+                <Text style={styles.modalLabel}>Est. Arrival</Text>
+                <Text style={styles.modalValue}>{liveOffer.etaMinutes} minutes</Text>
+              </View>
+            )}
 
             <Pressable
               onPress={handleAccept}
@@ -237,12 +327,60 @@ const styles = StyleSheet.create({
     borderColor: Colors.light.border,
   },
   headerTitle: {
+    flex: 1,
     fontSize: 17,
     fontFamily: "Inter_700Bold",
     color: Colors.light.navy,
   },
+  headerMeta: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.mutedForeground,
+  },
   scroll: {
     padding: 20,
+  },
+  errorWrap: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 32,
+  },
+  errorIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: Colors.light.card,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  errorTitle: {
+    fontSize: 18,
+    fontFamily: "Inter_700Bold",
+    color: Colors.light.navy,
+    marginBottom: 8,
+  },
+  errorBody: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.mutedForeground,
+    textAlign: "center",
+    lineHeight: 21,
+    marginBottom: 24,
+  },
+  errorBtn: {
+    backgroundColor: Colors.light.primary,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 28,
+  },
+  errorBtnText: {
+    color: "#fff",
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
   },
   providerCard: {
     flexDirection: "row",
@@ -263,7 +401,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   avatarText: {
-    fontSize: 22,
+    fontSize: 20,
     fontFamily: "Inter_700Bold",
   },
   providerInfo: {
@@ -279,6 +417,7 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontFamily: "Inter_700Bold",
     color: Colors.light.navy,
+    flexShrink: 1,
   },
   metaRow: {
     flexDirection: "row",
@@ -423,6 +562,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: "Inter_500Medium",
     color: Colors.light.navy,
+  },
+  acceptedBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: Colors.light.success + "12",
+    borderRadius: 12,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: Colors.light.success + "30",
+    marginBottom: 16,
+  },
+  acceptedText: {
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+    color: Colors.light.success,
   },
   bottomBar: {
     position: "absolute",

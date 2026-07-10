@@ -15,18 +15,33 @@ import Colors from "@/constants/colors";
 
 const LOGO = require("@/assets/images/torchy-logo.jpeg");
 
-const STEPS = [
-  { label: "Identifying service", sub: "Plumbing" },
-  { label: "Checking urgency", sub: "High" },
-  { label: "Finding best matches", sub: "Near you" },
-  { label: "Sending to businesses…", sub: "" },
-];
+const URGENCY_LABELS: Record<string, string> = {
+  low: "Low",
+  medium: "Normal",
+  high: "High",
+  emergency: "Emergency",
+};
 
 export default function AnalysisScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { requestId } = useLocalSearchParams<{ requestId: string }>();
   const { requests } = useTorchy();
+
+  const liveRequest = requests.find((r) => r.id === requestId);
+
+  const STEPS = [
+    {
+      label: "Identifying service",
+      sub: liveRequest?.serviceType ?? "",
+    },
+    {
+      label: "Checking urgency",
+      sub: liveRequest ? (URGENCY_LABELS[liveRequest.urgency] ?? liveRequest.urgency) : "",
+    },
+    { label: "Finding best matches", sub: "Near you" },
+    { label: "Sending to businesses…", sub: "" },
+  ];
 
   const [step, setStep] = useState(-1);
   const pulseAnim = useRef(new Animated.Value(1)).current;

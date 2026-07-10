@@ -14,11 +14,14 @@ export interface BusinessOffer {
   businessId?: string;
   businessName: string;
   price: number;
+  currency?: string;
   etaMinutes: number;
   rating: number;
   reviewCount: number;
   message: string;
   isVerified: boolean;
+  services?: string[];
+  createdAt?: string;
 }
 
 export interface ServiceRequest {
