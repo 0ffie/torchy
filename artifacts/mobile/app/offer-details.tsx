@@ -19,7 +19,7 @@ export default function OfferDetailsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { offerId, requestId } = useLocalSearchParams<{ offerId: string; requestId: string }>();
-  const { requests, acceptOffer } = useTorchy();
+  const { requests, acceptOffer, findOrCreateConversation } = useTorchy();
   const [showModal, setShowModal] = useState(false);
 
   const mockOffer = MOCK_OFFERS.find((o) => o.id === offerId) ?? MOCK_OFFERS[0];
@@ -42,7 +42,16 @@ export default function OfferDetailsScreen() {
   const handleAccept = async () => {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setShowModal(false);
-    if (liveRequest && offerId) acceptOffer(liveRequest.id, offerId);
+    if (liveRequest && offerId) {
+      acceptOffer(liveRequest.id, offerId);
+      findOrCreateConversation({
+        requestId: liveRequest.id,
+        offerId,
+        providerName: displayOffer.businessName,
+        serviceType: liveRequest.serviceType,
+        isVerified: displayOffer.isVerified,
+      });
+    }
     router.push({ pathname: "/tracking", params: { requestId: requestId ?? "demo", offerId: offerId ?? mockOffer.id } });
   };
 
@@ -143,7 +152,18 @@ export default function OfferDetailsScreen() {
           <Text style={styles.acceptBtnText}>Accept Offer</Text>
         </Pressable>
         <Pressable
-          onPress={() => router.push({ pathname: "/tracking", params: { requestId, offerId, chatMode: "true" } })}
+          onPress={() => {
+            if (liveRequest && offerId) {
+              findOrCreateConversation({
+                requestId: liveRequest.id,
+                offerId,
+                providerName: displayOffer.businessName,
+                serviceType: liveRequest.serviceType,
+                isVerified: displayOffer.isVerified,
+              });
+            }
+            router.push({ pathname: "/tracking", params: { requestId, offerId, chatMode: "true" } });
+          }}
           style={({ pressed }) => [styles.chatBtn, { opacity: pressed ? 0.88 : 1 }]}
         >
           <Feather name="message-circle" size={18} color={Colors.light.navy} />

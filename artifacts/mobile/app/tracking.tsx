@@ -15,7 +15,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTorchy } from "@/context/TorchyContext";
 import { MapPlaceholder } from "@/components/maps/MapPlaceholder";
 import { MOCK_OFFERS } from "@/data/offers";
-import { MOCK_CHAT } from "@/data/messages";
 import Colors from "@/constants/colors";
 import type { ChatEntry } from "@/types";
 
@@ -31,11 +30,11 @@ export default function TrackingScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { offerId, requestId } = useLocalSearchParams<{ offerId: string; requestId: string }>();
-  const { requests } = useTorchy();
+  const { requests, updateConversationMessage } = useTorchy();
 
   const [etaMinutes, setEtaMinutes] = useState(18);
   const [currentStep, setCurrentStep] = useState(1);
-  const [chatMessages, setChatMessages] = useState<ChatEntry[]>(MOCK_CHAT);
+  const [chatMessages, setChatMessages] = useState<ChatEntry[]>([]);
   const [inputText, setInputText] = useState("");
 
   const scrollRef = useRef<ScrollView>(null);
@@ -60,15 +59,17 @@ export default function TrackingScreen() {
   }, []);
 
   const sendMessage = () => {
-    if (!inputText.trim()) return;
+    const text = inputText.trim();
+    if (!text) return;
     const newMsg: ChatEntry = {
       id: Date.now().toString(),
       role: "user",
-      content: inputText.trim(),
+      content: text,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     };
     setChatMessages((prev) => [...prev, newMsg]);
     setInputText("");
+    if (requestId) updateConversationMessage(requestId, text);
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
   };
 

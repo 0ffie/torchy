@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useCallback } from "react";
 import {
   Platform,
   Pressable,
@@ -9,20 +9,102 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import { MOCK_MESSAGES } from "@/data/messages";
+import { useRouter, useFocusEffect } from "expo-router";
+import { useTorchy } from "@/context/TorchyContext";
 import Colors from "@/constants/colors";
+import type { Conversation } from "@/context/TorchyContext";
+
+function relativeTime(isoString: string): string {
+  const now = Date.now();
+  const then = new Date(isoString).getTime();
+  const diffSec = Math.floor((now - then) / 1000);
+  if (diffSec < 60) return "Now";
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  if (diffSec < 172800) return "Yesterday";
+  return new Date(isoString).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+function ConversationRow({
+  conv,
+  onPress,
+}: {
+  conv: Conversation;
+  onPress: () => void;
+}) {
+  const timeLabel = conv.lastMessageAt
+    ? relativeTime(conv.lastMessageAt)
+    : relativeTime(conv.createdAt);
+
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, { opacity: pressed ? 0.85 : 1 }]}
+    >
+      <View style={styles.avatarWrap}>
+        <View style={[styles.avatar, { backgroundColor: Colors.light.primary + "18" }]}>
+          <Text style={[styles.avatarText, { color: Colors.light.primary }]}>
+            {conv.providerInitials}
+          </Text>
+        </View>
+        {conv.isVerified && (
+          <View style={styles.verifiedDot}>
+            <Feather name="check" size={8} color="#fff" />
+          </View>
+        )}
+      </View>
+
+      <View style={styles.content}>
+        <View style={styles.topRow}>
+          <Text style={styles.providerName}>{conv.providerName}</Text>
+          <Text style={styles.timestamp}>{timeLabel}</Text>
+        </View>
+        <Text style={styles.categoryLabel}>{conv.serviceCategory}</Text>
+        <Text
+          style={[styles.lastMessage, conv.unreadCount > 0 && styles.lastMessageUnread]}
+          numberOfLines={1}
+        >
+          {conv.lastMessage ?? "Start the conversation"}
+        </Text>
+      </View>
+
+      {conv.unreadCount > 0 && (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>{conv.unreadCount}</Text>
+        </View>
+      )}
+    </Pressable>
+  );
+}
 
 export default function MessagesScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { conversations, markConversationRead } = useTorchy();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
-  const totalUnread = MOCK_MESSAGES.reduce((sum, m) => sum + m.unreadCount, 0);
+  const sorted = [...conversations].sort((a, b) => {
+    const aTime = new Date(a.lastMessageAt ?? a.createdAt).getTime();
+    const bTime = new Date(b.lastMessageAt ?? b.createdAt).getTime();
+    return bTime - aTime;
+  });
+
+  const totalUnread = conversations.reduce((sum, c) => sum + c.unreadCount, 0);
+
+  const handleOpen = (conv: Conversation) => {
+    markConversationRead(conv.id);
+    router.push({
+      pathname: "/tracking",
+      params: {
+        requestId: conv.requestId ?? "",
+        offerId: conv.providerId,
+        chatMode: "true",
+      },
+    });
+  };
 
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
-      {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>Messages</Text>
         {totalUnread > 0 && (
@@ -32,58 +114,33 @@ export default function MessagesScreen() {
         )}
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 100 }]}>
-        {MOCK_MESSAGES.map((msg, i) => (
-          <Pressable
-            key={msg.id}
-            onPress={() => router.push({ pathname: "/tracking", params: { requestId: "demo", offerId: msg.provider.id } })}
-            style={({ pressed }) => [styles.row, { opacity: pressed ? 0.85 : 1 }]}
-          >
-            {/* Avatar */}
-            <View style={styles.avatarWrap}>
-              <View style={[styles.avatar, { backgroundColor: Colors.light.primary + "18" }]}>
-                <Text style={[styles.avatarText, { color: Colors.light.primary }]}>
-                  {msg.provider.initials}
-                </Text>
-              </View>
-              {msg.provider.isVerified && (
-                <View style={styles.verifiedDot}>
-                  <Feather name="check" size={8} color="#fff" />
-                </View>
-              )}
-            </View>
-
-            {/* Content */}
-            <View style={styles.content}>
-              <View style={styles.topRow}>
-                <Text style={styles.providerName}>{msg.provider.name}</Text>
-                <Text style={styles.timestamp}>{msg.timestamp}</Text>
-              </View>
-              <Text style={styles.categoryLabel}>{msg.serviceCategory}</Text>
-              <Text style={[styles.lastMessage, msg.unreadCount > 0 && styles.lastMessageUnread]} numberOfLines={1}>
-                {msg.lastMessage}
-              </Text>
-            </View>
-
-            {/* Unread badge */}
-            {msg.unreadCount > 0 && (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{msg.unreadCount}</Text>
-              </View>
-            )}
-          </Pressable>
-        ))}
-
-        {MOCK_MESSAGES.length === 0 && (
-          <View style={styles.empty}>
-            <View style={styles.emptyIcon}>
-              <Feather name="message-circle" size={28} color={Colors.light.mutedForeground} />
-            </View>
-            <Text style={styles.emptyTitle}>No messages yet</Text>
-            <Text style={styles.emptyText}>When you accept a provider offer, you'll be able to chat with them here.</Text>
+      {sorted.length === 0 ? (
+        <View style={styles.empty}>
+          <View style={styles.emptyIcon}>
+            <Feather name="message-circle" size={30} color={Colors.light.primary} />
           </View>
-        )}
-      </ScrollView>
+          <Text style={styles.emptyTitle}>No messages yet</Text>
+          <Text style={styles.emptyText}>
+            Your conversations with service providers will appear here.
+          </Text>
+          <Pressable
+            onPress={() => router.push("/" as any)}
+            style={({ pressed }) => [styles.createBtn, { opacity: pressed ? 0.85 : 1 }]}
+          >
+            <Feather name="plus" size={16} color="#fff" />
+            <Text style={styles.createBtnText}>Create a Request</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 100 }]}
+        >
+          {sorted.map((conv) => (
+            <ConversationRow key={conv.id} conv={conv} onPress={() => handleOpen(conv)} />
+          ))}
+        </ScrollView>
+      )}
     </View>
   );
 }
@@ -209,22 +266,24 @@ const styles = StyleSheet.create({
   empty: {
     flex: 1,
     alignItems: "center",
-    paddingTop: 80,
-    gap: 12,
+    justifyContent: "center",
+    gap: 14,
     paddingHorizontal: 40,
   },
   emptyIcon: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: Colors.light.input,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: Colors.light.primary + "15",
     alignItems: "center",
     justifyContent: "center",
+    marginBottom: 4,
   },
   emptyTitle: {
-    fontSize: 17,
-    fontFamily: "Inter_600SemiBold",
+    fontSize: 20,
+    fontFamily: "Inter_700Bold",
     color: Colors.light.navy,
+    textAlign: "center",
   },
   emptyText: {
     fontSize: 14,
@@ -232,5 +291,25 @@ const styles = StyleSheet.create({
     color: Colors.light.mutedForeground,
     textAlign: "center",
     lineHeight: 22,
+  },
+  createBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: Colors.light.primary,
+    borderRadius: 14,
+    paddingHorizontal: 22,
+    paddingVertical: 13,
+    marginTop: 8,
+    shadowColor: Colors.light.primary,
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  createBtnText: {
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
+    color: "#fff",
   },
 });

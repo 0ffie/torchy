@@ -1,0 +1,249 @@
+Fix the Torchy Messages screen so it no longer displays hardcoded demo conversations.
+
+The current screen shows fake conversations such as:
+
+- FixIt Plumbing
+- CleanPro
+- CoolTech AC
+
+These must be removed from the production UI.
+
+1. Remove all hardcoded message data
+
+Search the entire project for:
+
+- mock conversations
+- sample messages
+- static conversation arrays
+- default Zustand or Context message state
+- files such as messages.ts, mockData.ts, conversations.ts, sampleMessages.ts
+- hardcoded unread counts such as “2 new”
+
+Remove all fake providers, fake timestamps, fake previews, and fake unread badges.
+
+Do not automatically seed the Messages screen with demo conversations.
+
+2. Show only real conversations
+
+A conversation should appear only when the user has a genuine interaction with a provider.
+
+Create a conversation when one of these happens:
+
+- The user presses “Chat First” on a real offer
+- The user accepts an offer and the provider chat is opened
+- A real provider sends the user a message
+- A conversation already exists for the related request or job
+
+Do not create duplicate conversations for the same user, provider, request, or job.
+
+3. Use a proper conversation model
+
+Use a structure similar to:
+
+```ts
+interface Conversation {
+  id: string;
+  userId: string;
+  providerId: string;
+  providerName: string;
+  providerAvatarUrl?: string;
+  providerInitials?: string;
+  serviceCategory: string;
+  requestId?: string;
+  jobId?: string;
+  lastMessage?: string;
+  lastMessageAt?: string;
+  unreadCount: number;
+  isVerified?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ChatMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderType: 'customer' | 'provider';
+  text: string;
+  createdAt: string;
+  readAt?: string;
+  attachmentUrl?: string;
+}
+Connect the offer and booking flows
+
+When the user presses “Chat First”:
+
+Find or create the conversation for that provider and request
+Open the chat screen
+Do not create a fake provider response unless it is clearly part of a development-only simulation
+
+When the user confirms a booking:
+
+Find or create the provider conversation
+Link it to the new job using jobId
+Make it available on the Messages screen
+Load conversations dynamically
+
+The Messages screen must load conversations belonging only to the current user.
+
+Sort them by the latest message timestamp:
+
+conversations.sort(
+  (a, b) =>
+    new Date(b.lastMessageAt ?? b.createdAt).getTime() -
+    new Date(a.lastMessageAt ?? a.createdAt).getTime()
+);
+
+The screen should update immediately when:
+
+A new message is sent
+A provider message is received
+A conversation is created
+A message is marked as read
+Fix the unread count
+
+The orange badge beside the “Messages” heading currently says “2 new”.
+
+Do not hardcode this value.
+
+Calculate the total from real conversations:
+
+const totalUnread = conversations.reduce(
+  (total, conversation) => total + conversation.unreadCount,
+  0
+);
+
+Behavior:
+
+If totalUnread is 0, hide the badge completely
+If totalUnread is greater than 0, show:
+“{totalUnread} new”
+Opening a conversation should mark its incoming unread messages as read
+The header badge and conversation badge should update immediately
+Message preview behavior
+
+Each conversation card should display:
+
+Real provider name
+Real service category
+Verification badge only when verified
+Real latest-message preview
+Real relative timestamp
+Real unread count
+
+Do not display placeholder text when there has never been a message.
+
+When a conversation exists but has no messages yet, show:
+
+“Start the conversation”
+
+Use timestamps such as:
+
+Now
+2m ago
+1h ago
+Yesterday
+Jul 8
+
+Generate these from the real message timestamp.
+
+Add a proper empty state
+
+When the user has no conversations, show a polished empty state instead of fake messages.
+
+Use:
+
+Title:
+“No messages yet”
+
+Text:
+“Your conversations with service providers will appear here.”
+
+Button:
+“Create a Request”
+
+The button should navigate to the New Request screen.
+
+You may include a simple chat-bubble icon above the title.
+
+Do not leave the screen completely blank.
+
+Persist real conversations
+
+For the prototype, use AsyncStorage or the existing app state system.
+
+Use current-user-specific storage keys, for example:
+
+const conversationStorageKey = user?.id
+  ? `torchy_conversations_${user.id}`
+  : 'torchy_conversations_guest';
+
+const messageStorageKey = user?.id
+  ? `torchy_messages_${user.id}`
+  : 'torchy_messages_guest';
+
+If Supabase or Firebase is already connected, store and load conversations and messages from the database instead.
+
+Never combine real data with demo data.
+
+Authentication and privacy
+
+Only display conversations belonging to the current authenticated user.
+
+When the user logs out:
+
+Clear conversations from in-memory state
+Do not show the previous user’s messages
+Load the next user’s own conversations
+Keep guest conversations separate from authenticated-user conversations
+Preserve the current UI
+
+Keep the existing:
+
+Messages heading
+Conversation-card design
+Provider avatar or initials layout
+Service-category text
+Rounded cards
+Bottom navigation
+Orange active-tab styling
+Existing spacing and color system
+
+Only replace the fake data with real dynamic conversations and add the empty state.
+
+Prevent broken or misleading behavior
+
+Do not:
+
+Show fake incoming messages
+Show fake unread badges
+Show fake timestamps
+Seed the screen with sample providers
+Add a conversation before the user actually interacts with a provider
+Recreate the same conversation every time Chat First is pressed
+Test this complete flow
+
+Test the following:
+
+Open the app as a new user
+Messages screen shows “No messages yet”
+Create a real service request
+Open a real provider offer
+Press “Chat First”
+A single conversation is created
+Send a message
+Return to Messages
+The provider, category, message preview, and timestamp are correct
+Receive or simulate a provider reply through the actual chat data layer
+The unread count appears dynamically
+Open the conversation
+The unread count becomes zero
+Restart the app
+The conversation and messages remain saved
+Log out
+The previous user’s conversations disappear
+
+Remove every user-facing hardcoded conversation from the app.
+
+
+This should make the Messages page empty for new users and populate it only after they genuinely contact or book a provider.
