@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -10,8 +10,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTorchy } from "@/context/TorchyContext";
 import Colors from "@/constants/colors";
+import { USER_NAME_KEY } from "@/app/(tabs)/index";
 
 interface SettingRowProps {
   icon: keyof typeof Feather.glyphMap;
@@ -45,6 +47,13 @@ export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { requests, clearMessages } = useTorchy();
+  const [firstName, setFirstName] = useState<string | null>(null);
+
+  useEffect(() => {
+    AsyncStorage.getItem(USER_NAME_KEY).then((name) => {
+      if (name?.trim()) setFirstName(name.trim());
+    });
+  }, []);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const completedCount = requests.filter((r) => r.status === "completed" || r.status === "accepted").length;
@@ -63,14 +72,16 @@ export default function ProfileScreen() {
       <View style={styles.profileCard}>
         <View style={styles.avatarWrap}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>N</Text>
+            <Text style={styles.avatarText}>
+              {firstName ? firstName[0].toUpperCase() : "?"}
+            </Text>
           </View>
           <View style={styles.editDot}>
             <Feather name="edit-2" size={10} color="#fff" />
           </View>
         </View>
         <View style={styles.profileInfo}>
-          <Text style={styles.profileName}>Nawaf</Text>
+          <Text style={styles.profileName}>{firstName ?? "Set your name"}</Text>
           <View style={styles.locationRow}>
             <Feather name="map-pin" size={12} color={Colors.light.mutedForeground} />
             <Text style={styles.profileLocation}>Doha, Qatar</Text>

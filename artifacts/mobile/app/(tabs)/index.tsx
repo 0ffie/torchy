@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Image,
   Platform,
@@ -15,11 +15,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useTorchy } from "@/context/TorchyContext";
 import { SUGGESTION_CHIPS } from "@/data/services";
 import Colors from "@/constants/colors";
 
 const LOGO = require("@/assets/images/torchy-logo.jpeg");
+export const USER_NAME_KEY = "torchy_user_name";
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -28,6 +30,13 @@ export default function HomeScreen() {
   const [inputText, setInputText] = useState(
     "My kitchen sink has been leaking since this morning and water is everywhere."
   );
+  const [firstName, setFirstName] = useState<string | null>(null);
+
+  useEffect(() => {
+    AsyncStorage.getItem(USER_NAME_KEY).then((name) => {
+      if (name?.trim()) setFirstName(name.trim());
+    });
+  }, []);
 
   const topPad = Platform.OS === "web" ? 60 : insets.top;
 
@@ -53,7 +62,9 @@ export default function HomeScreen() {
           <View style={styles.logoWrap}>
             <Image source={LOGO} style={styles.logoImg} resizeMode="contain" />
           </View>
-          <Text style={styles.greeting}>Hi, Nawaf 👋</Text>
+          <Text style={styles.greeting}>
+            {firstName ? `Hi, ${firstName} 👋` : "Hi there 👋"}
+          </Text>
         </View>
         <Pressable style={styles.bellBtn}>
           <Feather name="bell" size={20} color={Colors.light.navy} />
@@ -110,14 +121,11 @@ export default function HomeScreen() {
               key={i}
               onPress={() => handleSubmit(chip.text)}
               style={({ pressed }) => [
-                styles.exampleRow,
-                { opacity: pressed ? 0.75 : 1 },
-                i < SUGGESTION_CHIPS.length - 1 && styles.exampleBorder,
+                styles.exampleChip,
+                { opacity: pressed ? 0.78 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] },
               ]}
             >
-              <View style={styles.exampleIcon}>
-                <Text style={styles.exampleEmoji}>{chip.emoji}</Text>
-              </View>
+              <Text style={styles.exampleIcon}>{chip.emoji}</Text>
               <Text style={styles.exampleText}>{chip.text}</Text>
             </Pressable>
           ))}
@@ -244,38 +252,32 @@ const styles = StyleSheet.create({
     color: Colors.light.mutedForeground,
   },
   examplesList: {
-    backgroundColor: Colors.light.card,
-    borderRadius: 16,
+    alignItems: "flex-start" as const,
+    gap: 8,
+  },
+  exampleChip: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    alignSelf: "flex-start" as const,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 22,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
     borderWidth: 1,
-    borderColor: Colors.light.border,
-    overflow: "hidden",
-  },
-  exampleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  exampleBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.light.border,
+    borderColor: "#ECEEF3",
+    shadowColor: "#0B132B",
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
   },
   exampleIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: Colors.light.input,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  exampleEmoji: {
-    fontSize: 18,
+    fontSize: 15,
+    marginRight: 8,
   },
   exampleText: {
+    color: "#0B132B",
     fontSize: 14,
-    fontFamily: "Inter_400Regular",
-    color: Colors.light.navy,
-    flex: 1,
+    fontFamily: "Inter_500Medium",
   },
 });

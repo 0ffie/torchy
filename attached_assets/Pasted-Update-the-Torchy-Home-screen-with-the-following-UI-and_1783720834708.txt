@@ -1,0 +1,113 @@
+Update the Torchy Home screen with the following UI and logic changes. Do not redesign the rest of the screen.
+
+1. Fix the hardcoded user name
+
+The greeting currently says:
+
+“Hi, Nawaf 👋”
+
+This must not be hardcoded.
+
+Use this behavior:
+
+- When the user is not logged in or no profile name is available, display:
+  “Hi there 👋”
+- When the user is logged in and has a first name, display:
+  “Hi, {firstName} 👋”
+
+Example logic:
+
+const greetingName = user?.firstName?.trim();
+
+<Text>
+  {greetingName ? `Hi, ${greetingName} 👋` : 'Hi there 👋'}
+</Text>
+
+Do not use “Nawaf” as a fallback value anywhere in the code.
+
+Search the whole project for any hardcoded occurrence of “Nawaf” and remove it from customer-facing screens unless it is intentionally part of mock test data.
+
+2. Redesign the “Try these examples” section
+
+The example suggestions currently appear inside one large rectangular white container with horizontal divider lines.
+
+Remove that large grouped container and remove all divider lines.
+
+Display each suggestion as its own separate rounded pill-shaped chip, matching the original Torchy concept.
+
+Each example chip should:
+
+- Size itself according to its text instead of stretching across the full screen
+- Have a white or very light-gray background
+- Have fully rounded corners, approximately 18–24px border radius
+- Use compact horizontal and vertical padding
+- Include a small emoji or icon on the left
+- Have a small gap between the icon and text
+- Have a soft, subtle shadow or light border
+- Be placed vertically with approximately 8–10px spacing
+- Align to the left
+- Be pressable
+- Fill the main request input with its suggestion when tapped
+- Use a subtle scale or opacity animation when pressed
+
+Use these suggestions:
+
+🚗 My car won’t start
+🧹 I need someone to clean my apartment
+🎂 I need a birthday cake tonight
+
+The chips should look like compact rounded capsules, not rectangular cards and not literal perfect circles.
+
+Suggested React Native styling:
+
+exampleList: {
+  alignItems: 'flex-start',
+  gap: 8,
+},
+
+exampleChip: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  alignSelf: 'flex-start',
+  backgroundColor: '#FFFFFF',
+  borderRadius: 22,
+  paddingHorizontal: 13,
+  paddingVertical: 9,
+  borderWidth: 1,
+  borderColor: '#ECEEF3',
+  shadowColor: '#0B132B',
+  shadowOpacity: 0.05,
+  shadowRadius: 8,
+  shadowOffset: {
+    width: 0,
+    height: 3,
+  },
+  elevation: 2,
+},
+
+exampleIcon: {
+  fontSize: 15,
+  marginRight: 8,
+},
+
+exampleText: {
+  color: '#0B132B',
+  fontSize: 14,
+  fontWeight: '500',
+},
+
+3. Preserve the existing design
+
+Keep unchanged:
+
+- The page background
+- Main heading
+- Description text
+- Main problem input card
+- Orange submit button
+- Notification button
+- Bottom navigation
+
+Only change the greeting logic and the appearance of the example suggestions.
+
+Make sure the result works properly on both iPhone and Android and does not overflow on smaller screens.
