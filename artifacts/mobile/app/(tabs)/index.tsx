@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   Image,
   Platform,
@@ -17,6 +17,7 @@ import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useTorchy } from "@/context/TorchyContext";
 import { useProfile } from "@/context/ProfileContext";
+import { useNotifications } from "@/context/NotificationContext";
 import { SUGGESTION_CHIPS } from "@/data/services";
 import Colors from "@/constants/colors";
 
@@ -27,6 +28,7 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { sendRequest, isAnalyzing } = useTorchy();
   const { profile } = useProfile();
+  const { unreadCount } = useNotifications();
   const [inputText, setInputText] = useState("");
 
   const topPad = Platform.OS === "web" ? 60 : insets.top;
@@ -57,8 +59,12 @@ export default function HomeScreen() {
             {profile.firstName ? `Hi, ${profile.firstName} 👋` : "Hi there 👋"}
           </Text>
         </View>
-        <Pressable style={styles.bellBtn}>
+        <Pressable
+          style={styles.bellBtn}
+          onPress={() => router.push("/notifications")}
+        >
           <Feather name="bell" size={20} color={Colors.light.navy} />
+          {unreadCount > 0 && <View style={styles.bellBadge} />}
         </Pressable>
       </View>
 
@@ -172,6 +178,18 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 1,
     borderColor: Colors.light.border,
+    position: "relative",
+  },
+  bellBadge: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.light.primary,
+    borderWidth: 1.5,
+    borderColor: Colors.light.card,
   },
   headlineSection: {
     paddingHorizontal: 20,

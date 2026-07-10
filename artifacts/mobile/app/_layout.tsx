@@ -19,7 +19,10 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { TorchyProvider } from "@/context/TorchyContext";
 import { ProfileProvider } from "@/context/ProfileContext";
 import { BusinessProvider } from "@/context/BusinessContext";
+import { LocationProvider } from "@/context/LocationContext";
+import { NotificationProvider } from "@/context/NotificationContext";
 import { ONBOARDING_KEY } from "@/app/onboarding";
+import { LocationIntroModal } from "@/components/LocationIntroModal";
 
 if (process.env.EXPO_PUBLIC_DOMAIN) {
   setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
@@ -39,36 +42,40 @@ function RootLayoutNav({ onboarded }: { onboarded: boolean }) {
   }, [onboarded]);
 
   return (
-    <Stack screenOptions={{ headerShown: false, animation: "slide_from_right" }}>
-      {/* Consumer */}
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="onboarding" options={{ headerShown: false, animation: "fade" }} />
-      <Stack.Screen name="analysis" options={{ headerShown: false, animation: "slide_from_right" }} />
-      <Stack.Screen name="offers" options={{ headerShown: false }} />
-      <Stack.Screen name="offer-details" options={{ headerShown: false }} />
-      <Stack.Screen name="tracking" options={{ headerShown: false }} />
-      <Stack.Screen name="review" options={{ headerShown: false }} />
+    <>
+      <LocationIntroModal />
+      <Stack screenOptions={{ headerShown: false, animation: "slide_from_right" }}>
+        {/* Consumer */}
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="onboarding" options={{ headerShown: false, animation: "fade" }} />
+        <Stack.Screen name="analysis" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="offers" options={{ headerShown: false }} />
+        <Stack.Screen name="offer-details" options={{ headerShown: false }} />
+        <Stack.Screen name="tracking" options={{ headerShown: false }} />
+        <Stack.Screen name="review" options={{ headerShown: false }} />
+        <Stack.Screen name="notifications" options={{ headerShown: false, animation: "slide_from_right" }} />
 
-      {/* Business */}
-      <Stack.Screen name="business/dashboard" options={{ headerShown: false, animation: "slide_from_bottom" }} />
-      <Stack.Screen name="business/create-business" options={{ headerShown: false, animation: "slide_from_right" }} />
-      <Stack.Screen name="business/jobs" options={{ headerShown: false, animation: "slide_from_right" }} />
-      <Stack.Screen name="business/earnings" options={{ headerShown: false, animation: "slide_from_right" }} />
-      <Stack.Screen name="business/business-profile" options={{ headerShown: false, animation: "slide_from_right" }} />
-      <Stack.Screen name="business/notifications" options={{ headerShown: false, animation: "slide_from_right" }} />
-      <Stack.Screen name="business/requests" options={{ headerShown: false, animation: "slide_from_right" }} />
-      <Stack.Screen name="business/request-detail" options={{ headerShown: false, animation: "slide_from_right" }} />
+        {/* Business */}
+        <Stack.Screen name="business/dashboard" options={{ headerShown: false, animation: "slide_from_bottom" }} />
+        <Stack.Screen name="business/create-business" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="business/jobs" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="business/earnings" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="business/business-profile" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="business/notifications" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="business/requests" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="business/request-detail" options={{ headerShown: false, animation: "slide_from_right" }} />
 
-      {/* Consumer profile sub-screens */}
-      <Stack.Screen name="profile/personal-info" options={{ headerShown: false, animation: "slide_from_right" }} />
-      <Stack.Screen name="profile/saved-addresses" options={{ headerShown: false, animation: "slide_from_right" }} />
-      <Stack.Screen name="profile/payment-methods" options={{ headerShown: false, animation: "slide_from_right" }} />
-      <Stack.Screen name="profile/notifications-settings" options={{ headerShown: false, animation: "slide_from_right" }} />
-      <Stack.Screen name="profile/language-settings" options={{ headerShown: false, animation: "slide_from_right" }} />
-      <Stack.Screen name="profile/appearance" options={{ headerShown: false, animation: "slide_from_right" }} />
-      <Stack.Screen name="profile/help-support" options={{ headerShown: false, animation: "slide_from_right" }} />
-      <Stack.Screen name="profile/privacy-security" options={{ headerShown: false, animation: "slide_from_right" }} />
-    </Stack>
+        {/* Consumer profile sub-screens */}
+        <Stack.Screen name="profile/personal-info" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="profile/saved-addresses" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="profile/payment-methods" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="profile/notifications-settings" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="profile/language-settings" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="profile/appearance" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="profile/help-support" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="profile/privacy-security" options={{ headerShown: false, animation: "slide_from_right" }} />
+      </Stack>
+    </>
   );
 }
 
@@ -105,15 +112,19 @@ export default function RootLayout() {
       <ErrorBoundary>
         <QueryClientProvider client={queryClient}>
           <ProfileProvider>
-            <TorchyProvider>
-              <BusinessProvider>
-                <GestureHandlerRootView style={{ flex: 1 }}>
-                  <KeyboardProvider>
-                    <RootLayoutNav onboarded={onboarded} />
-                  </KeyboardProvider>
-                </GestureHandlerRootView>
-              </BusinessProvider>
-            </TorchyProvider>
+            <LocationProvider>
+              <TorchyProvider>
+                <NotificationProvider>
+                  <BusinessProvider>
+                    <GestureHandlerRootView style={{ flex: 1 }}>
+                      <KeyboardProvider>
+                        <RootLayoutNav onboarded={onboarded} />
+                      </KeyboardProvider>
+                    </GestureHandlerRootView>
+                  </BusinessProvider>
+                </NotificationProvider>
+              </TorchyProvider>
+            </LocationProvider>
           </ProfileProvider>
         </QueryClientProvider>
       </ErrorBoundary>

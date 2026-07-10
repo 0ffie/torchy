@@ -1,0 +1,493 @@
+Fix two parts of the Torchy app:
+
+1. Make the app properly location-aware and show a real map.
+2. Make the Home notification button fully functional.
+
+Do not redesign the app. Keep the current minimalist Torchy visual style, rounded cards, light background, navy text, and orange accent.
+
+==================================================
+PART 1 — REAL LOCATION PERMISSION AND MAP
+==================================================
+
+The Offers screen currently shows a placeholder card saying:
+
+“Map view not available”
+
+This must be replaced with a real interactive map using the user’s actual location.
+
+Use Expo Location and React Native Maps if this is an Expo React Native project.
+
+Install or configure, if needed:
+
+- expo-location
+- react-native-maps
+
+The app must request location permission the first time the user opens it.
+
+Use a clear permission flow:
+
+1. On first launch, explain why Torchy needs location.
+2. Ask for foreground location permission.
+3. If permission is granted, get the current location.
+4. Save the permission status and coordinates.
+5. Use those coordinates throughout the app.
+6. Do not ask repeatedly once the user has already answered, unless permission status changes.
+
+Use wording like:
+
+Title:
+“Allow location access”
+
+Text:
+“Torchy uses your location to find nearby businesses, calculate distance, and show services available in your area.”
+
+Buttons:
+
+- Allow Location
+- Not Now
+
+If the user taps Allow Location, request the real operating-system permission.
+
+Use code structured like:
+
+```ts
+const { status } =
+  await Location.requestForegroundPermissionsAsync();
+
+if (status === 'granted') {
+  const location = await Location.getCurrentPositionAsync({
+    accuracy: Location.Accuracy.Balanced,
+  });
+}
+
+Store:
+
+interface UserLocation {
+  latitude: number;
+  longitude: number;
+  accuracy?: number;
+  city?: string;
+  region?: string;
+  country?: string;
+  formattedAddress?: string;
+  source: 'device' | 'saved_address' | 'manual';
+  updatedAt: string;
+}
+
+Use reverse geocoding to retrieve a readable area when possible.
+
+Example:
+
+const result = await Location.reverseGeocodeAsync({
+  latitude,
+  longitude,
+});
+
+Do not hardcode:
+
+Doha
+Qatar
+Near you
+Any coordinates
+Any default city
+
+Use the actual device location or a location selected manually by the user.
+
+==================================================
+FIRST-LAUNCH LOCATION BEHAVIOR
+
+Request location permission only after showing a short in-app explanation.
+
+Do not immediately trigger the operating-system prompt with no context.
+
+Save whether the explanation has already been shown.
+
+Example storage keys:
+
+torchy_location_intro_seen
+torchy_location_permission_status
+torchy_last_location
+
+On later launches:
+
+If permission is granted, refresh the location when appropriate
+If permission is denied, do not repeatedly show the OS prompt
+Show a non-intrusive option to enable location from settings
+If permission is undetermined, the app may ask again through the explanation screen
+==================================================
+LOCATION DENIED OR UNAVAILABLE
+
+If permission is denied or location services are disabled, show a useful location card instead of a broken map.
+
+Use:
+
+Title:
+“Add your location”
+
+Text:
+“Choose a location so Torchy can find businesses that serve your area.”
+
+Buttons:
+
+Enable Location
+Choose Saved Address
+Enter Address Manually
+
+If the user permanently denied permission, the Enable Location button should open the app settings using Linking.
+
+Do not display fake coordinates or fake nearby businesses.
+
+==================================================
+REAL MAP ON THE OFFERS SCREEN
+
+Replace the large “Map view not available” placeholder with a real map.
+
+The map should preserve the current visual styling:
+
+Rounded card
+Clean light map appearance
+Subtle controls
+Orange location accents
+Navy marker accents
+Same approximate height and spacing
+
+Show:
+
+The customer’s actual approximate location
+A location marker centered on the user
+The current search radius if available
+Real businesses only when real business coordinates exist
+No fake markers
+
+Use a map region similar to:
+
+const region = {
+  latitude: userLocation.latitude,
+  longitude: userLocation.longitude,
+  latitudeDelta: 0.02,
+  longitudeDelta: 0.02,
+};
+
+The customer marker should represent the service location.
+
+Before a provider is selected, use approximate location for privacy.
+
+Do not expose the exact user address publicly.
+
+Add a small location label overlay at the bottom of the map using the real reverse-geocoded area.
+
+Examples:
+
+West Bay, Doha
+Al Wakrah, Qatar
+Current location
+
+Only show a city or area when it was actually resolved.
+
+If reverse geocoding fails, show:
+
+“Current location”
+
+==================================================
+MAP CONTROLS
+
+Add working controls:
+
+Recenter on my location
+Change service location
+Open full-screen map
+Adjust search radius, if the feature already exists
+
+The recenter button should call the real map reference:
+
+mapRef.current?.animateToRegion(region, 500);
+
+The map should remain stable and should not constantly jump while the user is reading offers.
+
+==================================================
+LOCATION AND REQUEST SUBMISSION
+
+When a user submits a request, save the selected location with that specific request.
+
+Use fields like:
+
+request.latitude
+request.longitude
+request.locationLabel
+request.locationSource
+
+The Offers screen must use the location attached to the request, not simply whatever the device location becomes later.
+
+Allow the user to change the request location before sending it.
+
+Do not send a request without location unless the service category can genuinely work remotely.
+
+==================================================
+REAL BUSINESS MARKERS
+
+Only show a business marker when:
+
+The business profile is real
+The business has real coordinates
+The business matches the request
+The business is allowed to be shown
+The marker does not violate location privacy
+
+Do not create decorative markers.
+
+If no real businesses exist, show only the customer marker and the honest waiting state.
+
+==================================================
+LOCATION LOADING AND ERROR STATES
+
+While finding location:
+
+Show:
+
+“Finding your location…”
+
+Use a subtle spinner or skeleton.
+
+If location fails:
+
+Show:
+
+“Unable to get your location”
+
+Text:
+“Check your location settings and try again.”
+
+Button:
+“Try Again”
+
+Never replace a failed location lookup with a fake location.
+
+==================================================
+PART 2 — MAKE THE HOME NOTIFICATION BUTTON WORK
+
+The notification bell on the Home screen currently does nothing.
+
+Make it fully functional.
+
+When the user taps the notification button, open a real Notifications screen using the app’s current navigation system.
+
+Create a route such as:
+
+app/notifications.tsx
+
+or the equivalent route in the existing project.
+
+The Home bell must have a real onPress handler.
+
+Example:
+
+onPress={() => router.push('/notifications')}
+==================================================
+NOTIFICATIONS SCREEN
+
+Create a polished Notifications screen matching the current app design.
+
+Header:
+
+Back button
+Title: “Notifications”
+Optional “Mark all as read” action
+
+Show only real notifications.
+
+Use a model like:
+
+interface AppNotification {
+  id: string;
+  userId: string;
+  type:
+    | 'new_offer'
+    | 'offer_updated'
+    | 'message'
+    | 'job_update'
+    | 'provider_arriving'
+    | 'job_completed'
+    | 'payment'
+    | 'review'
+    | 'business_request'
+    | 'system';
+  title: string;
+  body: string;
+  relatedRequestId?: string;
+  relatedOfferId?: string;
+  relatedJobId?: string;
+  relatedConversationId?: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+Each notification card should show:
+
+Relevant icon
+Real title
+Real message
+Real timestamp
+Unread indicator
+Pressable behavior
+
+Examples of valid real notifications:
+
+A real business submitted an offer
+A provider sent a real message
+A booked provider updated job status
+A provider is on the way
+A job was marked complete
+A payment was confirmed
+A real system announcement was issued
+
+Do not seed fake notifications.
+
+==================================================
+NOTIFICATION NAVIGATION
+
+Tapping a notification should open the relevant screen.
+
+Examples:
+
+New offer → Offer Details or Offers screen
+New message → Conversation
+Job update → Job Details or Tracking
+Payment → Job receipt
+Review reminder → Review screen
+Business request → Business request details
+
+If the linked record no longer exists, show a friendly message instead of crashing.
+
+==================================================
+UNREAD BADGE
+
+The bell should show a small orange or red unread dot only when real unread notifications exist.
+
+Calculate:
+
+const unreadCount = notifications.filter(
+  notification => !notification.isRead
+).length;
+
+Behavior:
+
+0 unread → no badge
+1 or more unread → show a small dot or count
+Opening a notification marks it as read
+“Mark all as read” updates everything immediately
+Badge updates across the app without restart
+
+Do not hardcode a notification dot.
+
+==================================================
+NOTIFICATIONS EMPTY STATE
+
+If no notifications exist, show:
+
+Title:
+“You’re all caught up”
+
+Text:
+“New offers, messages, and job updates will appear here.”
+
+Do not populate the screen with examples.
+
+==================================================
+NOTIFICATION PERSISTENCE
+
+Use the real backend if connected.
+
+Otherwise persist real local notifications using a user-specific key:
+
+const notificationKey = user?.id
+  ? `torchy_notifications_${user.id}`
+  : 'torchy_notifications_guest';
+
+Do not mix notifications between users.
+
+==================================================
+PUSH NOTIFICATION PREPARATION
+
+If Expo Notifications is already installed, connect the in-app notification system to it.
+
+If not, structure the code so push notifications can be added later.
+
+Do not fake push delivery.
+
+Request notification permission only when useful, such as after onboarding or after the user creates the first request.
+
+Do not ask immediately without context.
+
+==================================================
+NO HARDCODED DATA
+
+Apply the existing production-data rule:
+
+No fake location
+No fake map marker
+No fake business
+No fake notification
+No fake unread badge
+No fake timestamp
+No fake city
+No fake request update
+
+If there is no real data, show an honest empty or error state.
+
+==================================================
+PRESERVE THE CURRENT DESIGN
+
+Keep:
+
+Existing Home layout
+Current notification bell style
+Current Offers screen structure
+Rounded map card
+Light background
+Navy text
+Orange accents
+Existing typography
+Existing bottom navigation
+
+Do not redesign unrelated screens.
+
+==================================================
+TEST THE COMPLETE FLOW
+
+Test this exact behavior:
+
+Install or open the app as a new user.
+Show the location explanation.
+Tap Allow Location.
+Trigger the real OS permission request.
+Grant permission.
+Retrieve the real device location.
+Save it.
+Open the Offers screen.
+Show a real map centered on the request location.
+Show no fake business markers.
+Recenter control works.
+Change-location control works.
+Restart the app.
+Permission and last known location behave correctly.
+Test permission denied.
+Show the manual-location options.
+Test disabled location services.
+Show the correct error state.
+Tap the Home notification bell.
+Notifications screen opens.
+New account shows “You’re all caught up.”
+Create a real offer or message event.
+A real notification appears.
+The unread badge appears.
+Tap the notification.
+It opens the correct linked screen.
+The notification becomes read.
+The badge updates.
+Mark all as read works.
+Log out and log in as another user.
+The first user’s location-sensitive request data and notifications are not shown to the second user.
+
+Final rule:
+
+The map must reflect the real selected request location, and the notification bell must open a fully functional notifications system based only on actual app activity.

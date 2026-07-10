@@ -28,7 +28,14 @@
         }
       ],
       "expo-font",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Torchy uses your location to find nearby businesses and show services available in your area.",
+          "locationAlwaysAndWhenInUsePermission": "Torchy uses your location to find nearby businesses and show services available in your area."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

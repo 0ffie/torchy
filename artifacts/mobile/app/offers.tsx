@@ -14,7 +14,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useTorchy } from "@/context/TorchyContext";
 import OfferCard from "@/components/OfferCard";
-import { MapPlaceholder } from "@/components/maps/MapPlaceholder";
+import { TorchyMap } from "@/components/maps/TorchyMap";
 import Colors from "@/constants/colors";
 import type { BusinessOffer } from "@/context/TorchyContext";
 
@@ -110,10 +110,7 @@ export default function OffersScreen() {
 
   const mapLabel = useMemo(() => {
     if (!liveRequest) return undefined;
-    const parts: string[] = [];
-    if (liveRequest.serviceType) parts.push(liveRequest.serviceType);
-    parts.push("· Near you");
-    return parts.join(" ");
+    return liveRequest.serviceType || undefined;
   }, [liveRequest]);
 
   const requestedAt = liveRequest?.createdAt
@@ -184,7 +181,7 @@ export default function OffersScreen() {
       >
         {/* Map */}
         <View style={styles.mapWrap}>
-          <MapPlaceholder height={190} label={mapLabel} />
+          <TorchyMap height={190} label={mapLabel} />
         </View>
 
         {/* Filters — sticky */}
