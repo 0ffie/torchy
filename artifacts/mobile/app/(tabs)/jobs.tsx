@@ -68,7 +68,7 @@ export default function JobsScreen() {
         },
         status: r.status as JobStatus,
         price: offer?.price ?? 0,
-        currency: "QAR",
+        currency: offer?.currency ?? "QAR",
         date: createdDate.toLocaleDateString("en-GB", { day: "numeric", month: "short" }),
         time: createdDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         summary: r.summary || r.userMessage,

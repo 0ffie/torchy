@@ -212,27 +212,13 @@ export function TorchyProvider({ children }: { children: React.ReactNode }) {
                   urgency: data.urgency ?? r.urgency,
                   summary: data.summary ?? r.summary,
                   followUpQuestion: data.followUpQuestion ?? null,
-                  status: "broadcasting" as const,
+                  status: "receiving_offers" as const,
                 }
               : r
           );
           persistRequests(updated);
           return updated;
         });
-
-        setTimeout(() => {
-          if (data.offers && data.offers.length > 0) {
-            setRequests((prev) => {
-              const updated = prev.map((r) =>
-                r.id === requestId
-                  ? { ...r, status: "receiving_offers" as const, offers: data.offers }
-                  : r
-              );
-              persistRequests(updated);
-              return updated;
-            });
-          }
-        }, 2500);
       } catch (_) {
         setRequests((prev) => {
           const updated = prev.map((r) =>

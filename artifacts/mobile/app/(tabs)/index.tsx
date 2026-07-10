@@ -27,9 +27,7 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { sendRequest, isAnalyzing } = useTorchy();
   const { profile } = useProfile();
-  const [inputText, setInputText] = useState(
-    "My kitchen sink has been leaking since this morning and water is everywhere."
-  );
+  const [inputText, setInputText] = useState("");
 
   const topPad = Platform.OS === "web" ? 60 : insets.top;
 

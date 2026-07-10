@@ -1,0 +1,142 @@
+Perform a full production-data audit of the entire Torchy app and remove all hardcoded, seeded, mock, sample, demo, fallback, generated, or placeholder user-facing data from every screen and every workflow.
+
+This is not only an Offers screen issue. The same problem keeps appearing with different requests and contexts, which means mock data is still being generated or injected somewhere globally.
+
+The app must never invent:
+
+- Businesses
+- Offers
+- Prices
+- Ratings
+- Review counts
+- Arrival times
+- Distances
+- Locations
+- Jobs
+- Messages
+- Earnings
+- Requests
+- Notifications
+- User names
+- Profile information
+- Addresses
+- Payment methods
+- Statistics
+- Timestamps
+- Statuses
+- Map markers
+- Business availability
+- Best Match labels
+
+If real data does not exist, show an honest empty state.
+
+Do not generate realistic-looking fake data as a fallback.
+
+==================================================
+1. AUDIT THE ENTIRE CODEBASE
+==================================================
+
+Search the entire project, not only the current screen, for all possible mock-data sources.
+
+Search for files and identifiers such as:
+
+- mock
+- mocks
+- demo
+- sample
+- seed
+- seeded
+- fake
+- fixture
+- placeholder
+- example
+- dummy
+- hardcoded
+- testData
+- staticData
+- generatedOffers
+- fallbackOffers
+- simulatedOffers
+- mockBusinesses
+- sampleBusinesses
+- mockJobs
+- mockMessages
+- mockRequests
+- mockReviews
+- mockNotifications
+- mockEarnings
+- defaultOffers
+- initialOffers
+- demoMode
+- previewMode
+
+Also inspect:
+
+- Zustand stores
+- React Context providers
+- Redux initial state
+- AsyncStorage initialization
+- Local database seed functions
+- Supabase seed scripts
+- Firebase test data
+- API fallback handlers
+- Error fallback handlers
+- Navigation route parameters
+- Screen-level arrays
+- Hooks
+- Services
+- Utilities
+- AI response parsers
+- Request analyzers
+- Offer generators
+- Development-only code
+- Conditional code using __DEV__
+- useEffect blocks that inject sample content
+- setTimeout functions that create fake offers
+- Functions that generate provider names or prices
+- Functions that select sample content based on category
+
+Remove all user-facing mock-data injection from production behavior.
+
+==================================================
+2. REMOVE CATEGORY-BASED FAKE OFFER GENERATION
+==================================================
+
+The app appears to generate different fake offers depending on the request category.
+
+Examples currently appearing include fake businesses such as:
+
+- Cityline Home Cleaning
+- Downtown Sparkle Cleaning
+- BrightNest Cleaning Co.
+- Maple Street Maid Service
+- Downtown Auto Rescue
+- Metro Mobile Mechanic
+- Riverview Roadside & Towing
+
+Find the function, array, service, hook, or AI logic that produces these category-based providers.
+
+Delete or disable it completely.
+
+Submitting:
+
+- A cleaning request
+- A car request
+- A plumbing request
+- An electrical request
+- Any other request
+
+must never automatically generate offers.
+
+A request category may be used only to find eligible real businesses. It must not be used to select fake businesses from a predefined list.
+
+==================================================
+3. DISABLE ALL AUTOMATIC OFFER SIMULATION
+==================================================
+
+Find and remove behavior such as:
+
+```ts
+setTimeout(() => {
+  setOffers(mockOffers);
+}, 2000);

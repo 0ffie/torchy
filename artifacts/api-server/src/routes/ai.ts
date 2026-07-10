@@ -21,36 +21,24 @@ router.post("/ai/analyze", async (req, res) => {
   try {
     const completion = await openai.chat.completions.create({
       model: "gpt-5.4-mini",
-      max_completion_tokens: 1024,
+      max_completion_tokens: 512,
       response_format: { type: "json_object" },
       messages: [
         {
           role: "system",
-          content: `You are Torchy's AI matching engine. Analyze service requests and generate realistic local business offers.
+          content: `You are Torchy's AI request classifier. Analyze the customer's service request and return structured metadata only.
 
-Return a JSON object with this EXACT structure (no extra fields):
+Return a JSON object with this EXACT structure (no extra fields, no offers array):
 {
-  "serviceType": "string (e.g., Plumbing, Electrical, Cleaning, Car Repair, Towing, Moving, Pest Control, Locksmith, HVAC, Handyman, Doctor, Dentist, Lawyer, Tutor, Photography, Catering, Landscaping, IT Support, Roofing, Appliance Repair, Pet Services, Beauty, Delivery, Home Renovation)",
+  "serviceType": "string — one of: Plumbing, Electrical, Cleaning, Car Repair, Towing, Moving, Pest Control, Locksmith, HVAC, Handyman, Doctor, Dentist, Lawyer, Tutor, Photography, Catering, Landscaping, IT Support, Roofing, Appliance Repair, Pet Services, Beauty, Delivery, Home Renovation, General Service",
   "urgency": "low" | "medium" | "high" | "emergency",
-  "summary": "1-2 sentence concise job description for businesses (professional tone)",
-  "followUpQuestion": "string or null (ONLY ask if truly critical info is completely missing, null most of the time)",
-  "offers": [
-    {
-      "id": "unique short string like 'offer_1'",
-      "businessName": "realistic local business name with city feel",
-      "price": number (realistic USD price for the service),
-      "etaMinutes": number (realistic ETA: emergency=10-30, high=20-60, medium=60-240, low=240-1440),
-      "rating": number (4.1 to 4.9, one decimal),
-      "reviewCount": number (15 to 450),
-      "message": "1-2 sentence personalized offer from the business owner",
-      "isVerified": boolean (70% true)
-    }
-  ]
+  "summary": "1–2 sentence concise job description suitable for showing to businesses (professional tone, no customer name)",
+  "followUpQuestion": "string or null — only ask if critical information is completely missing and cannot be inferred; null in most cases"
 }
 
-Generate exactly 4 offers. Vary prices by 20-40%, vary ETAs realistically.
-Emergency urgency means faster ETAs (10-30 min) and premium pricing (+30%).
-Make business names feel local and real. Location: ${location ?? "nearby area"}.
+Do NOT generate businesses, offers, prices, ratings, or any other data.
+Do NOT include an offers array.
+Location context (for service type inference only): ${location ?? "not provided"}.
 Do not include any text outside the JSON object.`,
         },
         {
