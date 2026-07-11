@@ -42,6 +42,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if (isLoading) return;
 
     const inAuthGroup = segments[0] === "auth";
+    const inConsumerTabs = segments[0] === "(tabs)";
+    const inBusinessGroup = segments[0] === "business";
 
     if (!user && !inAuthGroup) {
       router.replace("/auth/login" as any);
@@ -51,6 +53,10 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       } else {
         router.replace("/" as any);
       }
+    } else if (user && user.role === "business" && inConsumerTabs) {
+      router.replace("/business/dashboard" as any);
+    } else if (user && user.role === "customer" && inBusinessGroup) {
+      router.replace("/" as any);
     }
   }, [user, isLoading, segments]);
 

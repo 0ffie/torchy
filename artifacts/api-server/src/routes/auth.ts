@@ -173,6 +173,13 @@ router.post("/auth/forgot-password", async (req, res) => {
   }
 
   const resetToken = crypto.randomBytes(32).toString("hex");
+  const resetTokenHash = crypto.createHash("sha256").update(resetToken).digest("hex");
+  const resetTokenExpiresAt = new Date(Date.now() + 60 * 60 * 1000);
+
+  await db.update(users)
+    .set({ resetTokenHash, resetTokenExpiresAt })
+    .where(eq(users.id, user.id));
+
   res.json({ message: "If that email exists, a reset link was sent", resetToken });
 });
 
@@ -183,7 +190,28 @@ router.post("/auth/reset-password", async (req, res) => {
     return;
   }
 
-  res.json({ message: "Password reset functionality requires email integration" });
+  const { resetToken, newPassword } = parsed.data;
+  const resetTokenHash = crypto.createHash("sha256").update(resetToken).digest("hex");
+  const now = new Date();
+
+  const [user] = await db.select().from(users)
+    .where(and(eq(users.resetTokenHash, resetTokenHash), gt(users.resetTokenExpiresAt!, now)))
+    .limit(1);
+
+  if (!user) {
+    res.status(400).json({ error: "Invalid or expired reset token" });
+    return;
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+
+  await db.update(users)
+    .set({ passwordHash, resetTokenHash: null, resetTokenExpiresAt: null })
+    .where(eq(users.id, user.id));
+
+  await db.delete(refreshTokens).where(eq(refreshTokens.userId, user.id));
+
+  res.json({ message: "Password updated successfully" });
 });
 
 export default router;

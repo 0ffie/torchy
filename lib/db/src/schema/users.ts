@@ -8,6 +8,8 @@ export const users = pgTable("users", {
   role: text("role", { enum: ["customer", "business"] }).notNull().default("customer"),
   name: text("name").notNull(),
   phone: text("phone"),
+  resetTokenHash: text("reset_token_hash"),
+  resetTokenExpiresAt: timestamp("reset_token_expires_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
