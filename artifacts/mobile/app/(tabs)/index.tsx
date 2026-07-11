@@ -130,10 +130,11 @@ export default function HomeScreen() {
     isMicActive ? Colors.light.primary + "18" :
     Colors.light.input;
   const micLabelText =
+    micState === "listening" ? t.home.micListening :
+    micState === "requesting" ? t.home.micStop :
     micState === "processing" ? t.home.micProcessing :
     micState === "done" ? t.common.done :
     micState === "error" ? t.common.error :
-    isMicActive ? t.home.micStop :
     null;
 
   const greeting = profile.firstName

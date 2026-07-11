@@ -187,6 +187,11 @@ const ar: Translations = {
     empty: "لا توجد إشعارات بعد",
     emptySub: "ستظهر تحديثات طلباتك وعروضك هنا.",
     markRead: "تحديد الكل كمقروء",
+    allCaughtUp: "لقد اطلعت على كل شيء",
+    timeJustNow: "الآن",
+    timeAgoMin: (m: number) => `منذ ${m}د`,
+    timeAgoHour: (h: number) => `منذ ${h}س`,
+    timeAgoDay: (d: number) => `منذ ${d}ي`,
   },
   messages: {
     title: "الرسائل",

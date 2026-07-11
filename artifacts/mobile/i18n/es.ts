@@ -187,6 +187,11 @@ const es: Translations = {
     empty: "Sin notificaciones todavía",
     emptySub: "Aquí verás actualizaciones sobre tus solicitudes y ofertas.",
     markRead: "Marcar todo como leído",
+    allCaughtUp: "Estás al día",
+    timeJustNow: "ahora mismo",
+    timeAgoMin: (m: number) => `hace ${m}m`,
+    timeAgoHour: (h: number) => `hace ${h}h`,
+    timeAgoDay: (d: number) => `hace ${d}d`,
   },
   messages: {
     title: "Mensajes",

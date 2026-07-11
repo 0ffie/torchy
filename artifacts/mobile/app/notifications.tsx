@@ -11,16 +11,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useNotifications, type AppNotification } from "@/context/NotificationContext";
+import { useI18n } from "@/context/I18nContext";
 import Colors from "@/constants/colors";
 
-function timeAgo(iso: string): string {
+function timeAgo(iso: string, nt: { timeJustNow: string; timeAgoMin: (m: number) => string; timeAgoHour: (h: number) => string; timeAgoDay: (d: number) => string }): string {
   const diff = Date.now() - new Date(iso).getTime();
   const m = Math.floor(diff / 60000);
-  if (m < 1) return "just now";
-  if (m < 60) return `${m}m ago`;
+  if (m < 1) return nt.timeJustNow;
+  if (m < 60) return nt.timeAgoMin(m);
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
+  if (h < 24) return nt.timeAgoHour(h);
+  return nt.timeAgoDay(Math.floor(h / 24));
 }
 
 const TYPE_CONFIG: Record<
@@ -64,12 +65,15 @@ const TYPE_CONFIG: Record<
   },
 };
 
+type TimeAgoT = { timeJustNow: string; timeAgoMin: (m: number) => string; timeAgoHour: (h: number) => string; timeAgoDay: (d: number) => string };
+
 interface NotificationCardProps {
   notification: AppNotification;
   onPress: () => void;
+  nt: TimeAgoT;
 }
 
-function NotificationCard({ notification, onPress }: NotificationCardProps) {
+function NotificationCard({ notification, onPress, nt }: NotificationCardProps) {
   const cfg = TYPE_CONFIG[notification.type] ?? TYPE_CONFIG.job_update;
   return (
     <Pressable
@@ -88,7 +92,7 @@ function NotificationCard({ notification, onPress }: NotificationCardProps) {
           <Text style={[styles.cardTitle, !notification.isRead && styles.cardTitleBold]} numberOfLines={1}>
             {notification.title}
           </Text>
-          <Text style={styles.cardTime}>{timeAgo(notification.createdAt)}</Text>
+          <Text style={styles.cardTime}>{timeAgo(notification.createdAt, nt)}</Text>
         </View>
         <Text style={styles.cardText} numberOfLines={2}>
           {notification.body}
@@ -102,6 +106,7 @@ function NotificationCard({ notification, onPress }: NotificationCardProps) {
 export default function NotificationsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
   const { notifications, unreadCount, isLoading, markRead, markAllRead } = useNotifications();
 
   const sorted = [...notifications].sort(
@@ -133,10 +138,10 @@ export default function NotificationsScreen() {
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
           <Feather name="arrow-left" size={22} color={Colors.light.navy} />
         </Pressable>
-        <Text style={styles.headerTitle}>Notifications</Text>
+        <Text style={styles.headerTitle}>{t.notifications.title}</Text>
         {unreadCount > 0 ? (
           <Pressable onPress={markAllRead}>
-            <Text style={styles.markAll}>Mark all read</Text>
+            <Text style={styles.markAll}>{t.notifications.markRead}</Text>
           </Pressable>
         ) : (
           <View style={{ width: 80 }} />
@@ -152,10 +157,8 @@ export default function NotificationsScreen() {
           <View style={styles.emptyIcon}>
             <Feather name="bell" size={32} color={Colors.light.mutedForeground} />
           </View>
-          <Text style={styles.emptyTitle}>You're all caught up</Text>
-          <Text style={styles.emptyBody}>
-            New offers, messages, and job updates will appear here.
-          </Text>
+          <Text style={styles.emptyTitle}>{t.notifications.allCaughtUp}</Text>
+          <Text style={styles.emptyBody}>{t.notifications.emptySub}</Text>
         </View>
       ) : (
         <ScrollView
@@ -163,7 +166,7 @@ export default function NotificationsScreen() {
           contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
         >
           {sorted.map((n) => (
-            <NotificationCard key={n.id} notification={n} onPress={() => handlePress(n)} />
+            <NotificationCard key={n.id} notification={n} onPress={() => handlePress(n)} nt={t.notifications} />
           ))}
         </ScrollView>
       )}

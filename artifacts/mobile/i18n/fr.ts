@@ -187,6 +187,11 @@ const fr: Translations = {
     empty: "Aucune notification pour l'instant",
     emptySub: "Vous verrez ici les mises à jour de vos demandes et offres.",
     markRead: "Tout marquer comme lu",
+    allCaughtUp: "Vous êtes à jour",
+    timeJustNow: "à l'instant",
+    timeAgoMin: (m: number) => `il y a ${m}m`,
+    timeAgoHour: (h: number) => `il y a ${h}h`,
+    timeAgoDay: (d: number) => `il y a ${d}j`,
   },
   messages: {
     title: "Messages",

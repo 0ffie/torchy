@@ -186,6 +186,11 @@ const en = {
     empty: "No notifications yet",
     emptySub: "You'll see updates about your requests and offers here.",
     markRead: "Mark all as read",
+    allCaughtUp: "You're all caught up",
+    timeJustNow: "just now",
+    timeAgoMin: (m: number) => `${m}m ago`,
+    timeAgoHour: (h: number) => `${h}h ago`,
+    timeAgoDay: (d: number) => `${d}d ago`,
   },
   messages: {
     title: "Messages",
