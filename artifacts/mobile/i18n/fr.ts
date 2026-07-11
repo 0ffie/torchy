@@ -202,6 +202,8 @@ const fr: Translations = {
     startConversation: "Démarrer la conversation",
     timeNow: "Maintenant",
     timeYesterday: "Hier",
+    timeAgoMin: (m: number) => `il y a ${m}m`,
+    timeAgoHour: (h: number) => `il y a ${h}h`,
   },
   nav: {
     home: "Accueil",

@@ -2,11 +2,19 @@ import { useCallback, useRef, useState } from "react";
 import { LOCALE_CODES, type Language } from "@/i18n";
 
 export type SpeechState = "idle" | "requesting" | "listening" | "processing" | "done" | "error";
+export type SpeechErrorCode =
+  | "not-allowed"
+  | "service-not-allowed"
+  | "no-speech"
+  | "network"
+  | "audio-capture"
+  | "unavailable"
+  | "unknown";
 
 interface Options {
   language: Language;
   onResult: (text: string) => void;
-  onError?: (msg: string) => void;
+  onError?: (code: SpeechErrorCode) => void;
 }
 
 export function useSpeechRecognition({ language, onResult, onError }: Options) {
@@ -30,13 +38,11 @@ export function useSpeechRecognition({ language, onResult, onError }: Options) {
 
     if (!SpeechRecognition) {
       setState("error");
-      onError?.("Speech recognition is not supported in this browser.");
+      onError?.("unavailable");
       setTimeout(() => setState("idle"), 2000);
       return;
     }
 
-    // Inner function: create a recognition instance for a given locale.
-    // Retries once with en-US on language-not-supported.
     const run = (targetLocale: string) => {
       const recognition = new SpeechRecognition();
       recognition.lang = targetLocale;
@@ -61,16 +67,18 @@ export function useSpeechRecognition({ language, onResult, onError }: Options) {
           run("en-US");
           return;
         }
-        let msg = "Could not recognize speech. Please try again.";
-        if (event.error === "not-allowed") {
-          msg = "Microphone permission denied. Please allow it in your browser settings.";
+        let code: SpeechErrorCode = "unknown";
+        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+          code = event.error as SpeechErrorCode;
         } else if (event.error === "no-speech") {
-          msg = "No speech detected. Please try again.";
+          code = "no-speech";
         } else if (event.error === "network") {
-          msg = "Network error. Please check your connection.";
+          code = "network";
+        } else if (event.error === "audio-capture") {
+          code = "audio-capture";
         }
         setState("error");
-        onError?.(msg);
+        onError?.(code);
         setTimeout(() => setState("idle"), 2000);
       };
       recognition.onend = () => {
@@ -81,7 +89,7 @@ export function useSpeechRecognition({ language, onResult, onError }: Options) {
         recognition.start();
       } catch {
         setState("error");
-        onError?.("Speech recognition is not available on this device.");
+        onError?.("unavailable");
         setTimeout(() => setState("idle"), 2000);
       }
     };

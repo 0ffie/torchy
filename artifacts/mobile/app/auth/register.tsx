@@ -22,7 +22,7 @@ export default function RegisterScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { register } = useAuth();
-  const { t } = useI18n();
+  const { t, isRTL } = useI18n();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");

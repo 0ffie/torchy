@@ -64,21 +64,21 @@ export default function HomeScreen() {
     onResult: (text) => {
       setInputText((prev) => (prev.trim() ? prev + " " + text : text));
     },
-    onError: (msg) => {
-      const isDenied =
-        msg.toLowerCase().includes("denied") ||
-        msg.toLowerCase().includes("permission") ||
-        msg === t.home.micPermissionDenied;
-      if (isDenied) {
-        Alert.alert(t.home.micPermissionTitle, msg, [
-          { text: t.common.close, style: "cancel" },
-          { text: t.home.micOpenSettings, onPress: () => Linking.openSettings() },
-        ]);
-      } else {
-        Alert.alert(t.home.micPermissionTitle, msg, [
-          { text: t.common.close, style: "cancel" },
-        ]);
-      }
+    onError: (code) => {
+      const msgMap: Record<string, string> = {
+        "not-allowed": t.home.micPermissionDenied,
+        "service-not-allowed": t.home.micPermissionDenied,
+        "no-speech": t.home.micTimeout,
+        "network": t.common.error,
+        "audio-capture": t.home.micUnavailable,
+        "unavailable": t.home.micUnavailable,
+      };
+      const msg = msgMap[code] ?? t.home.micError;
+      const isDenied = code === "not-allowed" || code === "service-not-allowed";
+      Alert.alert(t.home.micPermissionTitle, msg, [
+        { text: t.common.close, style: "cancel" },
+        ...(isDenied ? [{ text: t.home.micOpenSettings, onPress: () => Linking.openSettings() }] : []),
+      ]);
     },
   });
 

@@ -201,6 +201,8 @@ const en = {
     startConversation: "Start the conversation",
     timeNow: "Now",
     timeYesterday: "Yesterday",
+    timeAgoMin: (m: number) => `${m}m ago`,
+    timeAgoHour: (h: number) => `${h}h ago`,
   },
   nav: {
     home: "Home",

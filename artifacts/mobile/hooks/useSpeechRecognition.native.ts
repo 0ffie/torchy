@@ -2,11 +2,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { LOCALE_CODES, type Language } from "@/i18n";
 
 export type SpeechState = "idle" | "requesting" | "listening" | "processing" | "done" | "error";
+export type SpeechErrorCode =
+  | "not-allowed"
+  | "service-not-allowed"
+  | "no-speech"
+  | "network"
+  | "audio-capture"
+  | "unavailable"
+  | "unknown";
 
 interface Options {
   language: Language;
   onResult: (text: string) => void;
-  onError?: (msg: string) => void;
+  onError?: (code: SpeechErrorCode) => void;
 }
 
 async function loadModule() {
@@ -48,7 +56,7 @@ export function useSpeechRecognition({ language, onResult, onError }: Options) {
     const mod = await getModule();
     if (!mod) {
       setState("error");
-      onError?.("Speech recognition requires a custom development build. Please use the web version.");
+      onError?.("unavailable");
       setTimeout(() => setState("idle"), 3000);
       return;
     }
@@ -59,19 +67,17 @@ export function useSpeechRecognition({ language, onResult, onError }: Options) {
       const { granted } = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
       if (!granted) {
         setState("error");
-        onError?.("Microphone permission denied. Please enable it in Settings.");
+        onError?.("not-allowed");
         setTimeout(() => setState("idle"), 2000);
         return;
       }
     } catch {
       setState("error");
-      onError?.("Could not request microphone permission.");
+      onError?.("unavailable");
       setTimeout(() => setState("idle"), 2000);
       return;
     }
 
-    // Inner function: attach listeners and start for a given locale.
-    // Called once with the user's locale; retried once with en-US on language-not-supported.
     const run = (targetLocale: string) => {
       listenersRef.current.forEach((l) => l.remove());
       listenersRef.current = [];
@@ -105,18 +111,18 @@ export function useSpeechRecognition({ language, onResult, onError }: Options) {
           run("en-US");
           return;
         }
-        let msg = "Could not recognize speech. Please try again.";
+        let code: SpeechErrorCode = "unknown";
         if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-          msg = "Microphone permission denied. Please enable it in Settings.";
+          code = event.error as SpeechErrorCode;
         } else if (event.error === "no-speech") {
-          msg = "No speech detected. Please try again.";
+          code = "no-speech";
         } else if (event.error === "network") {
-          msg = "Network error. Please check your connection.";
+          code = "network";
         } else if (event.error === "audio-capture") {
-          msg = "Microphone is unavailable. Please check your device.";
+          code = "audio-capture";
         }
         setState("error");
-        onError?.(msg);
+        onError?.(code);
         setTimeout(() => setState("idle"), 2000);
       });
 
@@ -126,7 +132,7 @@ export function useSpeechRecognition({ language, onResult, onError }: Options) {
         ExpoSpeechRecognitionModule.start({ lang: targetLocale, continuous: false, interimResults: false });
       } catch {
         setState("error");
-        onError?.("Speech recognition is not available on this device.");
+        onError?.("unavailable");
         setTimeout(() => setState("idle"), 2000);
       }
     };

@@ -202,6 +202,8 @@ const ar: Translations = {
     startConversation: "ابدأ المحادثة",
     timeNow: "الآن",
     timeYesterday: "أمس",
+    timeAgoMin: (m: number) => `منذ ${m}د`,
+    timeAgoHour: (h: number) => `منذ ${h}س`,
   },
   nav: {
     home: "الرئيسية",

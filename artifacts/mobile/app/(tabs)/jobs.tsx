@@ -13,6 +13,7 @@ import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
+import { LOCALE_CODES } from "@/i18n";
 import { buildApiClient } from "@/lib/api";
 import Colors from "@/constants/colors";
 import type { MockJob, JobStatus } from "@/types";
@@ -59,7 +60,7 @@ export default function JobsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { accessToken } = useAuth();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [activeTab, setActiveTab] = useState<Tab>("active");
   const [apiJobs, setApiJobs] = useState<ApiJob[]>([]);
 
@@ -97,7 +98,7 @@ export default function JobsScreen() {
       status: mockStatus,
       price: job.price,
       currency: job.currency,
-      date: createdDate.toLocaleDateString("en-GB", {
+      date: createdDate.toLocaleDateString(LOCALE_CODES[language], {
         day: "numeric",
         month: "short",
       }),

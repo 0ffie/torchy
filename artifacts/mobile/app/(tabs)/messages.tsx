@@ -14,6 +14,7 @@ import { useRouter, useFocusEffect } from "expo-router";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
 import type { Translations } from "@/i18n/en";
+import { type Language, LOCALE_CODES } from "@/i18n";
 import { buildApiClient } from "@/lib/api";
 import Colors from "@/constants/colors";
 
@@ -31,29 +32,38 @@ interface ConversationItem {
   createdAt: string;
 }
 
-function relativeTime(isoString: string, tNow: string, tYesterday: string): string {
+type MessagesTimeT = {
+  timeNow: string;
+  timeYesterday: string;
+  timeAgoMin: (m: number) => string;
+  timeAgoHour: (h: number) => string;
+};
+
+function relativeTime(isoString: string, mt: MessagesTimeT, language: Language): string {
   const now = Date.now();
   const then = new Date(isoString).getTime();
   const diffSec = Math.floor((now - then) / 1000);
-  if (diffSec < 60) return tNow;
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-  if (diffSec < 172800) return tYesterday;
-  return new Date(isoString).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  if (diffSec < 60) return mt.timeNow;
+  if (diffSec < 3600) return mt.timeAgoMin(Math.floor(diffSec / 60));
+  if (diffSec < 86400) return mt.timeAgoHour(Math.floor(diffSec / 3600));
+  if (diffSec < 172800) return mt.timeYesterday;
+  return new Date(isoString).toLocaleDateString(LOCALE_CODES[language], { day: "numeric", month: "short" });
 }
 
 function ConversationRow({
   conv,
   onPress,
   t,
+  language,
 }: {
   conv: ConversationItem;
   onPress: () => void;
   t: Translations;
+  language: Language;
 }) {
   const timeLabel = conv.lastMessageAt
-    ? relativeTime(conv.lastMessageAt, t.messages.timeNow, t.messages.timeYesterday)
-    : relativeTime(conv.createdAt, t.messages.timeNow, t.messages.timeYesterday);
+    ? relativeTime(conv.lastMessageAt, t.messages, language)
+    : relativeTime(conv.createdAt, t.messages, language);
 
   return (
     <Pressable
@@ -99,7 +109,7 @@ function ConversationRow({
 export default function MessagesScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { accessToken } = useAuth();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const accessTokenRef = useRef(accessToken);
@@ -181,7 +191,7 @@ export default function MessagesScreen() {
           contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 100 }]}
         >
           {conversations.map((conv) => (
-            <ConversationRow key={conv.id} conv={conv} onPress={() => handleOpen(conv)} t={t} />
+            <ConversationRow key={conv.id} conv={conv} onPress={() => handleOpen(conv)} t={t} language={language} />
           ))}
         </ScrollView>
       )}

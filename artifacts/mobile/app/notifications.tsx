@@ -106,7 +106,7 @@ function NotificationCard({ notification, onPress, nt }: NotificationCardProps) 
 export default function NotificationsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t } = useI18n();
+  const { t, isRTL } = useI18n();
   const { notifications, unreadCount, isLoading, markRead, markAllRead } = useNotifications();
 
   const sorted = [...notifications].sort(
@@ -136,7 +136,7 @@ export default function NotificationsScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
-          <Feather name="arrow-left" size={22} color={Colors.light.navy} />
+          <Feather name={isRTL ? "arrow-right" : "arrow-left"} size={22} color={Colors.light.navy} />
         </Pressable>
         <Text style={styles.headerTitle}>{t.notifications.title}</Text>
         {unreadCount > 0 ? (

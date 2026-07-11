@@ -23,7 +23,7 @@ const BASE_URL = process.env.EXPO_PUBLIC_DOMAIN
 export default function ForgotPasswordScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { t } = useI18n();
+  const { t, isRTL } = useI18n();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
@@ -60,7 +60,7 @@ export default function ForgotPasswordScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <Pressable style={styles.back} onPress={() => router.back()}>
-            <Feather name="arrow-left" size={22} color={C.text} />
+            <Feather name={isRTL ? "arrow-right" : "arrow-left"} size={22} color={C.text} />
           </Pressable>
 
           <Text style={[styles.heading, { color: C.text }]}>{t.auth.forgotPassword}</Text>
