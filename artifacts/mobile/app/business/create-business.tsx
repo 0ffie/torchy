@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useBusiness } from "@/context/BusinessContext";
+import { useAccountMode } from "@/context/AccountModeContext";
 
 const DARK = {
   bg: "#0B132B",
@@ -37,6 +38,7 @@ export default function CreateBusinessScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { createBusiness } = useBusiness();
+  const { setAccountMode } = useAccountMode();
 
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
@@ -76,6 +78,7 @@ export default function CreateBusinessScreen() {
         categories: selectedCategories,
         isAvailable: true,
       });
+      await setAccountMode("business");
       router.replace("/business/dashboard");
     } catch (_) {
       Alert.alert("Error", "Failed to create business. Please try again.");

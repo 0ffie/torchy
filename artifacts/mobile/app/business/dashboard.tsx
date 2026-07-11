@@ -13,6 +13,7 @@ import { useRouter } from "expo-router";
 import Svg, { Path, Line } from "react-native-svg";
 import { useBusiness } from "@/context/BusinessContext";
 import { useNotifications } from "@/context/NotificationContext";
+import { useAccountMode } from "@/context/AccountModeContext";
 import BusinessBottomNav from "@/components/business/BusinessBottomNav";
 
 const DARK = {
@@ -97,6 +98,13 @@ const chartStyles = StyleSheet.create({
 });
 
 function NoBusiness({ router }: { router: ReturnType<typeof useRouter> }) {
+  const { setAccountMode } = useAccountMode();
+
+  const handleSwitchToCustomer = async () => {
+    await setAccountMode("customer");
+    router.replace("/" as any);
+  };
+
   return (
     <View style={noStyles.container}>
       <View style={noStyles.iconWrap}>
@@ -114,7 +122,7 @@ function NoBusiness({ router }: { router: ReturnType<typeof useRouter> }) {
         <Feather name="plus-circle" size={18} color="#fff" />
         <Text style={noStyles.primaryBtnText}>Create Business</Text>
       </Pressable>
-      <Pressable style={noStyles.secondaryBtn} onPress={() => router.back()}>
+      <Pressable style={noStyles.secondaryBtn} onPress={handleSwitchToCustomer}>
         <Text style={noStyles.secondaryBtnText}>Return to Customer Mode</Text>
       </Pressable>
     </View>
@@ -170,6 +178,7 @@ export default function BusinessDashboard() {
     activeJobCount,
   } = useBusiness();
   const { unreadCount: unreadNotificationCount } = useNotifications();
+  const { setAccountMode } = useAccountMode();
   const weeklyData = useMemo(() => getWeeklyEarnings(), [jobs]);
   const weeklyChange = useMemo(() => getWeeklyChange(), [jobs]);
   const matchingRequests = useMemo(() => getMatchingRequests([]), [getMatchingRequests]);
@@ -214,13 +223,24 @@ export default function BusinessDashboard() {
           <Text style={styles.headerTitle}>Dashboard</Text>
           <Text style={styles.headerSub}>{business.name}</Text>
         </View>
-        <Pressable
-          style={styles.bellBtn}
-          onPress={() => router.push("/business/notifications")}
-        >
-          <Feather name="bell" size={20} color={DARK.text} />
-          {unreadNotificationCount > 0 && <View style={styles.bellBadge} />}
-        </Pressable>
+        <View style={styles.headerRight}>
+          <Pressable
+            style={styles.bellBtn}
+            onPress={async () => {
+              await setAccountMode("customer");
+              router.replace("/" as any);
+            }}
+          >
+            <Feather name="user" size={18} color={DARK.muted} />
+          </Pressable>
+          <Pressable
+            style={styles.bellBtn}
+            onPress={() => router.push("/business/notifications")}
+          >
+            <Feather name="bell" size={20} color={DARK.text} />
+            {unreadNotificationCount > 0 && <View style={styles.bellBadge} />}
+          </Pressable>
+        </View>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
@@ -443,6 +463,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 14,
     paddingTop: 10,
+  },
+  headerRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
   headerTitle: { fontSize: 22, fontFamily: "Inter_700Bold", color: DARK.text },
   headerSub: { fontSize: 12, fontFamily: "Inter_400Regular", color: DARK.muted, marginTop: 2 },

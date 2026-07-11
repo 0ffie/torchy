@@ -17,6 +17,8 @@ import { useTorchy } from "@/context/TorchyContext";
 import { useProfile } from "@/context/ProfileContext";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
+import { useBusiness } from "@/context/BusinessContext";
+import { useAccountMode } from "@/context/AccountModeContext";
 import Logo from "@/components/common/Logo";
 import Colors from "@/constants/colors";
 
@@ -71,6 +73,8 @@ export default function ProfileScreen() {
   const { requests, clearMessages, clearConversations } = useTorchy();
   const { profile, settings, addresses } = useProfile();
   const { user, logout } = useAuth();
+  const { business } = useBusiness();
+  const { setAccountMode } = useAccountMode();
   const { t, language } = useI18n();
   const [showClearModal, setShowClearModal] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -249,6 +253,7 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        {user?.role === "business" && (
         <View style={styles.sectionGroup}>
           <View style={styles.sectionCard}>
             <SettingRow
@@ -256,8 +261,21 @@ export default function ProfileScreen() {
               label={t.profile.switchBusiness}
               iconColor="#246BFD"
               iconBg="#EEF4FF"
-              onPress={() => router.push("/business/dashboard")}
+              onPress={async () => {
+                await setAccountMode("business");
+                if (business) {
+                  router.replace("/business/dashboard" as any);
+                } else {
+                  router.replace("/business/create-business" as any);
+                }
+              }}
+              isLast
             />
+          </View>
+        </View>
+        )}
+        <View style={styles.sectionGroup}>
+          <View style={styles.sectionCard}>
             <SettingRow
               icon="trash-2"
               label={t.profile.clearHistory}

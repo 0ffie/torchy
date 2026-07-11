@@ -18,10 +18,11 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { TorchyProvider } from "@/context/TorchyContext";
 import { ProfileProvider, useProfile } from "@/context/ProfileContext";
-import { BusinessProvider } from "@/context/BusinessContext";
+import { BusinessProvider, useBusiness } from "@/context/BusinessContext";
 import { LocationProvider } from "@/context/LocationContext";
 import { NotificationProvider } from "@/context/NotificationContext";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { AccountModeProvider, useAccountMode } from "@/context/AccountModeContext";
 import { I18nProvider } from "@/context/I18nContext";
 import { ONBOARDING_KEY } from "@/app/onboarding";
 import { LocationIntroModal } from "@/components/LocationIntroModal";
@@ -54,12 +55,16 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     notificationStepCompleted,
     isLoaded: profileLoaded,
   } = useProfile();
+  const { accountMode, isLoaded: modeLoaded } = useAccountMode();
+  const { business, isLoading: bizLoading } = useBusiness();
   const router = useRouter();
   const segments = useSegments();
 
   useEffect(() => {
     if (authLoading) return;
     if (user && !profileLoaded) return;
+    if (!modeLoaded) return;
+    if (user?.role === "business" && accountMode === "business" && bizLoading) return;
 
     const inAuthGroup = segments[0] === "auth";
     const inOnboarding = segments[0] === "onboarding";
@@ -72,20 +77,28 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if (!onboardingCompleted) {
         const step = firstIncompleteStep(personalInfoCompleted, locationStepCompleted, notificationStepCompleted);
         router.replace(step as any);
-      } else if (user.role === "business") {
-        router.replace("/business/dashboard" as any);
+      } else if (user.role === "business" && accountMode === "business") {
+        if (business) {
+          router.replace("/business/dashboard" as any);
+        } else {
+          router.replace("/business/create-business" as any);
+        }
       } else {
         router.replace("/" as any);
       }
     } else if (user && !onboardingCompleted && !inOnboarding) {
       const step = firstIncompleteStep(personalInfoCompleted, locationStepCompleted, notificationStepCompleted);
       router.replace(step as any);
-    } else if (user && user.role === "business" && inConsumerTabs && onboardingCompleted) {
-      router.replace("/business/dashboard" as any);
+    } else if (user && user.role === "business" && inConsumerTabs && onboardingCompleted && accountMode === "business") {
+      if (business) {
+        router.replace("/business/dashboard" as any);
+      } else {
+        router.replace("/business/create-business" as any);
+      }
     } else if (user && user.role === "customer" && inBusinessGroup) {
       router.replace("/" as any);
     }
-  }, [user, authLoading, profileLoaded, onboardingCompleted, personalInfoCompleted, locationStepCompleted, notificationStepCompleted, segments]);
+  }, [user, authLoading, profileLoaded, onboardingCompleted, personalInfoCompleted, locationStepCompleted, notificationStepCompleted, segments, accountMode, modeLoaded, business, bizLoading]);
 
   return <>{children}</>;
 }
@@ -189,6 +202,7 @@ export default function RootLayout() {
           <QueryClientProvider client={queryClient}>
             <AuthProvider>
               <ProfileProvider>
+                <AccountModeProvider>
                 <LocationProvider>
                   <TorchyProvider>
                     <NotificationProvider>
@@ -204,6 +218,7 @@ export default function RootLayout() {
                     </NotificationProvider>
                   </TorchyProvider>
                 </LocationProvider>
+                </AccountModeProvider>
               </ProfileProvider>
             </AuthProvider>
           </QueryClientProvider>
