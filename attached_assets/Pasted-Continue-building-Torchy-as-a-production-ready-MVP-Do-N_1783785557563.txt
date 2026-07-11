@@ -1,0 +1,321 @@
+Continue building Torchy as a production-ready MVP. Do NOT focus on interactive maps yet. Leave the current location card in place, but make the rest of the marketplace fully functional using real data only.
+
+The priority is making Torchy a real working marketplace instead of a UI prototype.
+
+=========================
+1. AUTHENTICATION
+=========================
+
+Complete the authentication system.
+
+Support:
+
+- Customer accounts
+- Business accounts
+
+Users must be able to:
+
+- Sign up
+- Log in
+- Log out
+- Stay signed in
+- Reset password
+- Edit profile
+
+Business and customer accounts must be separated with proper permissions.
+
+=========================
+2. COMPLETE THE REQUEST FLOW
+=========================
+
+A customer should be able to:
+
+- Describe a problem
+- Attach images (if enabled)
+- Choose or confirm location
+- Submit the request
+
+Save the request to the database.
+
+Each request must include:
+
+- Request ID
+- Customer ID
+- Category
+- Description
+- Location
+- Timestamp
+- Status
+- Attached images (if any)
+
+Never use fake requests.
+
+=========================
+3. BUSINESS MARKETPLACE
+=========================
+
+Businesses should have their own dashboard.
+
+Businesses must be able to:
+
+- View nearby matching requests
+- Filter requests
+- Open request details
+- Ignore requests
+- Submit offers
+
+Only eligible businesses should receive matching requests.
+
+Do not automatically generate offers.
+
+Offers must only exist after a real business submits one.
+
+=========================
+4. OFFER SYSTEM
+=========================
+
+Businesses can submit:
+
+- Price
+- Estimated arrival time
+- Short message
+- Included services
+
+Customers can:
+
+- View offers
+- Compare offers
+- Accept one offer
+- Reject offers
+
+Accepted offers automatically create a Job.
+
+=========================
+5. JOB SYSTEM
+=========================
+
+Implement a real job lifecycle.
+
+Statuses:
+
+- Waiting
+- Accepted
+- Provider on the way
+- Arrived
+- In progress
+- Completed
+- Cancelled
+
+Both customer and business should always see the same status.
+
+Jobs page must load only real jobs.
+
+=========================
+6. REAL-TIME MESSAGING
+=========================
+
+Create a real chat system.
+
+Messages must belong to:
+
+- One customer
+- One business
+- One job
+
+Support:
+
+- Text
+- Read status
+- Timestamps
+
+No fake conversations.
+
+=========================
+7. NOTIFICATIONS
+=========================
+
+Notifications should be generated only from real events.
+
+Examples:
+
+- New offer
+- Offer accepted
+- New message
+- Provider arriving
+- Job completed
+- Payment received
+
+No demo notifications.
+
+=========================
+8. BUSINESS DASHBOARD
+=========================
+
+Business dashboard should display only real information.
+
+Include:
+
+- New requests
+- Active jobs
+- Earnings
+- Reviews
+- Messages
+
+Every number must come from the database.
+
+No hardcoded statistics.
+
+=========================
+9. CUSTOMER DASHBOARD
+=========================
+
+Customer screens should use only real data.
+
+Display:
+
+- Active requests
+- Current jobs
+- Completed jobs
+- Messages
+- Notifications
+
+Empty states should be shown when appropriate.
+
+=========================
+10. PROFILE
+=========================
+
+Profiles should be fully editable.
+
+Customer:
+
+- Name
+- Phone
+- Email
+- Addresses
+- Photo
+
+Business:
+
+- Business name
+- Logo
+- Description
+- Categories
+- Service radius
+- Working hours
+- Contact information
+
+Changes must save immediately.
+
+=========================
+11. PAYMENTS
+=========================
+
+Prepare the payment architecture.
+
+Do not fully integrate payment yet unless already supported.
+
+Create the structure so that accepted jobs can later be connected to Stripe or another payment provider.
+
+Store:
+
+- Payment status
+- Amount
+- Currency
+- Transaction ID
+
+=========================
+12. REMOVE ALL MOCK DATA
+=========================
+
+Search the entire project and remove:
+
+- Mock data
+- Seed data
+- Sample data
+- Demo data
+- Hardcoded arrays
+- Placeholder businesses
+- Fake ratings
+- Fake prices
+- Fake jobs
+- Fake messages
+- Fake notifications
+- Fake earnings
+
+Production mode must never generate fake content.
+
+=========================
+13. EMPTY STATES
+=========================
+
+If data does not exist, show honest empty states.
+
+Examples:
+
+"No requests yet"
+
+"No offers yet"
+
+"No jobs yet"
+
+"No messages yet"
+
+"No notifications yet"
+
+Do not populate screens with examples.
+
+=========================
+14. KEEP THE CURRENT UI
+=========================
+
+Do not redesign the app.
+
+Keep:
+
+- Typography
+- Colors
+- Navigation
+- Cards
+- Rounded corners
+- Orange accents
+- Overall Torchy identity
+
+Only improve functionality.
+
+=========================
+15. LOCATION
+=========================
+
+Keep the existing location system.
+
+Continue requesting permission and storing the user's real location.
+
+Keep the current map placeholder or location card for now.
+
+Do NOT spend time implementing a native interactive map yet.
+
+Instead:
+
+- Show the user's real selected location.
+- Save the coordinates with each request.
+- Use those coordinates for matching businesses.
+- Prepare the architecture so a React Native Maps implementation can be added later with minimal changes.
+
+=========================
+16. FINAL GOAL
+=========================
+
+Treat Torchy like a production application.
+
+Every screen should display only real data from authenticated users and the database.
+
+Every button should work.
+
+Every form should save correctly.
+
+Every status should update correctly.
+
+Every screen should reflect actual user activity.
+
+The app should function as a real two-sided marketplace between customers and businesses, with no mock data anywhere in production.
