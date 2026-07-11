@@ -61,6 +61,20 @@ function getFileUrl(urlPath: string): string {
   return urlPath.startsWith("http") ? urlPath : `${BASE_URL}${urlPath}`;
 }
 
+/**
+ * Only attach Authorization headers when the image URL is our own server.
+ * Never forward the bearer token to an external domain — that would allow a
+ * malicious sender to craft an external imageUrl and exfiltrate JWTs.
+ */
+function apiAuthHeaders(url: string, accessToken: string | null): Record<string, string> | undefined {
+  if (!accessToken) return undefined;
+  // Allow relative paths (/api/...) or same-origin absolute URLs
+  if (url.startsWith("/") || url.startsWith(BASE_URL)) {
+    return { Authorization: `Bearer ${accessToken}` };
+  }
+  return undefined;
+}
+
 function openMaps(lat: string, lng: string, label: string) {
   const encoded = encodeURIComponent(label || `${lat},${lng}`);
   const url =
@@ -84,8 +98,6 @@ function MessageBubble({
   accessToken: string | null;
   onOpenImage: (url: string) => void;
 }) {
-  const authHeaders = accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined;
-
   if (msg.type === "image" && msg.imageUrl) {
     const fullUrl = getFileUrl(msg.imageUrl);
     return (
@@ -95,7 +107,7 @@ function MessageBubble({
           style={({ pressed }) => [styles.imageThumbnailWrap, { opacity: pressed ? 0.85 : 1 }]}
         >
           <Image
-            source={{ uri: fullUrl, headers: authHeaders }}
+            source={{ uri: fullUrl, headers: apiAuthHeaders(fullUrl, accessToken) }}
             style={styles.imageThumbnail}
             contentFit="cover"
             transition={200}
@@ -348,7 +360,6 @@ export default function ChatScreen() {
   }
 
   const title = otherPartyName ?? "Chat";
-  const authHeaders = accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined;
 
   return (
     <KeyboardAvoidingView
@@ -591,7 +602,7 @@ export default function ChatScreen() {
           </Pressable>
           {viewingImageUrl && (
             <Image
-              source={{ uri: viewingImageUrl, headers: authHeaders }}
+              source={{ uri: viewingImageUrl, headers: apiAuthHeaders(viewingImageUrl, accessToken) }}
               style={styles.fullScreenImage}
               contentFit="contain"
             />

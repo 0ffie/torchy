@@ -7,10 +7,15 @@ import { createNotification } from "../lib/notifications";
 
 const router = Router();
 
+// Only allow URLs that were produced by our own upload endpoint.
+// This prevents a malicious participant from sending an external URL that
+// causes the recipient's client to leak its JWT to a third-party server.
+const TRUSTED_IMAGE_URL = /^\/api\/files\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{2,6}$/i;
+
 const SendMessageSchema = z.object({
   type: z.enum(["text", "image", "location"]).default("text"),
   body: z.string().max(4000).optional(),
-  imageUrl: z.string().optional(),
+  imageUrl: z.string().regex(TRUSTED_IMAGE_URL, "imageUrl must reference a file uploaded via /api/upload").optional(),
   location: z.object({
     latitude: z.number(),
     longitude: z.number(),
