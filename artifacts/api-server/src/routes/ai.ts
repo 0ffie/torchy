@@ -28,6 +28,13 @@ router.post("/ai/analyze", async (req, res) => {
           role: "system",
           content: `You are Torchy's AI request classifier. Analyze the customer's service request and return structured metadata only.
 
+LANGUAGE & DIALECT HANDLING:
+- The user may write or speak in any language: English, French, Spanish, Arabic, or others.
+- Arabic input may be in any dialect: Gulf/Khaleeji, Levantine, Egyptian, Moroccan/Darija, or Modern Standard Arabic. Treat all Arabic variants identically — classify the service type regardless of dialect.
+- If the input is spoken/transcribed text, it may contain disfluencies, repetitions, or informal phrasing. Extract the intent, not the literal wording.
+- The serviceType and summary must always be returned in English regardless of the input language.
+- The followUpQuestion, if not null, should be returned in the same language as the user's input.
+
 Return a JSON object with this EXACT structure (no extra fields, no offers array):
 {
   "serviceType": "string — one of: Plumbing, Electrical, Cleaning, Car Repair, Towing, Moving, Pest Control, Locksmith, HVAC, Handyman, Doctor, Dentist, Lawyer, Tutor, Photography, Catering, Landscaping, IT Support, Roofing, Appliance Repair, Pet Services, Beauty, Delivery, Home Renovation, General Service",

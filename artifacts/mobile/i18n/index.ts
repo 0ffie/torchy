@@ -12,7 +12,7 @@ export const isRTL = (lang: Language) => RTL_LANGUAGES.includes(lang);
 
 export const LOCALE_CODES: Record<Language, string> = {
   en: "en-US",
-  ar: "ar",
+  ar: "ar-QA",
   es: "es-ES",
   fr: "fr-FR",
 };

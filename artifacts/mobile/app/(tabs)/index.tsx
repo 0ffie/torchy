@@ -1,9 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Alert,
   Animated,
   Easing,
   Image,
+  Linking,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -13,6 +15,7 @@ import {
   View,
   ActivityIndicator,
 } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
@@ -23,7 +26,6 @@ import { useProfile } from "@/context/ProfileContext";
 import { useNotifications } from "@/context/NotificationContext";
 import { useI18n } from "@/context/I18nContext";
 import { useSpeechRecognition } from "@/hooks/useSpeechRecognition";
-import { SUGGESTION_CHIPS } from "@/data/services";
 import Colors from "@/constants/colors";
 
 const LOGO = require("@/assets/images/torchy-logo.jpeg");
@@ -36,6 +38,14 @@ export default function HomeScreen() {
   const { unreadCount } = useNotifications();
   const { t, language } = useI18n();
   const [inputText, setInputText] = useState("");
+  const [showMicModal, setShowMicModal] = useState(false);
+  const [micPermissionAsked, setMicPermissionAsked] = useState(false);
+
+  useEffect(() => {
+    AsyncStorage.getItem("torchy_mic_permission_asked").then((val) => {
+      if (val === "true") setMicPermissionAsked(true);
+    });
+  }, []);
   const pulseAnim = React.useRef(new Animated.Value(1)).current;
 
   const topPad = Platform.OS === "web" ? 60 : insets.top;
@@ -55,9 +65,20 @@ export default function HomeScreen() {
       setInputText((prev) => (prev.trim() ? prev + " " + text : text));
     },
     onError: (msg) => {
-      Alert.alert(t.home.micPermissionTitle, msg, [
-        { text: t.common.close, style: "cancel" },
-      ]);
+      const isDenied =
+        msg.toLowerCase().includes("denied") ||
+        msg.toLowerCase().includes("permission") ||
+        msg === t.home.micPermissionDenied;
+      if (isDenied) {
+        Alert.alert(t.home.micPermissionTitle, msg, [
+          { text: t.common.close, style: "cancel" },
+          { text: t.home.micOpenSettings, onPress: () => Linking.openSettings() },
+        ]);
+      } else {
+        Alert.alert(t.home.micPermissionTitle, msg, [
+          { text: t.common.close, style: "cancel" },
+        ]);
+      }
     },
   });
 
@@ -101,6 +122,7 @@ export default function HomeScreen() {
     : t.home.greeting;
 
   return (
+    <>
     <ScrollView
       style={[styles.container, { backgroundColor: Colors.light.background }]}
       contentContainerStyle={{ paddingBottom: 120 }}
@@ -165,10 +187,12 @@ export default function HomeScreen() {
             </Pressable>
           ) : (
             <Pressable
-              onPress={() => {
+              onPress={async () => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 if (isMicActive) {
                   stopMic();
+                } else if (!micPermissionAsked) {
+                  setShowMicModal(true);
                 } else {
                   startMic();
                 }
@@ -199,7 +223,7 @@ export default function HomeScreen() {
       <View style={styles.examplesSection}>
         <Text style={styles.examplesLabel}>{t.home.examplesLabel}</Text>
         <View style={styles.examplesList}>
-          {SUGGESTION_CHIPS.map((chip, i) => (
+          {t.home.chips.map((chip, i) => (
             <Pressable
               key={i}
               onPress={() => handleSubmit(chip.text)}
@@ -215,6 +239,44 @@ export default function HomeScreen() {
         </View>
       </View>
     </ScrollView>
+
+    <Modal
+      visible={showMicModal}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setShowMicModal(false)}
+    >
+      <Pressable
+        style={styles.modalOverlay}
+        onPress={() => setShowMicModal(false)}
+      >
+        <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
+          <View style={styles.modalMicIcon}>
+            <Feather name="mic" size={32} color={Colors.light.primary} />
+          </View>
+          <Text style={styles.modalTitle}>{t.home.micPermissionTitle}</Text>
+          <Text style={styles.modalBody}>{t.home.micPermissionBody}</Text>
+          <Pressable
+            style={({ pressed }) => [styles.modalAllowBtn, { opacity: pressed ? 0.85 : 1 }]}
+            onPress={async () => {
+              setShowMicModal(false);
+              await AsyncStorage.setItem("torchy_mic_permission_asked", "true");
+              setMicPermissionAsked(true);
+              startMic();
+            }}
+          >
+            <Text style={styles.modalAllowText}>{t.home.micPermissionAllow}</Text>
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [styles.modalDenyBtn, { opacity: pressed ? 0.7 : 1 }]}
+            onPress={() => setShowMicModal(false)}
+          >
+            <Text style={styles.modalDenyText}>{t.home.micPermissionDeny}</Text>
+          </Pressable>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  </>
   );
 }
 
@@ -382,5 +444,77 @@ const styles = StyleSheet.create({
     color: "#0B132B",
     fontSize: 14,
     fontFamily: "Inter_500Medium",
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    padding: 24,
+  },
+  modalCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    padding: 28,
+    alignItems: "center" as const,
+    gap: 12,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.14,
+    shadowRadius: 24,
+    elevation: 10,
+    width: "100%" as const,
+  },
+  modalMicIcon: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: Colors.light.primary + "18",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginBottom: 4,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontFamily: "Inter_700Bold",
+    color: Colors.light.navy,
+    textAlign: "center" as const,
+  },
+  modalBody: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.mutedForeground,
+    textAlign: "center" as const,
+    lineHeight: 22,
+    marginBottom: 4,
+  },
+  modalAllowBtn: {
+    backgroundColor: Colors.light.primary,
+    borderRadius: 14,
+    paddingHorizontal: 32,
+    paddingVertical: 14,
+    alignItems: "center" as const,
+    width: "100%" as const,
+    marginTop: 4,
+    shadowColor: Colors.light.primary,
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  modalAllowText: {
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
+    color: "#fff",
+  },
+  modalDenyBtn: {
+    paddingVertical: 12,
+    alignItems: "center" as const,
+    width: "100%" as const,
+  },
+  modalDenyText: {
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+    color: Colors.light.mutedForeground,
   },
 });

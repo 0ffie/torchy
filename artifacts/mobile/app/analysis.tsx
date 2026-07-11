@@ -11,36 +11,33 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTorchy } from "@/context/TorchyContext";
+import { useI18n } from "@/context/I18nContext";
 import Colors from "@/constants/colors";
 
 const LOGO = require("@/assets/images/torchy-logo.jpeg");
-
-const URGENCY_LABELS: Record<string, string> = {
-  low: "Low",
-  medium: "Normal",
-  high: "High",
-  emergency: "Emergency",
-};
 
 export default function AnalysisScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { requestId } = useLocalSearchParams<{ requestId: string }>();
   const { requests } = useTorchy();
+  const { t, isRTL: rtl } = useI18n();
 
   const liveRequest = requests.find((r) => r.id === requestId);
 
   const STEPS = [
     {
-      label: "Identifying service",
+      label: t.analysis.steps.identifying,
       sub: liveRequest?.serviceType ?? "",
     },
     {
-      label: "Checking urgency",
-      sub: liveRequest ? (URGENCY_LABELS[liveRequest.urgency] ?? liveRequest.urgency) : "",
+      label: t.analysis.steps.checkingUrgency,
+      sub: liveRequest
+        ? (t.analysis.urgency[liveRequest.urgency as keyof typeof t.analysis.urgency] ?? liveRequest.urgency)
+        : "",
     },
-    { label: "Finding best matches", sub: "Near you" },
-    { label: "Sending to businesses…", sub: "" },
+    { label: t.analysis.steps.findingMatches, sub: t.analysis.nearYou },
+    { label: t.analysis.steps.sending, sub: "" },
   ];
 
   const [step, setStep] = useState(-1);
@@ -104,7 +101,7 @@ export default function AnalysisScreen() {
         </Animated.View>
       </View>
 
-      <Text style={styles.title}>Analyzing your request…</Text>
+      <Text style={styles.title}>{t.analysis.title}</Text>
 
       {/* Steps */}
       <View style={styles.stepsCard}>
@@ -149,8 +146,8 @@ export default function AnalysisScreen() {
       <View style={styles.tipCard}>
         <Feather name="camera" size={16} color={Colors.light.primary} />
         <Text style={styles.tipText}>
-          <Text style={styles.tipBold}>Tip: </Text>
-          Add a photo to get more accurate offers.
+          <Text style={styles.tipBold}>{t.analysis.tip}</Text>
+          {t.analysis.tipBody}
         </Text>
       </View>
 
@@ -158,8 +155,13 @@ export default function AnalysisScreen() {
         onPress={navigateToOffers}
         style={({ pressed }) => [styles.skipBtn, { opacity: pressed ? 0.7 : 1 }]}
       >
-        <Text style={styles.skipText}>View Matches Now</Text>
-        <Feather name="arrow-right" size={15} color={Colors.light.primary} />
+        <Text style={styles.skipText}>{t.analysis.viewMatches}</Text>
+        <Feather
+          name="arrow-right"
+          size={15}
+          color={Colors.light.primary}
+          style={{ transform: [{ scaleX: rtl ? -1 : 1 }] }}
+        />
       </Pressable>
     </View>
   );

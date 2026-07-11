@@ -12,12 +12,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useAuth } from "@/context/AuthContext";
+import { useI18n } from "@/context/I18nContext";
 import { buildApiClient } from "@/lib/api";
 import Colors from "@/constants/colors";
 import type { MockJob, JobStatus } from "@/types";
 
-type Tab = "Active" | "Scheduled" | "Completed" | "Cancelled";
-const TABS: Tab[] = ["Active", "Scheduled", "Completed", "Cancelled"];
+type Tab = "active" | "scheduled" | "completed" | "cancelled";
+const TABS: Tab[] = ["active", "scheduled", "completed", "cancelled"];
 
 const API_TO_MOCK_STATUS: Record<string, JobStatus> = {
   pending: "accepted",
@@ -30,24 +31,10 @@ const API_TO_MOCK_STATUS: Record<string, JobStatus> = {
 };
 
 const STATUS_MAP: Record<Tab, JobStatus[]> = {
-  Active: ["accepted", "in_progress"],
-  Scheduled: ["scheduled"],
-  Completed: ["completed"],
-  Cancelled: ["cancelled"],
-};
-
-const EMPTY_TAB_MESSAGES: Record<Tab, string> = {
-  Active: "No active jobs",
-  Scheduled: "No scheduled jobs",
-  Completed: "No completed jobs yet",
-  Cancelled: "No cancelled jobs",
-};
-
-const EMPTY_TAB_SUB: Record<Tab, string> = {
-  Active: "Accepted offers will appear here once a provider is on the way.",
-  Scheduled: "Jobs booked for a future time will appear here.",
-  Completed: "Jobs you have finished will show up here.",
-  Cancelled: "Any cancelled bookings will appear here.",
+  active: ["accepted", "in_progress"],
+  scheduled: ["scheduled"],
+  completed: ["completed"],
+  cancelled: ["cancelled"],
 };
 
 interface ApiJob {
@@ -72,7 +59,8 @@ export default function JobsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { accessToken } = useAuth();
-  const [activeTab, setActiveTab] = useState<Tab>("Active");
+  const { t } = useI18n();
+  const [activeTab, setActiveTab] = useState<Tab>("active");
   const [apiJobs, setApiJobs] = useState<ApiJob[]>([]);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
@@ -144,23 +132,21 @@ export default function JobsScreen() {
     return (
       <View style={[styles.container, { paddingTop: topPad }]}>
         <View style={styles.header}>
-          <Text style={styles.title}>My Jobs</Text>
-          <Text style={styles.subtitle}>0 total</Text>
+          <Text style={styles.title}>{t.jobs.title}</Text>
+          <Text style={styles.subtitle}>{t.jobs.total(0)}</Text>
         </View>
         <View style={styles.globalEmpty}>
           <View style={styles.globalEmptyIcon}>
             <Feather name="briefcase" size={32} color={Colors.light.primary} />
           </View>
-          <Text style={styles.globalEmptyTitle}>No jobs yet</Text>
-          <Text style={styles.globalEmptyText}>
-            Once you accept an offer, your booked services will appear here.
-          </Text>
+          <Text style={styles.globalEmptyTitle}>{t.jobs.empty}</Text>
+          <Text style={styles.globalEmptyText}>{t.jobs.emptySub}</Text>
           <Pressable
             onPress={() => router.push("/" as any)}
             style={({ pressed }) => [styles.createBtn, { opacity: pressed ? 0.85 : 1 }]}
           >
             <Feather name="plus" size={16} color="#fff" />
-            <Text style={styles.createBtnText}>Create a Request</Text>
+            <Text style={styles.createBtnText}>{t.jobs.createRequest}</Text>
           </Pressable>
         </View>
       </View>
@@ -170,8 +156,8 @@ export default function JobsScreen() {
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.header}>
-        <Text style={styles.title}>My Jobs</Text>
-        <Text style={styles.subtitle}>{bookedJobs.length} total</Text>
+        <Text style={styles.title}>{t.jobs.title}</Text>
+        <Text style={styles.subtitle}>{t.jobs.total(bookedJobs.length)}</Text>
       </View>
 
       <ScrollView
@@ -207,7 +193,7 @@ export default function JobsScreen() {
                   },
                 ]}
               >
-                {tab}
+                {t.jobs.tabs[tab]}
               </Text>
               {count > 0 && (
                 <View
@@ -242,8 +228,8 @@ export default function JobsScreen() {
           <View style={[styles.emptyIcon, { backgroundColor: Colors.light.input }]}>
             <Feather name="briefcase" size={26} color={Colors.light.mutedForeground} />
           </View>
-          <Text style={styles.emptyTitle}>{EMPTY_TAB_MESSAGES[activeTab]}</Text>
-          <Text style={styles.emptyText}>{EMPTY_TAB_SUB[activeTab]}</Text>
+          <Text style={styles.emptyTitle}>{t.jobs.emptyTab[activeTab]}</Text>
+          <Text style={styles.emptyText}>{t.jobs.emptyTabSub[activeTab]}</Text>
         </View>
       ) : (
         <FlatList
@@ -264,16 +250,8 @@ export default function JobsScreen() {
 }
 
 function JobCard({ job, onPress }: { job: MockJob; onPress: () => void }) {
-  const STATUS_LABELS: Record<JobStatus, string> = {
-    analyzing: "Analyzing",
-    broadcasting: "Broadcasting",
-    receiving_offers: "Offers In",
-    accepted: "Accepted",
-    in_progress: "In Progress",
-    completed: "Completed",
-    cancelled: "Cancelled",
-    scheduled: "Scheduled",
-  };
+  const { t } = useI18n();
+  const STATUS_LABELS = t.jobs.statusLabels as Record<JobStatus, string>;
 
   const STATUS_COLORS: Record<JobStatus, { color: string; bg: string }> = {
     analyzing: { color: "#8A94A6", bg: "#F0F2F5" },

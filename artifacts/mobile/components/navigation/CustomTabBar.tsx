@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import Colors from "@/constants/colors";
+import { useI18n } from "@/context/I18nContext";
 
 interface Route {
   key: string;
@@ -21,16 +22,25 @@ interface TabBarProps {
   navigation: { navigate: (name: string) => void };
 }
 
-const TAB_CONFIG: Record<string, { icon: keyof typeof Feather.glyphMap; label: string }> = {
-  index: { icon: "home", label: "Home" },
-  jobs: { icon: "briefcase", label: "Jobs" },
-  "new-request": { icon: "plus", label: "" },
-  messages: { icon: "message-circle", label: "Messages" },
-  profile: { icon: "user", label: "Profile" },
+const TAB_ICONS: Record<string, keyof typeof Feather.glyphMap> = {
+  index: "home",
+  jobs: "briefcase",
+  "new-request": "plus",
+  messages: "message-circle",
+  profile: "user",
 };
 
 export function CustomTabBar({ state, navigation }: TabBarProps) {
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
+
+  const TAB_LABELS: Record<string, string> = {
+    index: t.nav.home,
+    jobs: t.nav.jobs,
+    "new-request": "",
+    messages: t.nav.messages,
+    profile: t.nav.profile,
+  };
   const isIOS = Platform.OS === "ios";
 
   const tabHeight = 60 + (insets.bottom > 0 ? insets.bottom : 16);
@@ -45,8 +55,9 @@ export function CustomTabBar({ state, navigation }: TabBarProps) {
       <View style={styles.topBorder} />
       <View style={[styles.inner, { paddingBottom: insets.bottom > 0 ? insets.bottom : 16 }]}>
         {state.routes.map((route, index) => {
-          const cfg = TAB_CONFIG[route.name];
-          if (!cfg) return null;
+          const icon = TAB_ICONS[route.name];
+          const label = TAB_LABELS[route.name];
+          if (icon === undefined) return null;
           const isActive = state.index === index;
           const isCenter = route.name === "new-request";
 
@@ -70,12 +81,12 @@ export function CustomTabBar({ state, navigation }: TabBarProps) {
               style={({ pressed }) => [styles.tab, { opacity: pressed ? 0.7 : 1 }]}
             >
               <Feather
-                name={cfg.icon}
+                name={icon}
                 size={22}
                 color={isActive ? Colors.light.primary : Colors.light.mutedForeground}
               />
               <Text style={[styles.label, { color: isActive ? Colors.light.primary : Colors.light.mutedForeground }]}>
-                {cfg.label}
+                {label}
               </Text>
             </Pressable>
           );

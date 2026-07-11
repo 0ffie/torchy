@@ -30,6 +30,42 @@ function getDeviceLanguage(): Language {
   return supported.includes(code as Language) ? (code as Language) : "en";
 }
 
+function deepMergeWithFallback<T extends Record<string, unknown>>(
+  base: T,
+  override: T,
+  path = ""
+): T {
+  const result: Record<string, unknown> = {};
+  for (const key of Object.keys(base) as (keyof T & string)[]) {
+    const baseVal = base[key];
+    const overVal = override[key];
+    if (overVal === undefined || overVal === null) {
+      if (__DEV__) {
+        console.warn(`[i18n] Missing key: "${path ? path + "." : ""}${key}"`);
+      }
+      result[key] = baseVal;
+    } else if (
+      typeof baseVal === "object" &&
+      baseVal !== null &&
+      !Array.isArray(baseVal) &&
+      typeof baseVal !== "function" &&
+      typeof overVal === "object" &&
+      overVal !== null &&
+      !Array.isArray(overVal) &&
+      typeof overVal !== "function"
+    ) {
+      result[key] = deepMergeWithFallback(
+        baseVal as Record<string, unknown>,
+        overVal as Record<string, unknown>,
+        path ? `${path}.${key}` : key
+      );
+    } else {
+      result[key] = overVal;
+    }
+  }
+  return result as T;
+}
+
 interface I18nContextValue {
   language: Language;
   t: Translations;
@@ -81,11 +117,16 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   if (!ready) return null;
 
+  const mergedT = deepMergeWithFallback(
+    locales.en as unknown as Record<string, unknown>,
+    locales[language] as unknown as Record<string, unknown>
+  ) as unknown as Translations;
+
   return (
     <I18nContext.Provider
       value={{
         language,
-        t: locales[language],
+        t: mergedT,
         isRTL: isRTL(language),
         setLanguage,
       }}
