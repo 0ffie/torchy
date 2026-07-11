@@ -15,6 +15,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useBusiness } from "@/context/BusinessContext";
+import { useI18n } from "@/context/I18nContext";
+import type { Translations } from "@/i18n/en";
 
 const DARK = {
   bg: "#0B132B",
@@ -37,14 +39,14 @@ const URGENCY_COLORS: Record<string, string> = {
   low: "#22C55E",
 };
 
-function timeAgo(iso: string): string {
+function timeAgo(iso: string, nt: Translations["notifications"]): string {
   const diff = Date.now() - new Date(iso).getTime();
   const m = Math.floor(diff / 60000);
-  if (m < 1) return "just now";
-  if (m < 60) return `${m}m ago`;
+  if (m < 1) return nt.timeJustNow;
+  if (m < 60) return nt.timeAgoMin(m);
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
+  if (h < 24) return nt.timeAgoHour(h);
+  return nt.timeAgoDay(Math.floor(h / 24));
 }
 
 function SendOfferModal({
@@ -58,6 +60,7 @@ function SendOfferModal({
   onClose: () => void;
   onSubmit: (data: { price: number; arrivalMinutes: number; message: string; services: string[] }) => void;
 }) {
+  const { t } = useI18n();
   const [price, setPrice] = useState("");
   const [arrival, setArrival] = useState("");
   const [message, setMessage] = useState("");
@@ -95,7 +98,7 @@ function SendOfferModal({
           <View style={offerModal.sheet}>
             <View style={offerModal.handle} />
             <View style={offerModal.header}>
-              <Text style={offerModal.title}>Send Offer</Text>
+              <Text style={offerModal.title}>{t.business.sendOfferModal}</Text>
               <Pressable onPress={onClose}>
                 <Feather name="x" size={20} color={DARK.muted} />
               </Pressable>
@@ -103,34 +106,34 @@ function SendOfferModal({
 
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <View style={offerModal.content}>
-                <Field label={`Price (${currency})`} required>
+                <Field label={`${t.business.priceLabel} (${currency})`} required>
                   <TextInput
                     style={offerModal.input}
                     value={price}
                     onChangeText={setPrice}
-                    placeholder="e.g. 150"
+                    placeholder={t.business.pricePlaceholder}
                     placeholderTextColor={DARK.muted}
                     keyboardType="numeric"
                   />
                 </Field>
 
-                <Field label="Arrival Time (minutes)" required>
+                <Field label={t.business.arrivalTime} required>
                   <TextInput
                     style={offerModal.input}
                     value={arrival}
                     onChangeText={setArrival}
-                    placeholder="e.g. 30"
+                    placeholder={t.business.arrivalPlaceholder}
                     placeholderTextColor={DARK.muted}
                     keyboardType="numeric"
                   />
                 </Field>
 
-                <Field label="Message to Customer">
+                <Field label={t.business.messageLabel}>
                   <TextInput
                     style={[offerModal.input, offerModal.textarea]}
                     value={message}
                     onChangeText={setMessage}
-                    placeholder="Introduce yourself, describe your approach..."
+                    placeholder={t.business.messageModalPlaceholder}
                     placeholderTextColor={DARK.muted}
                     multiline
                     numberOfLines={3}
@@ -139,12 +142,12 @@ function SendOfferModal({
                   />
                 </Field>
 
-                <Field label="Included Services (comma-separated)">
+                <Field label={t.business.includedServicesLabel}>
                   <TextInput
                     style={offerModal.input}
                     value={services}
                     onChangeText={setServices}
-                    placeholder="e.g. Inspection, Repair, Parts"
+                    placeholder={t.business.servicesPlaceholder}
                     placeholderTextColor={DARK.muted}
                   />
                 </Field>
@@ -157,7 +160,7 @@ function SendOfferModal({
               disabled={!canSubmit || sending}
             >
               <Feather name="send" size={16} color="#fff" />
-              <Text style={offerModal.sendBtnText}>{sending ? "Sending…" : "Send Offer"}</Text>
+              <Text style={offerModal.sendBtnText}>{sending ? t.business.sending : t.business.sendOffer}</Text>
             </Pressable>
           </View>
         </View>
@@ -233,6 +236,7 @@ export default function RequestDetailScreen() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { business, sendOffer, declineRequest, matchingRequests } = useBusiness();
+  const { t, isRTL } = useI18n();
   const [showOfferModal, setShowOfferModal] = useState(false);
 
   const req = useMemo(() => matchingRequests.find((r) => r.id === id), [matchingRequests, id]);
@@ -240,9 +244,9 @@ export default function RequestDetailScreen() {
   if (!req) {
     return (
       <View style={[styles.container, { paddingTop: insets.top, alignItems: "center", justifyContent: "center" }]}>
-        <Text style={{ color: DARK.muted, fontFamily: "Inter_400Regular" }}>Request not found.</Text>
+        <Text style={{ color: DARK.muted, fontFamily: "Inter_400Regular" }}>{t.business.requestNotFound}</Text>
         <Pressable onPress={() => router.back()} style={{ marginTop: 16 }}>
-          <Text style={{ color: DARK.primary, fontFamily: "Inter_500Medium" }}>Go back</Text>
+          <Text style={{ color: DARK.primary, fontFamily: "Inter_500Medium" }}>{t.business.goBack}</Text>
         </Pressable>
       </View>
     );
@@ -252,12 +256,12 @@ export default function RequestDetailScreen() {
 
   const handleDecline = () => {
     Alert.alert(
-      "Decline Request",
-      "This will remove the request from your view. It won't be deleted for other businesses.",
+      t.business.declineTitle,
+      t.business.declineBody,
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t.common.cancel, style: "cancel" },
         {
-          text: "Decline",
+          text: t.business.declineBtn,
           style: "destructive",
           onPress: async () => {
             await declineRequest(req.id);
@@ -275,7 +279,7 @@ export default function RequestDetailScreen() {
     services: string[];
   }) => {
     await sendOffer(req.id, data, req.summary || req.userMessage);
-    Alert.alert("Offer Sent", "Your offer has been sent to the customer.");
+    Alert.alert(t.business.offerSentTitle, t.business.offerSentBody);
     router.back();
   };
 
@@ -284,9 +288,9 @@ export default function RequestDetailScreen() {
       {/* Header */}
       <View style={styles.header}>
         <Pressable style={styles.backBtn} onPress={() => router.back()}>
-          <Feather name="arrow-left" size={20} color={DARK.text} />
+          <Feather name={isRTL ? "arrow-right" : "arrow-left"} size={20} color={DARK.text} />
         </Pressable>
-        <Text style={styles.headerTitle}>Request Detail</Text>
+        <Text style={styles.headerTitle}>{t.business.requestDetailTitle}</Text>
         <View style={{ width: 36 }} />
       </View>
 
@@ -301,16 +305,16 @@ export default function RequestDetailScreen() {
           <View style={[styles.pill, { backgroundColor: DARK.primary + "22" }]}>
             <Text style={[styles.pillText, { color: DARK.primary }]}>{req.serviceType}</Text>
           </View>
-          <Text style={styles.timeText}>{timeAgo(req.createdAt)}</Text>
+          <Text style={styles.timeText}>{timeAgo(req.createdAt, t.notifications)}</Text>
         </View>
 
         {/* Description */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Customer Description</Text>
+          <Text style={styles.cardTitle}>{t.business.customerDescription}</Text>
           <Text style={styles.description}>{req.userMessage}</Text>
           {req.summary && req.summary !== req.userMessage && (
             <>
-              <Text style={[styles.cardTitle, { marginTop: 8 }]}>AI Summary</Text>
+              <Text style={[styles.cardTitle, { marginTop: 8 }]}>{t.business.aiSummary}</Text>
               <Text style={styles.description}>{req.summary}</Text>
             </>
           )}
@@ -318,13 +322,13 @@ export default function RequestDetailScreen() {
 
         {/* Details grid */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Details</Text>
+          <Text style={styles.cardTitle}>{t.business.detailsSection}</Text>
           <View style={styles.detailGrid}>
-            <DetailItem icon="tag" label="Category" value={req.serviceType} />
-            <DetailItem icon="alert-triangle" label="Urgency" value={req.urgency} valueColor={urgencyColor} />
-            <DetailItem icon="map-pin" label="Location" value="Approximate location" />
-            <DetailItem icon="clock" label="Posted" value={timeAgo(req.createdAt)} />
-            <DetailItem icon="tag" label="Offers Received" value={String(req.offers.length)} />
+            <DetailItem icon="tag" label={t.business.categoryLabel} value={req.serviceType} />
+            <DetailItem icon="alert-triangle" label={t.business.urgencyLabel} value={req.urgency} valueColor={urgencyColor} />
+            <DetailItem icon="map-pin" label={t.business.locationLabel} value={t.business.approximateLocation} />
+            <DetailItem icon="clock" label={t.business.postedLabel} value={timeAgo(req.createdAt, t.notifications)} />
+            <DetailItem icon="tag" label={t.business.offersReceived} value={String(req.offers.length)} />
           </View>
         </View>
 
@@ -334,12 +338,12 @@ export default function RequestDetailScreen() {
           onPress={() => setShowOfferModal(true)}
         >
           <Feather name="send" size={18} color="#fff" />
-          <Text style={styles.primaryBtnText}>Send Offer</Text>
+          <Text style={styles.primaryBtnText}>{t.business.sendOffer}</Text>
         </Pressable>
 
         <Pressable style={styles.declineBtn} onPress={handleDecline}>
           <Feather name="x-circle" size={18} color={DARK.danger} />
-          <Text style={styles.declineBtnText}>Decline Request</Text>
+          <Text style={styles.declineBtnText}>{t.business.declineTitle}</Text>
         </Pressable>
 
         <View style={{ height: 40 }} />

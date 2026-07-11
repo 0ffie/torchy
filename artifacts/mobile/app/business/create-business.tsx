@@ -15,6 +15,7 @@ import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useBusiness } from "@/context/BusinessContext";
 import { useAccountMode } from "@/context/AccountModeContext";
+import { useI18n } from "@/context/I18nContext";
 
 const DARK = {
   bg: "#0B132B",
@@ -39,6 +40,7 @@ export default function CreateBusinessScreen() {
   const insets = useSafeAreaInsets();
   const { createBusiness } = useBusiness();
   const { setAccountMode } = useAccountMode();
+  const { t, isRTL } = useI18n();
 
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
@@ -81,7 +83,7 @@ export default function CreateBusinessScreen() {
       await setAccountMode("business");
       router.replace("/business/dashboard");
     } catch (_) {
-      Alert.alert("Error", "Failed to create business. Please try again.");
+      Alert.alert(t.common.error, t.business.createFailed);
       setSaving(false);
     }
   };
@@ -95,9 +97,9 @@ export default function CreateBusinessScreen() {
         {/* Header */}
         <View style={styles.header}>
           <Pressable style={styles.backBtn} onPress={() => router.back()}>
-            <Feather name="arrow-left" size={20} color={DARK.text} />
+            <Feather name={isRTL ? "arrow-right" : "arrow-left"} size={20} color={DARK.text} />
           </Pressable>
-          <Text style={styles.headerTitle}>Create Business</Text>
+          <Text style={styles.headerTitle}>{t.business.createTitle}</Text>
           <View style={{ width: 36 }} />
         </View>
 
@@ -121,26 +123,26 @@ export default function CreateBusinessScreen() {
         >
           {step === 0 && (
             <View style={styles.stepContent}>
-              <Text style={styles.stepTitle}>Business Details</Text>
-              <Text style={styles.stepSub}>Tell us about your business</Text>
+              <Text style={styles.stepTitle}>{t.business.step1Title}</Text>
+              <Text style={styles.stepSub}>{t.business.step1Sub}</Text>
 
-              <Field label="Business Name" required>
+              <Field label={t.business.businessName} required>
                 <TextInput
                   style={styles.input}
                   value={name}
                   onChangeText={setName}
-                  placeholder="e.g. Al Ameen Plumbing Services"
+                  placeholder={t.business.businessNameCreatePlaceholder}
                   placeholderTextColor={DARK.muted}
                   maxLength={60}
                 />
               </Field>
 
-              <Field label="Description" required>
+              <Field label={t.business.description} required>
                 <TextInput
                   style={[styles.input, styles.textarea]}
                   value={description}
                   onChangeText={setDescription}
-                  placeholder="Describe your services, experience, and what makes you stand out..."
+                  placeholder={t.business.descriptionCreatePlaceholder}
                   placeholderTextColor={DARK.muted}
                   multiline
                   numberOfLines={4}
@@ -153,53 +155,53 @@ export default function CreateBusinessScreen() {
 
           {step === 1 && (
             <View style={styles.stepContent}>
-              <Text style={styles.stepTitle}>Contact & Location</Text>
-              <Text style={styles.stepSub}>How can customers reach you?</Text>
+              <Text style={styles.stepTitle}>{t.business.step2Title}</Text>
+              <Text style={styles.stepSub}>{t.business.step2Sub}</Text>
 
-              <Field label="Phone Number" required>
+              <Field label={t.business.phone} required>
                 <TextInput
                   style={styles.input}
                   value={phone}
                   onChangeText={setPhone}
-                  placeholder="+974 1234 5678"
+                  placeholder={t.business.phonePlaceholder}
                   placeholderTextColor={DARK.muted}
                   keyboardType="phone-pad"
                 />
               </Field>
 
-              <Field label="Email Address">
+              <Field label="Email">
                 <TextInput
                   style={styles.input}
                   value={email}
                   onChangeText={setEmail}
-                  placeholder="business@example.com"
+                  placeholder={t.business.emailPlaceholder}
                   placeholderTextColor={DARK.muted}
                   keyboardType="email-address"
                   autoCapitalize="none"
                 />
               </Field>
 
-              <Field label="City" required>
+              <Field label={t.business.city} required>
                 <TextInput
                   style={styles.input}
                   value={city}
                   onChangeText={setCity}
-                  placeholder="Doha"
+                  placeholder={t.business.cityPlaceholder}
                   placeholderTextColor={DARK.muted}
                 />
               </Field>
 
-              <Field label="Country">
+              <Field label={t.business.country}>
                 <TextInput
                   style={styles.input}
                   value={country}
                   onChangeText={setCountry}
-                  placeholder="Qatar"
+                  placeholder={t.business.countryPlaceholder}
                   placeholderTextColor={DARK.muted}
                 />
               </Field>
 
-              <Field label="Currency">
+              <Field label={t.business.currency}>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                   <View style={styles.chipRow}>
                     {CURRENCIES.map((c) => (
@@ -218,7 +220,7 @@ export default function CreateBusinessScreen() {
                 </ScrollView>
               </Field>
 
-              <Field label="Service Radius (km)">
+              <Field label={t.business.serviceRadius}>
                 <TextInput
                   style={styles.input}
                   value={serviceRadius}
@@ -233,8 +235,8 @@ export default function CreateBusinessScreen() {
 
           {step === 2 && (
             <View style={styles.stepContent}>
-              <Text style={styles.stepTitle}>Service Categories</Text>
-              <Text style={styles.stepSub}>Select all that apply — you'll receive matching requests</Text>
+              <Text style={styles.stepTitle}>{t.business.categories}</Text>
+              <Text style={styles.stepSub}>{t.business.step3Sub}</Text>
 
               <View style={styles.categoryGrid}>
                 {CATEGORIES.map((cat) => {
@@ -266,8 +268,8 @@ export default function CreateBusinessScreen() {
               onPress={() => setStep((s) => s + 1)}
               disabled={!(step === 0 ? canNext0 : canNext1)}
             >
-              <Text style={styles.btnText}>Continue</Text>
-              <Feather name="arrow-right" size={18} color="#fff" />
+              <Text style={styles.btnText}>{t.common.continue}</Text>
+              <Feather name={isRTL ? "arrow-left" : "arrow-right"} size={18} color="#fff" />
             </Pressable>
           ) : (
             <Pressable
@@ -275,7 +277,7 @@ export default function CreateBusinessScreen() {
               onPress={handleCreate}
               disabled={!canSubmit || saving}
             >
-              <Text style={styles.btnText}>{saving ? "Creating…" : "Create Business"}</Text>
+              <Text style={styles.btnText}>{saving ? t.business.creating : t.business.createBtn}</Text>
               {!saving && <Feather name="check" size={18} color="#fff" />}
             </Pressable>
           )}

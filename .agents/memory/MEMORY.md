@@ -10,3 +10,4 @@
 - [Orval codegen barrel fix](orval-codegen-barrel.md) — api-zod index.ts must use `export type *` for types to avoid collision with Zod schema consts; codegen script patches it with sed
 - [Onboarding gate architecture](onboarding-gate.md) — Two-layer onboarding: AsyncStorage ONBOARDING_KEY for intro slides; API onboardingCompleted for profile setup. AuthGate waits for profileLoaded before routing; expo-notifications must be ~0.32.x for SDK 54.
 - [ProfileContext API integration](profile-context-api.md) — ProfileContext fetches from GET /api/profile using accessToken+authLoading from useAuth; settings/addresses stay in AsyncStorage; updateProfile calls PATCH /api/profile and accepts ProfileUpdate (includes onboarding flags + location fields).
+- [Locale file sync discipline](locale-sync.md) — when adding keys to en.ts, must also add to ar/es/fr; TypeScript enforces via `const X: Translations =` type annotation

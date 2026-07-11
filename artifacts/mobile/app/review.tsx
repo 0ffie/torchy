@@ -12,13 +12,9 @@ import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import Colors from "@/constants/colors";
+import { useI18n } from "@/context/I18nContext";
 
-const RATING_CATEGORIES = [
-  { key: "quality", label: "Quality of work" },
-  { key: "communication", label: "Communication" },
-  { key: "punctuality", label: "Punctuality" },
-  { key: "professionalism", label: "Professionalism" },
-];
+const RATING_KEYS = ["quality", "communication", "punctuality", "professionalism"] as const;
 
 function StarRow({
   value,
@@ -50,6 +46,14 @@ export default function ReviewScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { requestId } = useLocalSearchParams<{ requestId: string }>();
+  const { t } = useI18n();
+
+  const ratingCategories = [
+    { key: "quality", label: t.review.quality },
+    { key: "communication", label: t.review.communication },
+    { key: "punctuality", label: t.review.punctuality },
+    { key: "professionalism", label: t.review.professionalism },
+  ];
 
   const [ratings, setRatings] = useState<Record<string, number>>({
     quality: 0,
@@ -77,18 +81,18 @@ export default function ReviewScreen() {
           <View style={styles.checkCircle}>
             <Feather name="check" size={36} color="#fff" />
           </View>
-          <Text style={styles.completedTitle}>Job Completed!</Text>
-          <Text style={styles.completedSub}>How was your experience?</Text>
+          <Text style={styles.completedTitle}>{t.review.title}</Text>
+          <Text style={styles.completedSub}>{t.review.subtitle}</Text>
         </View>
 
         {/* Rating card */}
         <View style={styles.ratingCard}>
-          {RATING_CATEGORIES.map((cat, i) => (
+          {ratingCategories.map((cat, i) => (
             <View
               key={cat.key}
               style={[
                 styles.ratingRow,
-                i < RATING_CATEGORIES.length - 1 && styles.ratingBorder,
+                i < ratingCategories.length - 1 && styles.ratingBorder,
               ]}
             >
               <Text style={styles.ratingLabel}>{cat.label}</Text>
@@ -106,7 +110,7 @@ export default function ReviewScreen() {
             style={styles.commentInput}
             value={comment}
             onChangeText={setComment}
-            placeholder="Leave a comment (optional)"
+            placeholder={t.review.commentPlaceholder}
             placeholderTextColor={Colors.light.mutedForeground}
             multiline
             numberOfLines={4}
@@ -128,7 +132,7 @@ export default function ReviewScreen() {
             },
           ]}
         >
-          <Text style={styles.submitBtnText}>Submit Review</Text>
+          <Text style={styles.submitBtnText}>{t.review.submit}</Text>
         </Pressable>
       </View>
     </View>

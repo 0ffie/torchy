@@ -13,6 +13,7 @@ import { useRouter, useFocusEffect } from "expo-router";
 import { useAuth } from "@/context/AuthContext";
 import { buildApiClient } from "@/lib/api";
 import BusinessBottomNav from "@/components/business/BusinessBottomNav";
+import { useI18n } from "@/context/I18nContext";
 
 const DARK = {
   bg: "#0B132B",
@@ -56,6 +57,7 @@ function ConversationRow({
   conv: ConversationItem;
   onPress: () => void;
 }) {
+  const { t } = useI18n();
   const timeLabel = conv.lastMessageAt
     ? relativeTime(conv.lastMessageAt)
     : relativeTime(conv.createdAt);
@@ -81,7 +83,7 @@ function ConversationRow({
           style={[styles.lastMessage, conv.unreadCount > 0 && styles.lastMessageUnread]}
           numberOfLines={1}
         >
-          {conv.lastMessage ?? "No messages yet"}
+          {conv.lastMessage ?? t.business.messagesNoMessages}
         </Text>
       </View>
 
@@ -98,6 +100,7 @@ export default function BusinessMessagesScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { accessToken } = useAuth();
+  const { t } = useI18n();
   const accessTokenRef = useRef(accessToken);
   accessTokenRef.current = accessToken;
 
@@ -134,10 +137,10 @@ export default function BusinessMessagesScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Messages</Text>
+        <Text style={styles.headerTitle}>{t.business.messagesTitle}</Text>
         {totalUnread > 0 && (
           <View style={styles.unreadPill}>
-            <Text style={styles.unreadPillText}>{totalUnread} new</Text>
+            <Text style={styles.unreadPillText}>{totalUnread} {t.business.messagesNew}</Text>
           </View>
         )}
       </View>
@@ -151,10 +154,8 @@ export default function BusinessMessagesScreen() {
           <View style={styles.emptyIcon}>
             <Feather name="message-circle" size={30} color={DARK.primary} />
           </View>
-          <Text style={styles.emptyTitle}>No conversations yet</Text>
-          <Text style={styles.emptyText}>
-            When a customer accepts your offer, a conversation will appear here.
-          </Text>
+          <Text style={styles.emptyTitle}>{t.business.messagesEmpty}</Text>
+          <Text style={styles.emptyText}>{t.business.messagesEmptySub}</Text>
         </View>
       ) : (
         <ScrollView

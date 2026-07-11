@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useNotifications, type AppNotification } from "@/context/NotificationContext";
+import { useI18n } from "@/context/I18nContext";
 
 const DARK = {
   bg: "#0B132B",
@@ -44,6 +45,7 @@ export default function NotificationsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { notifications, unreadCount, isLoading, markRead, markAllRead } = useNotifications();
+  const { t, isRTL } = useI18n();
 
   const sorted = [...notifications].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -63,12 +65,12 @@ export default function NotificationsScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Pressable style={styles.backBtn} onPress={() => router.back()}>
-          <Feather name="arrow-left" size={20} color={DARK.text} />
+          <Feather name={isRTL ? "arrow-right" : "arrow-left"} size={20} color={DARK.text} />
         </Pressable>
-        <Text style={styles.headerTitle}>Notifications</Text>
+        <Text style={styles.headerTitle}>{t.business.notificationsTitle}</Text>
         {unreadCount > 0 ? (
           <Pressable onPress={markAllRead}>
-            <Text style={styles.markAll}>Mark all read</Text>
+            <Text style={styles.markAll}>{t.business.notificationsMarkRead}</Text>
           </Pressable>
         ) : (
           <View style={{ width: 80 }} />
@@ -85,10 +87,8 @@ export default function NotificationsScreen() {
             <View style={styles.emptyIcon}>
               <Feather name="bell-off" size={36} color={DARK.muted} />
             </View>
-            <Text style={styles.emptyTitle}>No notifications yet</Text>
-            <Text style={styles.emptyBody}>
-              You'll receive notifications about accepted offers, messages, and job updates.
-            </Text>
+            <Text style={styles.emptyTitle}>{t.business.notificationsEmpty}</Text>
+            <Text style={styles.emptyBody}>{t.business.notificationsEmptySub}</Text>
           </View>
         ) : (
           sorted.map((n) => {

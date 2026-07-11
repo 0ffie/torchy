@@ -15,6 +15,8 @@ import { useBusiness } from "@/context/BusinessContext";
 import { useNotifications } from "@/context/NotificationContext";
 import { useAccountMode } from "@/context/AccountModeContext";
 import BusinessBottomNav from "@/components/business/BusinessBottomNav";
+import { useI18n } from "@/context/I18nContext";
+import { LOCALE_CODES } from "@/i18n";
 
 const DARK = {
   bg: "#0B132B",
@@ -29,20 +31,14 @@ const DARK = {
   danger: "#EF4444",
 };
 
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-function EarningsChart({ data, currency }: { data: number[]; currency: string }) {
+function EarningsChart({ data, currency, days }: { data: number[]; currency: string; days: string[] }) {
   const W = 280;
   const H = 70;
   const pad = 6;
   const hasData = data.some((v) => v > 0);
 
   if (!hasData) {
-    return (
-      <View style={chartStyles.empty}>
-        <Text style={chartStyles.emptyText}>No earnings this week</Text>
-      </View>
-    );
+    return null;
   }
 
   const max = Math.max(...data);
@@ -76,7 +72,7 @@ function EarningsChart({ data, currency }: { data: number[]; currency: string })
         />
       </Svg>
       <View style={chartStyles.labels}>
-        {DAYS.map((label, i) => (
+        {days.map((label, i) => (
           <Text
             key={i}
             style={[chartStyles.label, { color: i === today ? DARK.primary : DARK.muted }]}
@@ -99,6 +95,7 @@ const chartStyles = StyleSheet.create({
 
 function NoBusiness({ router }: { router: ReturnType<typeof useRouter> }) {
   const { setAccountMode } = useAccountMode();
+  const { t } = useI18n();
 
   const handleSwitchToCustomer = async () => {
     await setAccountMode("customer");
@@ -110,20 +107,17 @@ function NoBusiness({ router }: { router: ReturnType<typeof useRouter> }) {
       <View style={noStyles.iconWrap}>
         <Feather name="briefcase" size={48} color={DARK.primary} />
       </View>
-      <Text style={noStyles.title}>Create your Business Profile</Text>
-      <Text style={noStyles.body}>
-        Create your business to start receiving customer requests, sending offers, managing jobs,
-        chatting with customers and tracking your earnings.
-      </Text>
+      <Text style={noStyles.title}>{t.business.noBusinessTitle}</Text>
+      <Text style={noStyles.body}>{t.business.createProfileBody}</Text>
       <Pressable
         style={noStyles.primaryBtn}
         onPress={() => router.push("/business/create-business")}
       >
         <Feather name="plus-circle" size={18} color="#fff" />
-        <Text style={noStyles.primaryBtnText}>Create Business</Text>
+        <Text style={noStyles.primaryBtnText}>{t.business.createBusinessBtn}</Text>
       </Pressable>
       <Pressable style={noStyles.secondaryBtn} onPress={handleSwitchToCustomer}>
-        <Text style={noStyles.secondaryBtnText}>Return to Customer Mode</Text>
+        <Text style={noStyles.secondaryBtnText}>{t.business.returnToCustomer}</Text>
       </Pressable>
     </View>
   );
@@ -168,6 +162,7 @@ const noStyles = StyleSheet.create({
 export default function BusinessDashboard() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t, language } = useI18n();
   const {
     business,
     isLoading,
@@ -183,10 +178,19 @@ export default function BusinessDashboard() {
   const weeklyChange = useMemo(() => getWeeklyChange(), [jobs]);
   const matchingRequests = useMemo(() => getMatchingRequests([]), [getMatchingRequests]);
 
+  const days = useMemo(() => {
+    const monday = new Date(2024, 0, 1);
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(monday);
+      d.setDate(d.getDate() + i);
+      return d.toLocaleDateString(LOCALE_CODES[language], { weekday: "short" });
+    });
+  }, [language]);
+
   const pendingJobs = jobs.filter((j) => !["completed", "cancelled"].includes(j.status));
 
   const changeIsPositive =
-    weeklyChange !== "No previous data" &&
+    weeklyChange !== t.business.noPreviousData &&
     weeklyChange !== "0%" &&
     weeklyChange.startsWith("+");
   const changeIsZero = weeklyChange === "0%";
@@ -205,7 +209,7 @@ export default function BusinessDashboard() {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>Business</Text>
+          <Text style={styles.headerTitle}>{t.business.title}</Text>
           <Pressable style={styles.bellBtn} onPress={() => router.back()}>
             <Feather name="x" size={18} color={DARK.text} />
           </Pressable>
@@ -220,7 +224,7 @@ export default function BusinessDashboard() {
       {/* Header */}
       <View style={styles.header}>
         <View>
-          <Text style={styles.headerTitle}>Dashboard</Text>
+          <Text style={styles.headerTitle}>{t.business.dashboard}</Text>
           <Text style={styles.headerSub}>{business.name}</Text>
         </View>
         <View style={styles.headerRight}>
@@ -248,18 +252,18 @@ export default function BusinessDashboard() {
         <View style={styles.earningsCard}>
           <View style={styles.earningsHeader}>
             <View>
-              <Text style={styles.earningsLabel}>Earnings (This Week)</Text>
+              <Text style={styles.earningsLabel}>{t.business.earningsThisWeek}</Text>
               <View style={styles.earningsValueRow}>
                 <Text style={styles.earningsValue}>
                   {weeklyData.currency} {weeklyData.total.toFixed(2)}
                 </Text>
-                {weeklyChange !== "No previous data" ? (
+                {changeIsPositive || changeIsZero ? (
                   <View style={[styles.growthBadge, { backgroundColor: changeColor + "22" }]}>
                     <Feather name={changeIcon as any} size={12} color={changeColor} />
                     <Text style={[styles.growthText, { color: changeColor }]}>{weeklyChange}</Text>
                   </View>
                 ) : (
-                  <Text style={styles.noPrevText}>No previous data</Text>
+                  <Text style={styles.noPrevText}>{t.business.noPreviousData}</Text>
                 )}
               </View>
             </View>
@@ -267,35 +271,40 @@ export default function BusinessDashboard() {
               <Feather name="bar-chart-2" size={18} color={DARK.muted} />
             </Pressable>
           </View>
-          <EarningsChart data={weeklyData.byDay} currency={weeklyData.currency} />
+          {!weeklyData.byDay.some((v) => v > 0) && (
+            <Text style={{ color: DARK.muted, fontSize: 13, fontFamily: "Inter_400Regular" }}>
+              {t.business.noEarningsThisWeek}
+            </Text>
+          )}
+          <EarningsChart data={weeklyData.byDay} currency={weeklyData.currency} days={days} />
         </View>
 
         {/* Stat tabs */}
         <View style={styles.statsRow}>
           <StatTab
             icon="inbox"
-            label="New Requests"
+            label={t.business.newRequests}
             badge={matchingRequests.length}
             color={DARK.primary}
             onPress={() => router.push("/business/requests")}
           />
           <StatTab
             icon="briefcase"
-            label="Jobs"
+            label={t.business.jobs}
             badge={activeJobCount}
             color={DARK.blue}
             onPress={() => router.push("/business/jobs")}
           />
           <StatTab
             icon="dollar-sign"
-            label="Earnings"
+            label={t.business.earnings}
             badge={0}
             color={DARK.success}
             onPress={() => router.push("/business/earnings")}
           />
           <StatTab
             icon="user"
-            label="Profile"
+            label={t.business.profile}
             badge={0}
             color={DARK.muted}
             onPress={() => router.push("/business/business-profile")}
@@ -305,10 +314,10 @@ export default function BusinessDashboard() {
         {/* Recent Requests */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>New Requests</Text>
+            <Text style={styles.sectionTitle}>{t.business.newRequests}</Text>
             {matchingRequests.length > 0 && (
               <Pressable onPress={() => router.push("/business/requests")}>
-                <Text style={styles.seeAll}>See all</Text>
+                <Text style={styles.seeAll}>{t.business.seeAll}</Text>
               </Pressable>
             )}
           </View>
@@ -316,10 +325,8 @@ export default function BusinessDashboard() {
           {matchingRequests.length === 0 ? (
             <View style={styles.emptySection}>
               <Feather name="inbox" size={28} color={DARK.muted} />
-              <Text style={styles.emptyTitle}>No matching requests</Text>
-              <Text style={styles.emptyBody}>
-                New customer requests matching your service categories will appear here.
-              </Text>
+              <Text style={styles.emptyTitle}>{t.business.noMatchingRequests}</Text>
+              <Text style={styles.emptyBody}>{t.business.noMatchingRequestsSub}</Text>
             </View>
           ) : (
             matchingRequests.slice(0, 3).map((req, i) => (
@@ -341,7 +348,7 @@ export default function BusinessDashboard() {
                 </View>
                 <View style={styles.reqRight}>
                   <UrgencyBadge urgency={req.urgency} />
-                  <Text style={styles.reqTime}>{timeAgo(req.createdAt)}</Text>
+                  <Text style={styles.reqTime}>{timeAgo(req.createdAt, t.notifications)}</Text>
                 </View>
               </Pressable>
             ))
@@ -351,10 +358,10 @@ export default function BusinessDashboard() {
         {/* Active Jobs */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Active Jobs</Text>
+            <Text style={styles.sectionTitle}>{t.business.activeJobs}</Text>
             {pendingJobs.length > 0 && (
               <Pressable onPress={() => router.push("/business/jobs")}>
-                <Text style={styles.seeAll}>See all</Text>
+                <Text style={styles.seeAll}>{t.business.seeAll}</Text>
               </Pressable>
             )}
           </View>
@@ -362,8 +369,8 @@ export default function BusinessDashboard() {
           {pendingJobs.length === 0 ? (
             <View style={styles.emptySection}>
               <Feather name="briefcase" size={28} color={DARK.muted} />
-              <Text style={styles.emptyTitle}>No active jobs</Text>
-              <Text style={styles.emptyBody}>Jobs will appear here when customers accept your offers.</Text>
+              <Text style={styles.emptyTitle}>{t.business.noJobs}</Text>
+              <Text style={styles.emptyBody}>{t.business.noJobsSub}</Text>
             </View>
           ) : (
             pendingJobs.slice(0, 3).map((job, i) => (
@@ -444,14 +451,16 @@ function UrgencyBadge({ urgency }: { urgency: string }) {
   );
 }
 
-function timeAgo(iso: string): string {
+import type { Translations } from "@/i18n/en";
+
+function timeAgo(iso: string, nt: Translations["notifications"]): string {
   const diff = Date.now() - new Date(iso).getTime();
   const m = Math.floor(diff / 60000);
-  if (m < 1) return "just now";
-  if (m < 60) return `${m}m ago`;
+  if (m < 1) return nt.timeJustNow;
+  if (m < 60) return nt.timeAgoMin(m);
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
+  if (h < 24) return nt.timeAgoHour(h);
+  return nt.timeAgoDay(Math.floor(h / 24));
 }
 
 const styles = StyleSheet.create({

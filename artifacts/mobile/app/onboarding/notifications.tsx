@@ -18,6 +18,7 @@ import { useProfile } from "@/context/ProfileContext";
 import { useAuth } from "@/context/AuthContext";
 import { buildApiClient } from "@/lib/api";
 import Colors from "@/constants/colors";
+import { useI18n } from "@/context/I18nContext";
 
 export const PUSH_TOKEN_KEY = "torchy_push_token";
 
@@ -26,6 +27,7 @@ export default function OnboardingNotificationsScreen() {
   const insets = useSafeAreaInsets();
   const { updateProfile } = useProfile();
   const { accessToken } = useAuth();
+  const { t } = useI18n();
   const [loading, setLoading] = useState(false);
 
   const finishOnboarding = async () => {
@@ -52,11 +54,11 @@ export default function OnboardingNotificationsScreen() {
 
       if (finalStatus !== "granted") {
         Alert.alert(
-          "Notifications disabled",
-          "You can enable notifications later in Settings.",
+          t.onboarding.notificationsDisabled,
+          t.onboarding.notificationsDisabledBody,
           [
-            { text: "Open Settings", onPress: () => Linking.openSettings() },
-            { text: "Continue", onPress: () => finishOnboarding() },
+            { text: t.onboarding.openSettings, onPress: () => Linking.openSettings() },
+            { text: t.common.continue, onPress: () => finishOnboarding() },
           ]
         );
         setLoading(false);
@@ -90,7 +92,7 @@ export default function OnboardingNotificationsScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 32 }]}>
       <View style={styles.stepBadge}>
-        <Text style={styles.stepText}>Step 3 of 3</Text>
+        <Text style={styles.stepText}>{t.onboarding.step3of3}</Text>
       </View>
 
       <View style={styles.iconWrap}>
@@ -102,18 +104,16 @@ export default function OnboardingNotificationsScreen() {
       </View>
 
       <View style={styles.textBlock}>
-        <Text style={styles.title}>Stay updated</Text>
-        <Text style={styles.body}>
-          Allow notifications so Torchy can alert you when businesses send offers, providers message you, or your job status changes.
-        </Text>
+        <Text style={styles.title}>{t.onboarding.stayUpdatedTitle}</Text>
+        <Text style={styles.body}>{t.onboarding.stayUpdatedBody}</Text>
       </View>
 
       <View style={styles.exampleList}>
-        {[
-          { icon: "tag", text: "New offer received" },
-          { icon: "message-circle", text: "Provider sent a message" },
-          { icon: "check-circle", text: "Your service is complete" },
-        ].map((item, i) => (
+        {([
+          { icon: "tag", text: t.onboarding.exOfferReceived },
+          { icon: "message-circle", text: t.onboarding.exProviderMessage },
+          { icon: "check-circle", text: t.onboarding.exServiceComplete },
+        ] as { icon: string; text: string }[]).map((item, i) => (
           <View
             key={item.icon}
             style={[styles.exampleRow, i < 2 && styles.exampleRowBorder]}
@@ -137,7 +137,7 @@ export default function OnboardingNotificationsScreen() {
           ) : (
             <>
               <Feather name="bell" size={18} color="#fff" />
-              <Text style={styles.primaryBtnText}>Allow Notifications</Text>
+              <Text style={styles.primaryBtnText}>{t.onboarding.allowNotifications}</Text>
             </>
           )}
         </Pressable>
@@ -146,7 +146,7 @@ export default function OnboardingNotificationsScreen() {
           onPress={finishOnboarding}
           style={({ pressed }) => [styles.secondaryBtn, { opacity: pressed ? 0.7 : 1 }]}
         >
-          <Text style={styles.secondaryBtnText}>Not Now</Text>
+          <Text style={styles.secondaryBtnText}>{t.onboarding.notNow}</Text>
         </Pressable>
       </View>
     </View>

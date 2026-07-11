@@ -5,6 +5,9 @@ import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useBusiness } from "@/context/BusinessContext";
 import BusinessBottomNav from "@/components/business/BusinessBottomNav";
+import { useI18n } from "@/context/I18nContext";
+import { LOCALE_CODES } from "@/i18n";
+import type { Translations } from "@/i18n/en";
 
 const DARK = {
   bg: "#0B132B",
@@ -17,9 +20,7 @@ const DARK = {
   amber: "#FFB020",
 };
 
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-function BarChart({ data, currency }: { data: number[]; currency: string }) {
+function BarChart({ data, currency, days }: { data: number[]; currency: string; days: string[] }) {
   const max = Math.max(...data, 1);
   const today = (new Date().getDay() + 6) % 7;
   return (
@@ -38,7 +39,7 @@ function BarChart({ data, currency }: { data: number[]; currency: string }) {
             />
           </View>
           <Text style={[bar.label, { color: i === today ? DARK.primary : DARK.muted }]}>
-            {DAYS[i]}
+            {days[i]}
           </Text>
         </View>
       ))}
@@ -54,26 +55,36 @@ const bar = StyleSheet.create({
   label: { fontSize: 10, fontFamily: "Inter_500Medium" },
 });
 
-function timeAgo(iso: string): string {
+function timeAgo(iso: string, nt: Translations["notifications"]): string {
   const diff = Date.now() - new Date(iso).getTime();
   const m = Math.floor(diff / 60000);
-  if (m < 1) return "just now";
-  if (m < 60) return `${m}m ago`;
+  if (m < 1) return nt.timeJustNow;
+  if (m < 60) return nt.timeAgoMin(m);
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
+  if (h < 24) return nt.timeAgoHour(h);
+  return nt.timeAgoDay(Math.floor(h / 24));
 }
 
 export default function EarningsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { jobs, business, getWeeklyEarnings, getMonthlyEarnings, getWeeklyChange } = useBusiness();
+  const { t, language } = useI18n();
   const [view, setView] = useState<"week" | "month">("week");
 
   const weekly = useMemo(() => getWeeklyEarnings(), [jobs]);
   const monthly = useMemo(() => getMonthlyEarnings(), [jobs]);
   const weeklyChange = useMemo(() => getWeeklyChange(), [jobs]);
   const currency = business?.currency ?? "QAR";
+
+  const days = useMemo(() => {
+    const monday = new Date(2024, 0, 1);
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(monday);
+      d.setDate(d.getDate() + i);
+      return d.toLocaleDateString(LOCALE_CODES[language], { weekday: "short" });
+    });
+  }, [language]);
 
   const completedPaidJobs = useMemo(
     () => jobs.filter((j) => j.status === "completed" && j.isPaid).sort(
@@ -92,7 +103,7 @@ export default function EarningsScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Earnings</Text>
+        <Text style={styles.headerTitle}>{t.business.earningsTitle}</Text>
         <Pressable style={styles.bellBtn} onPress={() => router.push("/business/notifications")}>
           <Feather name="bell" size={20} color={DARK.text} />
         </Pressable>
@@ -105,48 +116,48 @@ export default function EarningsScreen() {
             style={[styles.toggleBtn, view === "week" && styles.toggleActive]}
             onPress={() => setView("week")}
           >
-            <Text style={[styles.toggleText, view === "week" && styles.toggleTextActive]}>This Week</Text>
+            <Text style={[styles.toggleText, view === "week" && styles.toggleTextActive]}>{t.business.thisWeek}</Text>
           </Pressable>
           <Pressable
             style={[styles.toggleBtn, view === "month" && styles.toggleActive]}
             onPress={() => setView("month")}
           >
-            <Text style={[styles.toggleText, view === "month" && styles.toggleTextActive]}>This Month</Text>
+            <Text style={[styles.toggleText, view === "month" && styles.toggleTextActive]}>{t.business.thisMonth}</Text>
           </Pressable>
         </View>
 
         {/* Summary card */}
         <View style={styles.summaryCard}>
-          <Text style={styles.summaryLabel}>Net Earnings</Text>
+          <Text style={styles.summaryLabel}>{t.business.netEarnings}</Text>
           <Text style={styles.summaryAmount}>
             {currency} {(view === "week" ? weekly.total : monthly.total).toFixed(2)}
           </Text>
           {view === "week" && (
-            <Text style={styles.summaryChange}>vs last week: {weeklyChange}</Text>
+            <Text style={styles.summaryChange}>{t.business.vsLastWeek} {weeklyChange}</Text>
           )}
           <Text style={styles.summaryJobs}>
-            {completedPaidJobs.length} completed job{completedPaidJobs.length !== 1 ? "s" : ""}
+            {completedPaidJobs.length} {t.business.completedJob}{completedPaidJobs.length !== 1 ? "s" : ""}
           </Text>
         </View>
 
         {/* Weekly chart */}
         {view === "week" && (
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Daily Breakdown</Text>
-            <BarChart data={weekly.byDay} currency={currency} />
+            <Text style={styles.cardTitle}>{t.business.dailyBreakdown}</Text>
+            <BarChart data={weekly.byDay} currency={currency} days={days} />
           </View>
         )}
 
         {/* Pending payouts */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>Pending Payouts</Text>
+            <Text style={styles.cardTitle}>{t.business.pendingPayouts}</Text>
             <Text style={[styles.cardAmount, { color: DARK.amber }]}>
               {currency} {pendingTotal.toFixed(2)}
             </Text>
           </View>
           {pendingPaymentJobs.length === 0 ? (
-            <Text style={styles.emptyText}>No pending payouts</Text>
+            <Text style={styles.emptyText}>{t.business.noPendingPayouts}</Text>
           ) : (
             pendingPaymentJobs.map((job, i) => (
               <View key={job.id} style={[styles.txRow, i > 0 && styles.txBorder]}>
@@ -155,7 +166,7 @@ export default function EarningsScreen() {
                 </View>
                 <View style={styles.txInfo}>
                   <Text style={styles.txTitle} numberOfLines={1}>{job.title}</Text>
-                  <Text style={styles.txTime}>{timeAgo(job.completedAt ?? job.createdAt)}</Text>
+                  <Text style={styles.txTime}>{timeAgo(job.completedAt ?? job.createdAt, t.notifications)}</Text>
                 </View>
                 <Text style={[styles.txAmount, { color: DARK.amber }]}>
                   {currency} {job.price.toFixed(2)}
@@ -167,9 +178,9 @@ export default function EarningsScreen() {
 
         {/* Transaction history */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Transaction History</Text>
+          <Text style={styles.cardTitle}>{t.business.transactionHistory}</Text>
           {completedPaidJobs.length === 0 ? (
-            <Text style={styles.emptyText}>No completed transactions yet</Text>
+            <Text style={styles.emptyText}>{t.business.noTransactions}</Text>
           ) : (
             completedPaidJobs.map((job, i) => (
               <View key={job.id} style={[styles.txRow, i > 0 && styles.txBorder]}>
@@ -178,7 +189,7 @@ export default function EarningsScreen() {
                 </View>
                 <View style={styles.txInfo}>
                   <Text style={styles.txTitle} numberOfLines={1}>{job.title}</Text>
-                  <Text style={styles.txTime}>{timeAgo(job.completedAt ?? job.createdAt)}</Text>
+                  <Text style={styles.txTime}>{timeAgo(job.completedAt ?? job.createdAt, t.notifications)}</Text>
                 </View>
                 <Text style={[styles.txAmount, { color: DARK.success }]}>
                   +{currency} {job.price.toFixed(2)}

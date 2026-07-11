@@ -19,6 +19,8 @@ import {
   VALID_NEXT_STATUSES,
 } from "@/context/BusinessContext";
 import BusinessBottomNav from "@/components/business/BusinessBottomNav";
+import { useI18n } from "@/context/I18nContext";
+import type { Translations } from "@/i18n/en";
 
 const DARK = {
   bg: "#0B132B",
@@ -33,12 +35,7 @@ const DARK = {
   danger: "#EF4444",
 };
 
-const STATUS_TABS: { key: "active" | "completed" | "cancelled" | "all"; label: string }[] = [
-  { key: "active", label: "Active" },
-  { key: "completed", label: "Completed" },
-  { key: "cancelled", label: "Cancelled" },
-  { key: "all", label: "All" },
-];
+const STATUS_TAB_KEYS: Array<"active" | "completed" | "cancelled" | "all"> = ["active", "completed", "cancelled", "all"];
 
 const STATUS_COLORS: Record<JobStatus, string> = {
   pending: DARK.amber,
@@ -50,14 +47,14 @@ const STATUS_COLORS: Record<JobStatus, string> = {
   cancelled: DARK.danger,
 };
 
-function timeAgo(iso: string): string {
+function timeAgo(iso: string, nt: Translations["notifications"]): string {
   const diff = Date.now() - new Date(iso).getTime();
   const m = Math.floor(diff / 60000);
-  if (m < 1) return "just now";
-  if (m < 60) return `${m}m ago`;
+  if (m < 1) return nt.timeJustNow;
+  if (m < 60) return nt.timeAgoMin(m);
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
+  if (h < 24) return nt.timeAgoHour(h);
+  return nt.timeAgoDay(Math.floor(h / 24));
 }
 
 function JobDetailModal({
@@ -70,6 +67,7 @@ function JobDetailModal({
   onClose: () => void;
 }) {
   const { updateJobStatus, markJobPaid } = useBusiness();
+  const { t } = useI18n();
   if (!job) return null;
 
   const nextStatuses = VALID_NEXT_STATUSES[job.status];
@@ -81,7 +79,7 @@ function JobDetailModal({
           <View style={modal.handle} />
 
           <View style={modal.header}>
-            <Text style={modal.title}>Job Details</Text>
+            <Text style={modal.title}>{t.business.jobDetails}</Text>
             <Pressable onPress={onClose}>
               <Feather name="x" size={20} color={DARK.muted} />
             </Pressable>
@@ -92,28 +90,28 @@ function JobDetailModal({
 
           <View style={modal.row}>
             <View style={modal.infoItem}>
-              <Text style={modal.infoLabel}>Price</Text>
+              <Text style={modal.infoLabel}>{t.business.price}</Text>
               <Text style={modal.infoValue}>
                 {job.currency} {job.price.toFixed(2)}
               </Text>
             </View>
             <View style={modal.infoItem}>
-              <Text style={modal.infoLabel}>Status</Text>
+              <Text style={modal.infoLabel}>{t.business.statusLabel}</Text>
               <Text style={[modal.infoValue, { color: STATUS_COLORS[job.status] }]}>
                 {JOB_STATUS_LABELS[job.status]}
               </Text>
             </View>
             <View style={modal.infoItem}>
-              <Text style={modal.infoLabel}>Payment</Text>
+              <Text style={modal.infoLabel}>{t.business.payment}</Text>
               <Text style={[modal.infoValue, { color: job.isPaid ? DARK.success : DARK.amber }]}>
-                {job.isPaid ? "Paid" : "Pending"}
+                {job.isPaid ? t.business.paid : t.business.pendingPayment}
               </Text>
             </View>
           </View>
 
-          <Text style={modal.sectionLabel}>Update Status</Text>
+          <Text style={modal.sectionLabel}>{t.business.updateStatus}</Text>
           {nextStatuses.length === 0 ? (
-            <Text style={modal.noActions}>No further status updates available</Text>
+            <Text style={modal.noActions}>{t.business.noFurtherStatus}</Text>
           ) : (
             <View style={modal.actionsCol}>
               {nextStatuses.map((s) => (
@@ -126,7 +124,7 @@ function JobDetailModal({
                   }}
                 >
                   <Text style={[modal.actionBtnText, { color: STATUS_COLORS[s] }]}>
-                    Mark as {JOB_STATUS_LABELS[s]}
+                    {t.business.markAs(JOB_STATUS_LABELS[s])}
                   </Text>
                 </Pressable>
               ))}
@@ -142,7 +140,7 @@ function JobDetailModal({
               }}
             >
               <Feather name="check-circle" size={16} color="#fff" />
-              <Text style={modal.paidBtnText}>Mark as Paid</Text>
+              <Text style={modal.paidBtnText}>{t.business.markAsPaid}</Text>
             </Pressable>
           )}
         </View>
@@ -209,6 +207,7 @@ export default function JobsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { jobs, business } = useBusiness();
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<"active" | "completed" | "cancelled" | "all">("active");
   const [selectedJob, setSelectedJob] = useState<BusinessJob | null>(null);
 
@@ -221,11 +220,9 @@ export default function JobsScreen() {
   if (!business) {
     return (
       <View style={[styles.container, { paddingTop: insets.top, alignItems: "center", justifyContent: "center" }]}>
-        <Text style={{ color: DARK.muted, fontFamily: "Inter_400Regular" }}>
-          No business profile found.
-        </Text>
+        <Text style={{ color: DARK.muted, fontFamily: "Inter_400Regular" }}>{t.business.noBusiness}</Text>
         <Pressable onPress={() => router.replace("/business/dashboard")} style={{ marginTop: 16 }}>
-          <Text style={{ color: DARK.primary, fontFamily: "Inter_500Medium" }}>Go to Dashboard</Text>
+          <Text style={{ color: DARK.primary, fontFamily: "Inter_500Medium" }}>{t.business.goToDashboard}</Text>
         </Pressable>
       </View>
     );
@@ -234,7 +231,7 @@ export default function JobsScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Jobs</Text>
+        <Text style={styles.headerTitle}>{t.business.jobsTitle}</Text>
         <Pressable style={styles.bellBtn} onPress={() => router.push("/business/notifications")}>
           <Feather name="bell" size={20} color={DARK.text} />
         </Pressable>
@@ -247,14 +244,14 @@ export default function JobsScreen() {
         style={styles.tabsRow}
         contentContainerStyle={styles.tabsContent}
       >
-        {STATUS_TABS.map((t) => (
+        {STATUS_TAB_KEYS.map((key) => (
           <Pressable
-            key={t.key}
-            style={[styles.tab, activeTab === t.key && styles.tabActive]}
-            onPress={() => setActiveTab(t.key)}
+            key={key}
+            style={[styles.tab, activeTab === key && styles.tabActive]}
+            onPress={() => setActiveTab(key)}
           >
-            <Text style={[styles.tabText, activeTab === t.key && styles.tabTextActive]}>
-              {t.label}
+            <Text style={[styles.tabText, activeTab === key && styles.tabTextActive]}>
+              {t.business.jobTabs[key]}
             </Text>
           </Pressable>
         ))}
@@ -264,11 +261,9 @@ export default function JobsScreen() {
         {filtered.length === 0 ? (
           <View style={styles.empty}>
             <Feather name="briefcase" size={40} color={DARK.muted} />
-            <Text style={styles.emptyTitle}>No {activeTab === "all" ? "" : activeTab} jobs</Text>
+            <Text style={styles.emptyTitle}>{t.business.noJobsInTab(activeTab === "all" ? "" : activeTab)}</Text>
             <Text style={styles.emptyBody}>
-              {activeTab === "active"
-                ? "Jobs appear here when customers accept your offers."
-                : "No jobs in this category yet."}
+              {activeTab === "active" ? t.business.jobsEmptySub : t.business.jobsEmptyTabSub}
             </Text>
           </View>
         ) : (
@@ -298,16 +293,16 @@ export default function JobsScreen() {
                 </View>
               </View>
               <View style={styles.jobCardBottom}>
-                <Text style={styles.jobTime}>{timeAgo(job.createdAt)}</Text>
+                <Text style={styles.jobTime}>{timeAgo(job.createdAt, t.notifications)}</Text>
                 {job.isPaid ? (
                   <View style={styles.paidTag}>
                     <Feather name="check-circle" size={10} color={DARK.success} />
-                    <Text style={[styles.paidTagText, { color: DARK.success }]}>Paid</Text>
+                    <Text style={[styles.paidTagText, { color: DARK.success }]}>{t.business.paid}</Text>
                   </View>
                 ) : job.status === "completed" ? (
                   <View style={styles.paidTag}>
                     <Feather name="clock" size={10} color={DARK.amber} />
-                    <Text style={[styles.paidTagText, { color: DARK.amber }]}>Payment Pending</Text>
+                    <Text style={[styles.paidTagText, { color: DARK.amber }]}>{t.business.paymentPending}</Text>
                   </View>
                 ) : null}
               </View>

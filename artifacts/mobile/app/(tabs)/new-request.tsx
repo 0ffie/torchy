@@ -18,11 +18,13 @@ import { useTorchy } from "@/context/TorchyContext";
 import { SERVICES, SUGGESTION_CHIPS } from "@/data/services";
 import Logo from "@/components/common/Logo";
 import Colors from "@/constants/colors";
+import { useI18n } from "@/context/I18nContext";
 
 export default function NewRequestScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { sendRequest, isAnalyzing } = useTorchy();
+  const { t, isRTL } = useI18n();
   const [inputText, setInputText] = useState("");
 
   const handleSubmit = async (text: string) => {
@@ -43,8 +45,8 @@ export default function NewRequestScreen() {
       <View style={styles.header}>
         <Logo size={36} />
         <View style={styles.headerText}>
-          <Text style={styles.headerTitle}>New Request</Text>
-          <Text style={styles.headerSub}>Describe your problem below</Text>
+          <Text style={styles.headerTitle}>{t.newRequest.title}</Text>
+          <Text style={styles.headerSub}>{t.newRequest.sub}</Text>
         </View>
       </View>
 
@@ -55,12 +57,12 @@ export default function NewRequestScreen() {
       >
         {/* Big input */}
         <View style={styles.inputCard}>
-          <Text style={styles.inputLabel}>What's the problem?</Text>
+          <Text style={styles.inputLabel}>{t.newRequest.inputLabel}</Text>
           <TextInput
             style={styles.bigInput}
             value={inputText}
             onChangeText={setInputText}
-            placeholder="Describe what happened in your own words…"
+            placeholder={t.newRequest.placeholder}
             placeholderTextColor={Colors.light.mutedForeground}
             multiline
             autoFocus
@@ -83,7 +85,7 @@ export default function NewRequestScreen() {
 
         {/* Quick chips */}
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Quick suggestions</Text>
+          <Text style={styles.sectionLabel}>{t.newRequest.quickSuggestions}</Text>
           <View style={styles.chipsGrid}>
             {SUGGESTION_CHIPS.map((chip) => (
               <Pressable
@@ -102,7 +104,7 @@ export default function NewRequestScreen() {
 
         {/* Services */}
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Browse by service</Text>
+          <Text style={styles.sectionLabel}>{t.newRequest.browseByService}</Text>
           <View style={styles.serviceGrid}>
             {SERVICES.map((svc) => (
               <Pressable
@@ -134,8 +136,8 @@ export default function NewRequestScreen() {
             <ActivityIndicator size="small" color="#fff" />
           ) : (
             <>
-              <Text style={styles.submitText}>Find Providers</Text>
-              <Feather name="arrow-right" size={18} color="#fff" />
+              <Text style={styles.submitText}>{t.newRequest.findProviders}</Text>
+              <Feather name={isRTL ? "arrow-left" : "arrow-right"} size={18} color="#fff" />
             </>
           )}
         </Pressable>

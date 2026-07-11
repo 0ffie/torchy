@@ -16,6 +16,7 @@ import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useBusiness } from "@/context/BusinessContext";
 import BusinessBottomNav from "@/components/business/BusinessBottomNav";
+import { useI18n } from "@/context/I18nContext";
 
 const DARK = {
   bg: "#0B132B",
@@ -39,6 +40,7 @@ export default function BusinessProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { business, updateBusiness } = useBusiness();
+  const { t } = useI18n();
 
   const [name, setName] = useState(business?.name ?? "");
   const [description, setDescription] = useState(business?.description ?? "");
@@ -71,7 +73,7 @@ export default function BusinessProfileScreen() {
 
   const handleSave = async () => {
     if (!name.trim()) {
-      Alert.alert("Required", "Business name is required.");
+      Alert.alert(t.business.nameRequired, t.business.nameRequired);
       return;
     }
     setSaving(true);
@@ -87,7 +89,7 @@ export default function BusinessProfileScreen() {
       isAvailable,
     });
     setSaving(false);
-    Alert.alert("Saved", "Your business profile has been updated.");
+    Alert.alert(t.business.profileSaved, t.business.profileSaved);
   };
 
   const verificationColor = {
@@ -97,17 +99,17 @@ export default function BusinessProfileScreen() {
   }[business?.verificationStatus ?? "unverified"];
 
   const verificationLabel = {
-    unverified: "Unverified",
-    pending: "Pending Review",
-    verified: "Verified",
+    unverified: t.business.unverified,
+    pending: t.business.pendingReview,
+    verified: t.business.verified,
   }[business?.verificationStatus ?? "unverified"];
 
   if (!business) {
     return (
       <View style={[styles.container, { paddingTop: insets.top, alignItems: "center", justifyContent: "center" }]}>
-        <Text style={{ color: DARK.muted, fontFamily: "Inter_400Regular" }}>No business profile found.</Text>
+        <Text style={{ color: DARK.muted, fontFamily: "Inter_400Regular" }}>{t.business.noBusiness}</Text>
         <Pressable onPress={() => router.replace("/business/dashboard")} style={{ marginTop: 16 }}>
-          <Text style={{ color: DARK.primary, fontFamily: "Inter_500Medium" }}>Go to Dashboard</Text>
+          <Text style={{ color: DARK.primary, fontFamily: "Inter_500Medium" }}>{t.business.goToDashboard}</Text>
         </Pressable>
       </View>
     );
@@ -120,7 +122,7 @@ export default function BusinessProfileScreen() {
     >
       <View style={[styles.container, { paddingTop: insets.top }]}>
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>Business Profile</Text>
+          <Text style={styles.headerTitle}>{t.business.profileTitle}</Text>
           <Pressable style={styles.bellBtn} onPress={() => router.push("/business/notifications")}>
             <Feather name="bell" size={20} color={DARK.text} />
           </Pressable>
@@ -133,7 +135,7 @@ export default function BusinessProfileScreen() {
         >
           {/* Availability + Verification */}
           <View style={styles.card}>
-            <Row label="Available for Requests">
+            <Row label={t.business.available}>
               <Switch
                 value={isAvailable}
                 onValueChange={setIsAvailable}
@@ -142,7 +144,7 @@ export default function BusinessProfileScreen() {
               />
             </Row>
             <View style={styles.divider} />
-            <Row label="Verification Status">
+            <Row label={t.business.verificationStatus}>
               <View style={styles.verifyTag}>
                 <Feather
                   name={business.verificationStatus === "verified" ? "shield" : "shield-off"}
@@ -156,23 +158,23 @@ export default function BusinessProfileScreen() {
 
           {/* Basic info */}
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Business Info</Text>
-            <Field label="Business Name" required>
+            <Text style={styles.sectionTitle}>{t.business.businessInfo}</Text>
+            <Field label={t.business.businessName} required>
               <TextInput
                 style={styles.input}
                 value={name}
                 onChangeText={setName}
-                placeholder="Business name"
+                placeholder={t.business.businessNamePlaceholder}
                 placeholderTextColor={DARK.muted}
                 maxLength={60}
               />
             </Field>
-            <Field label="Description">
+            <Field label={t.business.description}>
               <TextInput
                 style={[styles.input, styles.textarea]}
                 value={description}
                 onChangeText={setDescription}
-                placeholder="Describe your services..."
+                placeholder={t.business.descriptionPlaceholder}
                 placeholderTextColor={DARK.muted}
                 multiline
                 numberOfLines={3}
@@ -184,13 +186,13 @@ export default function BusinessProfileScreen() {
 
           {/* Contact */}
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Contact</Text>
-            <Field label="Phone">
+            <Text style={styles.sectionTitle}>{t.business.contact}</Text>
+            <Field label={t.business.phone}>
               <TextInput
                 style={styles.input}
                 value={phone}
                 onChangeText={setPhone}
-                placeholder="+974 1234 5678"
+                placeholder={t.business.phonePlaceholder}
                 placeholderTextColor={DARK.muted}
                 keyboardType="phone-pad"
               />
@@ -200,7 +202,7 @@ export default function BusinessProfileScreen() {
                 style={styles.input}
                 value={email}
                 onChangeText={setEmail}
-                placeholder="business@example.com"
+                placeholder={t.business.emailPlaceholder}
                 placeholderTextColor={DARK.muted}
                 keyboardType="email-address"
                 autoCapitalize="none"
@@ -210,26 +212,26 @@ export default function BusinessProfileScreen() {
 
           {/* Location */}
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Location & Radius</Text>
-            <Field label="City">
+            <Text style={styles.sectionTitle}>{t.business.locationRadius}</Text>
+            <Field label={t.business.city}>
               <TextInput
                 style={styles.input}
                 value={city}
                 onChangeText={setCity}
-                placeholder="Doha"
+                placeholder={t.business.cityPlaceholder}
                 placeholderTextColor={DARK.muted}
               />
             </Field>
-            <Field label="Country">
+            <Field label={t.business.country}>
               <TextInput
                 style={styles.input}
                 value={country}
                 onChangeText={setCountry}
-                placeholder="Qatar"
+                placeholder={t.business.countryPlaceholder}
                 placeholderTextColor={DARK.muted}
               />
             </Field>
-            <Field label="Service Radius (km)">
+            <Field label={t.business.serviceRadius}>
               <TextInput
                 style={styles.input}
                 value={radius}
@@ -242,7 +244,7 @@ export default function BusinessProfileScreen() {
 
           {/* Categories */}
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Service Categories</Text>
+            <Text style={styles.sectionTitle}>{t.business.categories}</Text>
             <View style={styles.catGrid}>
               {CATEGORIES.map((cat) => {
                 const sel = categories.includes(cat);
@@ -266,11 +268,11 @@ export default function BusinessProfileScreen() {
               style={styles.switchModeRow}
               onPress={() => {
                 Alert.alert(
-                  "Switch to Customer Mode",
-                  "This will take you back to the customer app.",
+                  t.business.switchToCustomerTitle,
+                  t.business.switchConfirm,
                   [
-                    { text: "Cancel", style: "cancel" },
-                    { text: "Switch", onPress: () => router.replace("/" as any) },
+                    { text: t.common.cancel, style: "cancel" },
+                    { text: t.business.switchBtn, onPress: () => router.replace("/" as any) },
                   ]
                 );
               }}
@@ -278,7 +280,7 @@ export default function BusinessProfileScreen() {
               <View style={styles.switchModeIcon}>
                 <Feather name="repeat" size={18} color={DARK.primary} />
               </View>
-              <Text style={styles.switchModeText}>Switch to Customer Mode</Text>
+              <Text style={styles.switchModeText}>{t.business.switchToCustomerTitle}</Text>
               <Feather name="chevron-right" size={16} color={DARK.muted} />
             </Pressable>
           </View>
@@ -289,7 +291,7 @@ export default function BusinessProfileScreen() {
             onPress={handleSave}
             disabled={saving}
           >
-            <Text style={styles.saveBtnText}>{saving ? "Saving…" : "Save Changes"}</Text>
+            <Text style={styles.saveBtnText}>{saving ? t.business.saving : t.business.saveChanges}</Text>
           </Pressable>
 
           <View style={{ height: 100 }} />
