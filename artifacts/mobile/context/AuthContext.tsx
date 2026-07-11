@@ -5,7 +5,7 @@ import React, {
   useEffect,
   useState,
 } from "react";
-import * as SecureStore from "expo-secure-store";
+import * as storage from "@/lib/secureStorage";
 
 const BASE_URL = process.env.EXPO_PUBLIC_DOMAIN
   ? `https://${process.env.EXPO_PUBLIC_DOMAIN}`
@@ -55,18 +55,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   const storeTokens = async (access: string, refresh: string) => {
-    await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, access);
-    await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refresh);
+    await storage.setItem(ACCESS_TOKEN_KEY, access);
+    await storage.setItem(REFRESH_TOKEN_KEY, refresh);
   };
 
   const clearTokens = async () => {
-    await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY);
-    await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
+    await storage.deleteItem(ACCESS_TOKEN_KEY);
+    await storage.deleteItem(REFRESH_TOKEN_KEY);
   };
 
   const refreshAuth = useCallback(async (): Promise<boolean> => {
     try {
-      const stored = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+      const stored = await storage.getItem(REFRESH_TOKEN_KEY);
       if (!stored) return false;
       const { ok, data } = await apiPost("/auth/refresh", { refreshToken: stored });
       if (!ok) {
@@ -116,7 +116,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
-      const stored = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+      const stored = await storage.getItem(REFRESH_TOKEN_KEY);
       if (stored) await apiPost("/auth/logout", { refreshToken: stored });
     } catch {}
     await clearTokens();
