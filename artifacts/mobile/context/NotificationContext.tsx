@@ -1,4 +1,3 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, {
   createContext,
   useCallback,
@@ -7,131 +6,114 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { useTorchy } from "@/context/TorchyContext";
+import { useAuth } from "@/context/AuthContext";
+import { buildApiClient } from "@/lib/api";
+
+export type NotificationType =
+  | "new_offer"
+  | "offer_accepted"
+  | "new_message"
+  | "provider_arriving"
+  | "job_completed"
+  | "payment_received"
+  | "job_update";
 
 export interface AppNotification {
   id: string;
-  type: "new_offer" | "offer_updated" | "job_update" | "message" | "system";
+  type: NotificationType;
   title: string;
   body: string;
-  relatedRequestId?: string;
-  relatedOfferId?: string;
+  data?: Record<string, unknown> | null;
   isRead: boolean;
+  readAt?: string | null;
   createdAt: string;
 }
 
 interface NotificationContextValue {
   notifications: AppNotification[];
   unreadCount: number;
-  addNotification: (n: Omit<AppNotification, "id" | "createdAt" | "isRead">) => void;
-  markRead: (id: string) => void;
-  markAllRead: () => void;
+  isLoading: boolean;
+  markRead: (id: string) => Promise<void>;
+  markAllRead: () => Promise<void>;
+  refresh: () => Promise<void>;
 }
 
 const NotificationContext = createContext<NotificationContextValue | null>(null);
 
-const STORAGE_KEY = "torchy_notifications_guest";
-
-function generateId(): string {
-  return Date.now().toString() + Math.random().toString(36).substring(2, 7);
-}
+const POLL_INTERVAL = 10_000;
 
 export function NotificationProvider({ children }: { children: React.ReactNode }) {
+  const { accessToken } = useAuth();
+  const accessTokenRef = useRef(accessToken);
+  accessTokenRef.current = accessToken;
+
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const { requests } = useTorchy();
-  const prevOfferCountsRef = useRef<Map<string, number>>(new Map());
-  const initializedRef = useRef(false);
+  const [isLoading, setIsLoading] = useState(false);
 
-  // Load persisted notifications
-  useEffect(() => {
-    (async () => {
-      try {
-        const stored = await AsyncStorage.getItem(STORAGE_KEY);
-        if (stored) setNotifications(JSON.parse(stored));
-      } catch (_) {}
-      initializedRef.current = true;
-    })();
-  }, []);
-
-  const persist = useCallback(async (notifs: AppNotification[]) => {
+  const fetchNotifications = useCallback(async (token: string) => {
+    const api = buildApiClient(token);
     try {
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(notifs));
+      const data = await api.get<AppNotification[]>("/notifications");
+      setNotifications(data);
     } catch (_) {}
   }, []);
 
-  const addNotification = useCallback(
-    (n: Omit<AppNotification, "id" | "createdAt" | "isRead">) => {
-      const newNotif: AppNotification = {
-        ...n,
-        id: generateId(),
-        isRead: false,
-        createdAt: new Date().toISOString(),
-      };
-      setNotifications((prev) => {
-        const updated = [newNotif, ...prev];
-        persist(updated);
-        return updated;
-      });
-    },
-    [persist]
-  );
+  const refresh = useCallback(async () => {
+    const token = accessTokenRef.current;
+    if (!token) return;
+    setIsLoading(true);
+    try {
+      await fetchNotifications(token);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [fetchNotifications]);
 
-  // Watch for new offers and generate notifications
   useEffect(() => {
-    if (!initializedRef.current) return;
+    if (!accessToken) {
+      setNotifications([]);
+      return;
+    }
 
-    requests.forEach((req) => {
-      const prevCount = prevOfferCountsRef.current.get(req.id) ?? -1;
-      const currentCount = req.offers.length;
+    fetchNotifications(accessToken);
 
-      if (prevCount === -1) {
-        // First time seeing this request — just record the count
-        prevOfferCountsRef.current.set(req.id, currentCount);
-        return;
+    const interval = setInterval(() => {
+      if (accessTokenRef.current) {
+        fetchNotifications(accessTokenRef.current);
       }
+    }, POLL_INTERVAL);
 
-      if (currentCount > prevCount) {
-        const newOffers = req.offers.slice(prevCount);
-        newOffers.forEach((offer) => {
-          addNotification({
-            type: "new_offer",
-            title: "New offer received",
-            body: `${offer.businessName} offered ${offer.price > 0 ? `${offer.price} ${offer.currency ?? "QAR"}` : "a quote"} for your ${req.serviceType || "service"} request.`,
-            relatedRequestId: req.id,
-            relatedOfferId: offer.id,
-          });
-        });
-      }
+    return () => clearInterval(interval);
+  }, [accessToken, fetchNotifications]);
 
-      prevOfferCountsRef.current.set(req.id, currentCount);
-    });
-  }, [requests, addNotification]);
+  const markRead = useCallback(async (id: string) => {
+    const token = accessTokenRef.current;
+    if (!token) return;
+    const api = buildApiClient(token);
+    try {
+      await api.post(`/notifications/${id}/read`);
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, isRead: true, readAt: new Date().toISOString() } : n))
+      );
+    } catch (_) {}
+  }, []);
 
-  const markRead = useCallback(
-    (id: string) => {
-      setNotifications((prev) => {
-        const updated = prev.map((n) => (n.id === id ? { ...n, isRead: true } : n));
-        persist(updated);
-        return updated;
-      });
-    },
-    [persist]
-  );
-
-  const markAllRead = useCallback(() => {
-    setNotifications((prev) => {
-      const updated = prev.map((n) => ({ ...n, isRead: true }));
-      persist(updated);
-      return updated;
-    });
-  }, [persist]);
+  const markAllRead = useCallback(async () => {
+    const token = accessTokenRef.current;
+    if (!token) return;
+    const api = buildApiClient(token);
+    try {
+      await api.post("/notifications/read-all");
+      setNotifications((prev) =>
+        prev.map((n) => ({ ...n, isRead: true, readAt: new Date().toISOString() }))
+      );
+    } catch (_) {}
+  }, []);
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return (
-    <NotificationContext.Provider
-      value={{ notifications, unreadCount, addNotification, markRead, markAllRead }}
-    >
+    <NotificationContext.Provider value={{ notifications, unreadCount, isLoading, markRead, markAllRead, refresh }}>
       {children}
     </NotificationContext.Provider>
   );

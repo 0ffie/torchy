@@ -563,6 +563,102 @@ export const UpdateBusinessProfileResponse = zod.object({
 
 
 /**
+ * @summary List all conversations for the authenticated user
+ */
+export const ListConversationsResponseItem = zod.object({
+  "id": zod.string(),
+  "jobId": zod.string(),
+  "otherPartyId": zod.string(),
+  "otherPartyName": zod.string(),
+  "otherPartyInitials": zod.string(),
+  "serviceCategory": zod.string(),
+  "lastMessage": zod.string().nullish(),
+  "lastMessageAt": zod.string().nullish(),
+  "unreadCount": zod.number(),
+  "isVerified": zod.boolean(),
+  "createdAt": zod.string()
+})
+export const ListConversationsResponse = zod.array(ListConversationsResponseItem)
+
+
+/**
+ * @summary Get messages for a job (marks received messages as read)
+ */
+export const GetJobMessagesParams = zod.object({
+  "jobId": zod.coerce.string()
+})
+
+export const GetJobMessagesResponseItem = zod.object({
+  "id": zod.string(),
+  "conversationId": zod.string(),
+  "senderId": zod.string(),
+  "senderRole": zod.enum(['customer', 'business']),
+  "body": zod.string(),
+  "readAt": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+export const GetJobMessagesResponse = zod.array(GetJobMessagesResponseItem)
+
+
+/**
+ * @summary Send a message in a job conversation
+ */
+export const SendMessageParams = zod.object({
+  "jobId": zod.coerce.string()
+})
+
+export const SendMessageBody = zod.object({
+  "body": zod.string()
+})
+
+export const SendMessageResponse = zod.object({
+  "id": zod.string(),
+  "conversationId": zod.string(),
+  "senderId": zod.string(),
+  "senderRole": zod.enum(['customer', 'business']),
+  "body": zod.string(),
+  "readAt": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Get notifications for the authenticated user
+ */
+export const ListNotificationsResponseItem = zod.object({
+  "id": zod.string(),
+  "type": zod.enum(['new_offer', 'offer_accepted', 'new_message', 'provider_arriving', 'job_completed', 'payment_received', 'job_update']),
+  "title": zod.string(),
+  "body": zod.string(),
+  "data": zod.record(zod.string(), zod.unknown()).nullish(),
+  "isRead": zod.boolean(),
+  "readAt": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+export const ListNotificationsResponse = zod.array(ListNotificationsResponseItem)
+
+
+/**
+ * @summary Mark all notifications as read
+ */
+export const MarkAllNotificationsReadResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
+ * @summary Mark a single notification as read
+ */
+export const MarkNotificationReadParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const MarkNotificationReadResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
  * @summary Get open service requests matching the business's categories
  */
 export const GetBusinessRequestFeedQueryParams = zod.object({

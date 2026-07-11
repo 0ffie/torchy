@@ -1,5 +1,6 @@
 import React from "react";
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -31,25 +32,35 @@ const TYPE_CONFIG: Record<
     color: Colors.light.primary,
     bg: Colors.light.primary + "15",
   },
-  offer_updated: {
-    icon: "refresh-cw",
-    color: "#246BFD",
-    bg: "#246BFD15",
-  },
-  job_update: {
-    icon: "briefcase",
+  offer_accepted: {
+    icon: "check-circle",
     color: "#22C55E",
     bg: "#22C55E15",
   },
-  message: {
+  new_message: {
     icon: "message-circle",
     color: "#8B5CF6",
     bg: "#8B5CF615",
   },
-  system: {
-    icon: "bell",
-    color: Colors.light.mutedForeground,
-    bg: Colors.light.input,
+  provider_arriving: {
+    icon: "navigation",
+    color: "#246BFD",
+    bg: "#246BFD15",
+  },
+  job_completed: {
+    icon: "award",
+    color: "#22C55E",
+    bg: "#22C55E15",
+  },
+  payment_received: {
+    icon: "dollar-sign",
+    color: "#22C55E",
+    bg: "#22C55E15",
+  },
+  job_update: {
+    icon: "briefcase",
+    color: "#246BFD",
+    bg: "#246BFD15",
   },
 };
 
@@ -59,7 +70,7 @@ interface NotificationCardProps {
 }
 
 function NotificationCard({ notification, onPress }: NotificationCardProps) {
-  const cfg = TYPE_CONFIG[notification.type];
+  const cfg = TYPE_CONFIG[notification.type] ?? TYPE_CONFIG.job_update;
   return (
     <Pressable
       onPress={onPress}
@@ -91,7 +102,7 @@ function NotificationCard({ notification, onPress }: NotificationCardProps) {
 export default function NotificationsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { notifications, unreadCount, markRead, markAllRead } = useNotifications();
+  const { notifications, unreadCount, isLoading, markRead, markAllRead } = useNotifications();
 
   const sorted = [...notifications].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -100,23 +111,24 @@ export default function NotificationsScreen() {
   const handlePress = (n: AppNotification) => {
     markRead(n.id);
 
-    if (n.type === "new_offer" || n.type === "offer_updated") {
-      if (n.relatedRequestId) {
-        router.push({ pathname: "/offers", params: { requestId: n.relatedRequestId } });
+    const data = n.data as Record<string, string> | undefined;
+    if (n.type === "new_offer") {
+      if (data?.requestId) {
+        router.push({ pathname: "/offers", params: { requestId: data.requestId } } as any);
       }
-    } else if (n.type === "job_update") {
-      if (n.relatedRequestId && n.relatedOfferId) {
-        router.push({
-          pathname: "/tracking",
-          params: { requestId: n.relatedRequestId, offerId: n.relatedOfferId },
-        });
+    } else if (n.type === "offer_accepted" || n.type === "job_update" || n.type === "job_completed") {
+      if (data?.jobId) {
+        router.push({ pathname: "/tracking", params: { jobId: data.jobId } } as any);
+      }
+    } else if (n.type === "new_message") {
+      if (data?.jobId) {
+        router.push({ pathname: "/chat", params: { jobId: data.jobId } } as any);
       }
     }
   };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header */}
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
           <Feather name="arrow-left" size={22} color={Colors.light.navy} />
@@ -131,7 +143,11 @@ export default function NotificationsScreen() {
         )}
       </View>
 
-      {sorted.length === 0 ? (
+      {isLoading && notifications.length === 0 ? (
+        <View style={styles.emptyWrap}>
+          <ActivityIndicator size="large" color={Colors.light.primary} />
+        </View>
+      ) : sorted.length === 0 ? (
         <View style={styles.emptyWrap}>
           <View style={styles.emptyIcon}>
             <Feather name="bell" size={32} color={Colors.light.mutedForeground} />

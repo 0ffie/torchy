@@ -1,5 +1,6 @@
-import React, { useCallback } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Platform,
   Pressable,
   ScrollView,
@@ -10,9 +11,23 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
-import { useTorchy } from "@/context/TorchyContext";
+import { useAuth } from "@/context/AuthContext";
+import { buildApiClient } from "@/lib/api";
 import Colors from "@/constants/colors";
-import type { Conversation } from "@/context/TorchyContext";
+
+interface ConversationItem {
+  id: string;
+  jobId: string;
+  otherPartyId: string;
+  otherPartyName: string;
+  otherPartyInitials: string;
+  serviceCategory: string;
+  lastMessage: string | null;
+  lastMessageAt: string | null;
+  unreadCount: number;
+  isVerified: boolean;
+  createdAt: string;
+}
 
 function relativeTime(isoString: string): string {
   const now = Date.now();
@@ -29,7 +44,7 @@ function ConversationRow({
   conv,
   onPress,
 }: {
-  conv: Conversation;
+  conv: ConversationItem;
   onPress: () => void;
 }) {
   const timeLabel = conv.lastMessageAt
@@ -44,7 +59,7 @@ function ConversationRow({
       <View style={styles.avatarWrap}>
         <View style={[styles.avatar, { backgroundColor: Colors.light.primary + "18" }]}>
           <Text style={[styles.avatarText, { color: Colors.light.primary }]}>
-            {conv.providerInitials}
+            {conv.otherPartyInitials}
           </Text>
         </View>
         {conv.isVerified && (
@@ -56,7 +71,7 @@ function ConversationRow({
 
       <View style={styles.content}>
         <View style={styles.topRow}>
-          <Text style={styles.providerName}>{conv.providerName}</Text>
+          <Text style={styles.providerName}>{conv.otherPartyName}</Text>
           <Text style={styles.timestamp}>{timeLabel}</Text>
         </View>
         <Text style={styles.categoryLabel}>{conv.serviceCategory}</Text>
@@ -80,27 +95,49 @@ function ConversationRow({
 export default function MessagesScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { conversations, markConversationRead } = useTorchy();
+  const { accessToken } = useAuth();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const accessTokenRef = useRef(accessToken);
+  accessTokenRef.current = accessToken;
 
-  const sorted = [...conversations].sort((a, b) => {
-    const aTime = new Date(a.lastMessageAt ?? a.createdAt).getTime();
-    const bTime = new Date(b.lastMessageAt ?? b.createdAt).getTime();
-    return bTime - aTime;
-  });
+  const [conversations, setConversations] = useState<ConversationItem[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const fetchConversations = useCallback(async (token: string) => {
+    const api = buildApiClient(token);
+    try {
+      const data = await api.get<ConversationItem[]>("/conversations");
+      setConversations(data);
+    } catch (_) {}
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (accessToken) {
+        setIsLoading(true);
+        fetchConversations(accessToken).finally(() => setIsLoading(false));
+      }
+    }, [accessToken, fetchConversations])
+  );
+
+  useEffect(() => {
+    if (!accessToken) return;
+    const interval = setInterval(() => {
+      if (accessTokenRef.current) fetchConversations(accessTokenRef.current);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [accessToken, fetchConversations]);
 
   const totalUnread = conversations.reduce((sum, c) => sum + c.unreadCount, 0);
 
-  const handleOpen = (conv: Conversation) => {
-    markConversationRead(conv.id);
+  const handleOpen = (conv: ConversationItem) => {
     router.push({
-      pathname: "/tracking",
+      pathname: "/chat",
       params: {
-        requestId: conv.requestId ?? "",
-        offerId: conv.providerId,
-        chatMode: "true",
+        jobId: conv.jobId,
+        otherPartyName: conv.otherPartyName,
       },
-    });
+    } as any);
   };
 
   return (
@@ -114,14 +151,18 @@ export default function MessagesScreen() {
         )}
       </View>
 
-      {sorted.length === 0 ? (
+      {isLoading && conversations.length === 0 ? (
+        <View style={styles.loadingWrap}>
+          <ActivityIndicator size="large" color={Colors.light.primary} />
+        </View>
+      ) : conversations.length === 0 ? (
         <View style={styles.empty}>
           <View style={styles.emptyIcon}>
             <Feather name="message-circle" size={30} color={Colors.light.primary} />
           </View>
           <Text style={styles.emptyTitle}>No messages yet</Text>
           <Text style={styles.emptyText}>
-            Your conversations with service providers will appear here.
+            Your conversations with service providers will appear here once a job is accepted.
           </Text>
           <Pressable
             onPress={() => router.push("/" as any)}
@@ -136,7 +177,7 @@ export default function MessagesScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 100 }]}
         >
-          {sorted.map((conv) => (
+          {conversations.map((conv) => (
             <ConversationRow key={conv.id} conv={conv} onPress={() => handleOpen(conv)} />
           ))}
         </ScrollView>
@@ -175,6 +216,11 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 12,
     fontFamily: "Inter_600SemiBold",
+  },
+  loadingWrap: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   scroll: {
     padding: 16,

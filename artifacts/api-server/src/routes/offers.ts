@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db, offers, serviceRequests, businesses, jobs, users } from "@workspace/db";
 import { eq, and, ne } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middleware/requireAuth";
+import { createNotification } from "../lib/notifications";
 
 const router = Router();
 
@@ -104,6 +105,14 @@ router.post("/requests/:requestId/offers", requireAuth, requireRole("business"),
         .set({ status: "receiving_offers" })
         .where(eq(serviceRequests.id, requestId));
     }
+
+    await createNotification(
+      serviceRequest.customerId,
+      "new_offer",
+      "New offer received",
+      `${business.name} offered ${parsed.data.currency} ${parsed.data.price} for your service request.`,
+      { requestId: requestId.toString(), offerId: inserted!.id.toString() }
+    );
 
     res.status(201).json(await formatOffer(inserted!, business.name));
   } catch (err) {
@@ -240,6 +249,14 @@ router.post("/offers/:id/accept", requireAuth, requireRole("customer"), async (r
 
     const [customer] = await db.select().from(users).where(eq(users.id, serviceRequest.customerId)).limit(1);
     const [business] = await db.select().from(businesses).where(eq(businesses.id, offer.businessId)).limit(1);
+
+    await createNotification(
+      business!.ownerId,
+      "offer_accepted",
+      "Offer accepted!",
+      `${customer?.name ?? "A customer"} accepted your offer. Head to your jobs to get started.`,
+      { jobId: createdJob!.id.toString(), requestId: offer.requestId.toString() }
+    );
 
     res.json({
       job: {

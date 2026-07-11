@@ -1,9 +1,9 @@
 import React from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useBusiness, BusinessNotification } from "@/context/BusinessContext";
+import { useNotifications, type AppNotification } from "@/context/NotificationContext";
 
 const DARK = {
   bg: "#0B132B",
@@ -18,14 +18,16 @@ const DARK = {
 };
 
 const TYPE_CONFIG: Record<
-  BusinessNotification["type"],
+  AppNotification["type"],
   { icon: any; color: string; label: string }
 > = {
-  new_request: { icon: "inbox", color: DARK.primary, label: "New Request" },
+  new_offer: { icon: "tag", color: DARK.primary, label: "New Offer" },
   offer_accepted: { icon: "check-circle", color: DARK.success, label: "Offer Accepted" },
   new_message: { icon: "message-circle", color: DARK.blue, label: "New Message" },
+  provider_arriving: { icon: "navigation", color: DARK.blue, label: "Arriving" },
+  job_completed: { icon: "award", color: DARK.success, label: "Job Completed" },
   payment_received: { icon: "dollar-sign", color: DARK.success, label: "Payment Received" },
-  verification: { icon: "shield", color: DARK.amber, label: "Verification" },
+  job_update: { icon: "briefcase", color: DARK.amber, label: "Job Update" },
 };
 
 function timeAgo(iso: string): string {
@@ -41,12 +43,21 @@ function timeAgo(iso: string): string {
 export default function NotificationsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { notifications, markNotificationRead, markAllNotificationsRead, unreadNotificationCount } =
-    useBusiness();
+  const { notifications, unreadCount, isLoading, markRead, markAllRead } = useNotifications();
 
   const sorted = [...notifications].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
+
+  const handlePress = (n: AppNotification) => {
+    markRead(n.id);
+    const data = n.data as Record<string, string> | undefined;
+    if (n.type === "offer_accepted" && data?.jobId) {
+      router.push({ pathname: "/business/jobs" as any });
+    } else if (n.type === "new_message" && data?.jobId) {
+      router.push({ pathname: "/chat", params: { jobId: data.jobId } } as any);
+    }
+  };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -55,8 +66,8 @@ export default function NotificationsScreen() {
           <Feather name="arrow-left" size={20} color={DARK.text} />
         </Pressable>
         <Text style={styles.headerTitle}>Notifications</Text>
-        {unreadNotificationCount > 0 ? (
-          <Pressable onPress={markAllNotificationsRead}>
+        {unreadCount > 0 ? (
+          <Pressable onPress={markAllRead}>
             <Text style={styles.markAll}>Mark all read</Text>
           </Pressable>
         ) : (
@@ -65,24 +76,28 @@ export default function NotificationsScreen() {
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-        {sorted.length === 0 ? (
+        {isLoading && notifications.length === 0 ? (
+          <View style={styles.loadingWrap}>
+            <ActivityIndicator size="large" color={DARK.primary} />
+          </View>
+        ) : sorted.length === 0 ? (
           <View style={styles.empty}>
             <View style={styles.emptyIcon}>
               <Feather name="bell-off" size={36} color={DARK.muted} />
             </View>
             <Text style={styles.emptyTitle}>No notifications yet</Text>
             <Text style={styles.emptyBody}>
-              You'll receive notifications about new requests, accepted offers, messages, and payments.
+              You'll receive notifications about accepted offers, messages, and job updates.
             </Text>
           </View>
         ) : (
           sorted.map((n) => {
-            const cfg = TYPE_CONFIG[n.type];
+            const cfg = TYPE_CONFIG[n.type] ?? TYPE_CONFIG.job_update;
             return (
               <Pressable
                 key={n.id}
                 style={[styles.notifCard, !n.isRead && styles.notifUnread]}
-                onPress={() => markNotificationRead(n.id)}
+                onPress={() => handlePress(n)}
               >
                 <View style={[styles.notifIcon, { backgroundColor: cfg.color + "22" }]}>
                   <Feather name={cfg.icon} size={18} color={cfg.color} />
@@ -125,6 +140,7 @@ const styles = StyleSheet.create({
   },
   markAll: { fontSize: 13, fontFamily: "Inter_500Medium", color: DARK.primary, width: 80, textAlign: "right" },
   scroll: { padding: 16, gap: 10 },
+  loadingWrap: { alignItems: "center", paddingTop: 80 },
   empty: { alignItems: "center", paddingTop: 80, gap: 12, paddingHorizontal: 32 },
   emptyIcon: {
     width: 80,

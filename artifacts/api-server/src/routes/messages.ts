@@ -1,0 +1,250 @@
+import { Router } from "express";
+import { z } from "zod";
+import { db, chatConversations, chatMessages, businesses, jobs, serviceRequests, users } from "@workspace/db";
+import { eq, and, isNull } from "drizzle-orm";
+import { requireAuth } from "../middleware/requireAuth";
+import { createNotification } from "../lib/notifications";
+
+const router = Router();
+
+const SendMessageSchema = z.object({
+  body: z.string().min(1).max(4000),
+});
+
+async function resolveUserContext(userId: number, role: string): Promise<{ businessId: number | null; userId: number }> {
+  if (role === "business") {
+    const [biz] = await db.select().from(businesses).where(eq(businesses.ownerId, userId)).limit(1);
+    return { businessId: biz?.id ?? null, userId };
+  }
+  return { businessId: null, userId };
+}
+
+async function getOrCreateConversation(jobId: number, customerId: number, businessId: number) {
+  const existing = await db
+    .select()
+    .from(chatConversations)
+    .where(eq(chatConversations.jobId, jobId))
+    .limit(1);
+  if (existing.length > 0) return existing[0]!;
+
+  const [created] = await db
+    .insert(chatConversations)
+    .values({ jobId, customerId, businessId })
+    .returning();
+  return created!;
+}
+
+function formatMessage(msg: typeof chatMessages.$inferSelect) {
+  return {
+    id: msg.id.toString(),
+    conversationId: msg.conversationId.toString(),
+    senderId: msg.senderId.toString(),
+    senderRole: msg.senderRole,
+    body: msg.body,
+    readAt: msg.readAt?.toISOString() ?? null,
+    createdAt: msg.createdAt.toISOString(),
+  };
+}
+
+router.get("/conversations", requireAuth, async (req, res) => {
+  try {
+    const { businessId } = await resolveUserContext(req.user!.id, req.user!.role);
+
+    let convRows: (typeof chatConversations.$inferSelect)[];
+    if (req.user!.role === "business") {
+      if (!businessId) {
+        res.json([]);
+        return;
+      }
+      convRows = await db
+        .select()
+        .from(chatConversations)
+        .where(eq(chatConversations.businessId, businessId));
+    } else {
+      convRows = await db
+        .select()
+        .from(chatConversations)
+        .where(eq(chatConversations.customerId, req.user!.id));
+    }
+
+    const result = await Promise.all(
+      convRows.map(async (conv) => {
+        const allMessages = await db
+          .select()
+          .from(chatMessages)
+          .where(eq(chatMessages.conversationId, conv.id));
+
+        const lastMsg = allMessages.sort(
+          (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+        )[0];
+
+        const unreadCount = allMessages.filter(
+          (m) => !m.readAt && m.senderId !== req.user!.id
+        ).length;
+
+        const [jobRow] = await db.select().from(jobs).where(eq(jobs.id, conv.jobId)).limit(1);
+        const [requestRow] = jobRow
+          ? await db.select().from(serviceRequests).where(eq(serviceRequests.id, jobRow.requestId)).limit(1)
+          : [null];
+        const [bizRow] = await db.select().from(businesses).where(eq(businesses.id, conv.businessId)).limit(1);
+        const [customerRow] = await db.select().from(users).where(eq(users.id, conv.customerId)).limit(1);
+
+        const isCustomer = req.user!.role === "customer";
+        const otherName = isCustomer ? (bizRow?.name ?? "Provider") : (customerRow?.name ?? "Customer");
+        const initials = otherName
+          .split(" ")
+          .map((w) => w[0] ?? "")
+          .join("")
+          .toUpperCase()
+          .slice(0, 2);
+
+        return {
+          id: conv.id.toString(),
+          jobId: conv.jobId.toString(),
+          otherPartyId: isCustomer ? conv.businessId.toString() : conv.customerId.toString(),
+          otherPartyName: otherName,
+          otherPartyInitials: initials,
+          serviceCategory: requestRow?.category ?? "Service",
+          lastMessage: lastMsg?.body ?? null,
+          lastMessageAt: lastMsg?.createdAt.toISOString() ?? null,
+          unreadCount,
+          isVerified: false,
+          createdAt: conv.createdAt.toISOString(),
+        };
+      })
+    );
+
+    res.json(result.sort((a, b) => {
+      const aTime = new Date(a.lastMessageAt ?? a.createdAt).getTime();
+      const bTime = new Date(b.lastMessageAt ?? b.createdAt).getTime();
+      return bTime - aTime;
+    }));
+  } catch (err) {
+    req.log.error({ err }, "Failed to list conversations");
+    res.status(500).json({ error: "Failed to list conversations" });
+  }
+});
+
+router.get("/jobs/:jobId/messages", requireAuth, async (req, res) => {
+  const jobId = parseInt(req.params.jobId as string, 10);
+  if (isNaN(jobId)) {
+    res.status(400).json({ error: "Invalid job ID" });
+    return;
+  }
+
+  try {
+    const [job] = await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1);
+    if (!job) {
+      res.status(404).json({ error: "Job not found" });
+      return;
+    }
+
+    const { businessId } = await resolveUserContext(req.user!.id, req.user!.role);
+
+    const isCustomer = req.user!.role === "customer" && job.customerId === req.user!.id;
+    const isBusiness = req.user!.role === "business" && businessId !== null && job.businessId === businessId;
+
+    if (!isCustomer && !isBusiness) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    const conv = await getOrCreateConversation(jobId, job.customerId, job.businessId);
+
+    await db
+      .update(chatMessages)
+      .set({ readAt: new Date() })
+      .where(
+        and(
+          eq(chatMessages.conversationId, conv.id),
+          isNull(chatMessages.readAt),
+          eq(chatMessages.senderRole, req.user!.role === "customer" ? "business" : "customer")
+        )
+      );
+
+    const msgs = await db
+      .select()
+      .from(chatMessages)
+      .where(eq(chatMessages.conversationId, conv.id));
+
+    res.json(msgs.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map(formatMessage));
+  } catch (err) {
+    req.log.error({ err }, "Failed to fetch messages");
+    res.status(500).json({ error: "Failed to fetch messages" });
+  }
+});
+
+router.post("/jobs/:jobId/messages", requireAuth, async (req, res) => {
+  const jobId = parseInt(req.params.jobId as string, 10);
+  if (isNaN(jobId)) {
+    res.status(400).json({ error: "Invalid job ID" });
+    return;
+  }
+
+  const parsed = SendMessageSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid message", details: parsed.error.issues });
+    return;
+  }
+
+  try {
+    const [job] = await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1);
+    if (!job) {
+      res.status(404).json({ error: "Job not found" });
+      return;
+    }
+
+    const { businessId } = await resolveUserContext(req.user!.id, req.user!.role);
+    const isCustomer = req.user!.role === "customer" && job.customerId === req.user!.id;
+    const isBusiness = req.user!.role === "business" && businessId !== null && job.businessId === businessId;
+
+    if (!isCustomer && !isBusiness) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    const conv = await getOrCreateConversation(jobId, job.customerId, job.businessId);
+
+    const [inserted] = await db
+      .insert(chatMessages)
+      .values({
+        conversationId: conv.id,
+        senderId: req.user!.id,
+        senderRole: req.user!.role as "customer" | "business",
+        body: parsed.data.body,
+      })
+      .returning();
+
+    const recipientId = isCustomer ? null : job.customerId;
+    const [senderInfo] = await db.select().from(users).where(eq(users.id, req.user!.id)).limit(1);
+    const senderName = senderInfo?.name ?? (isCustomer ? "Customer" : "Provider");
+
+    if (recipientId) {
+      await createNotification(
+        recipientId,
+        "new_message",
+        `New message from ${senderName}`,
+        parsed.data.body.slice(0, 100),
+        { jobId: jobId.toString(), conversationId: conv.id.toString() }
+      );
+    } else {
+      const [bizRow] = await db.select().from(businesses).where(eq(businesses.id, job.businessId)).limit(1);
+      if (bizRow) {
+        await createNotification(
+          bizRow.ownerId,
+          "new_message",
+          `New message from ${senderName}`,
+          parsed.data.body.slice(0, 100),
+          { jobId: jobId.toString(), conversationId: conv.id.toString() }
+        );
+      }
+    }
+
+    res.status(201).json(formatMessage(inserted!));
+  } catch (err) {
+    req.log.error({ err }, "Failed to send message");
+    res.status(500).json({ error: "Failed to send message" });
+  }
+});
+
+export default router;

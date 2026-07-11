@@ -576,6 +576,150 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /conversations:
+    get:
+      operationId: listConversations
+      tags: [messages]
+      summary: List all conversations for the authenticated user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Conversations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConversationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /jobs/{jobId}/messages:
+    get:
+      operationId: getJobMessages
+      tags: [messages]
+      summary: Get messages for a job (marks received messages as read)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Messages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChatMessageResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: sendMessage
+      tags: [messages]
+      summary: Send a message in a job conversation
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendMessageRequest"
+      responses:
+        "201":
+          description: Message sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /notifications:
+    get:
+      operationId: listNotifications
+      tags: [notifications]
+      summary: Get notifications for the authenticated user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/NotificationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /notifications/read-all:
+    post:
+      operationId: markAllNotificationsRead
+      tags: [notifications]
+      summary: Mark all notifications as read
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: All marked read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /notifications/{id}/read:
+    post:
+      operationId: markNotificationRead
+      tags: [notifications]
+      summary: Mark a single notification as read
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Marked read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /businesses/me/requests:
     get:
       operationId: getBusinessRequestFeed
@@ -1006,6 +1150,88 @@ components:
           type: number
         lng:
           type: number
+
+    ConversationResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        jobId:
+          type: string
+        otherPartyId:
+          type: string
+        otherPartyName:
+          type: string
+        otherPartyInitials:
+          type: string
+        serviceCategory:
+          type: string
+        lastMessage:
+          type: string
+          nullable: true
+        lastMessageAt:
+          type: string
+          nullable: true
+        unreadCount:
+          type: integer
+        isVerified:
+          type: boolean
+        createdAt:
+          type: string
+      required: [id, jobId, otherPartyId, otherPartyName, otherPartyInitials, serviceCategory, unreadCount, isVerified, createdAt]
+
+    ChatMessageResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        conversationId:
+          type: string
+        senderId:
+          type: string
+        senderRole:
+          type: string
+          enum: [customer, business]
+        body:
+          type: string
+        readAt:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+      required: [id, conversationId, senderId, senderRole, body, createdAt]
+
+    SendMessageRequest:
+      type: object
+      properties:
+        body:
+          type: string
+      required: [body]
+
+    NotificationResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum: [new_offer, offer_accepted, new_message, provider_arriving, job_completed, payment_received, job_update]
+        title:
+          type: string
+        body:
+          type: string
+        data:
+          type: object
+          nullable: true
+          additionalProperties: true
+        isRead:
+          type: boolean
+        readAt:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+      required: [id, type, title, body, isRead, createdAt]
 
     ServiceAnalysis:
       type: object

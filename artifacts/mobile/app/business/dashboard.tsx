@@ -12,6 +12,7 @@ import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import Svg, { Path, Line } from "react-native-svg";
 import { useBusiness } from "@/context/BusinessContext";
+import { useNotifications } from "@/context/NotificationContext";
 import BusinessBottomNav from "@/components/business/BusinessBottomNav";
 
 const DARK = {
@@ -166,9 +167,9 @@ export default function BusinessDashboard() {
     getWeeklyEarnings,
     getWeeklyChange,
     getMatchingRequests,
-    unreadNotificationCount,
     activeJobCount,
   } = useBusiness();
+  const { unreadCount: unreadNotificationCount } = useNotifications();
   const weeklyData = useMemo(() => getWeeklyEarnings(), [jobs]);
   const weeklyChange = useMemo(() => getWeeklyChange(), [jobs]);
   const matchingRequests = useMemo(() => getMatchingRequests([]), [getMatchingRequests]);

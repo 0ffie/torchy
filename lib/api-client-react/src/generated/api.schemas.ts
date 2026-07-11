@@ -250,6 +250,68 @@ export interface UpdateBusinessRequest {
   lng?: number;
 }
 
+export interface ConversationResponse {
+  id: string;
+  jobId: string;
+  otherPartyId: string;
+  otherPartyName: string;
+  otherPartyInitials: string;
+  serviceCategory: string;
+  lastMessage?: string | null;
+  lastMessageAt?: string | null;
+  unreadCount: number;
+  isVerified: boolean;
+  createdAt: string;
+}
+
+export type ChatMessageResponseSenderRole = typeof ChatMessageResponseSenderRole[keyof typeof ChatMessageResponseSenderRole];
+
+
+export const ChatMessageResponseSenderRole = {
+  customer: 'customer',
+  business: 'business',
+} as const;
+
+export interface ChatMessageResponse {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderRole: ChatMessageResponseSenderRole;
+  body: string;
+  readAt?: string | null;
+  createdAt: string;
+}
+
+export interface SendMessageRequest {
+  body: string;
+}
+
+export type NotificationResponseType = typeof NotificationResponseType[keyof typeof NotificationResponseType];
+
+
+export const NotificationResponseType = {
+  new_offer: 'new_offer',
+  offer_accepted: 'offer_accepted',
+  new_message: 'new_message',
+  provider_arriving: 'provider_arriving',
+  job_completed: 'job_completed',
+  payment_received: 'payment_received',
+  job_update: 'job_update',
+} as const;
+
+export type NotificationResponseData = { [key: string]: unknown } | null;
+
+export interface NotificationResponse {
+  id: string;
+  type: NotificationResponseType;
+  title: string;
+  body: string;
+  data?: NotificationResponseData;
+  isRead: boolean;
+  readAt?: string | null;
+  createdAt: string;
+}
+
 export type ServiceAnalysisUrgency = typeof ServiceAnalysisUrgency[keyof typeof ServiceAnalysisUrgency];
 
 

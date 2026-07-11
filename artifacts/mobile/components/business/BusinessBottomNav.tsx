@@ -4,7 +4,7 @@ import { Feather } from "@expo/vector-icons";
 import { useRouter, usePathname } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBusiness } from "@/context/BusinessContext";
-import { useTorchy } from "@/context/TorchyContext";
+import { useNotifications } from "@/context/NotificationContext";
 
 const DARK = {
   card: "#13213D",
@@ -16,6 +16,7 @@ const DARK = {
 const TABS = [
   { icon: "grid" as const, label: "Dashboard", path: "/business/dashboard" },
   { icon: "briefcase" as const, label: "Jobs", path: "/business/jobs" },
+  { icon: "message-circle" as const, label: "Messages", path: "/business/messages" },
   { icon: "dollar-sign" as const, label: "Earnings", path: "/business/earnings" },
   { icon: "user" as const, label: "Profile", path: "/business/business-profile" },
 ];
@@ -25,6 +26,7 @@ export default function BusinessBottomNav() {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { activeJobCount } = useBusiness();
+  const { unreadCount: unreadMsgCount } = useNotifications();
 
   return (
     <View style={[styles.container, { paddingBottom: insets.bottom > 0 ? insets.bottom : 12 }]}>
@@ -32,7 +34,12 @@ export default function BusinessBottomNav() {
       <View style={styles.row}>
         {TABS.map((tab) => {
           const active = pathname === tab.path || pathname.startsWith(tab.path + "/");
-          const badge = tab.label === "Jobs" && activeJobCount > 0 ? activeJobCount : 0;
+          const badge =
+            tab.label === "Jobs" && activeJobCount > 0
+              ? activeJobCount
+              : tab.label === "Messages" && unreadMsgCount > 0
+              ? unreadMsgCount
+              : 0;
           return (
             <Pressable
               key={tab.label}

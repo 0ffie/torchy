@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db, jobs, offers, serviceRequests, businesses, users } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middleware/requireAuth";
+import { createNotification } from "../lib/notifications";
 
 const router = Router();
 
@@ -185,6 +186,23 @@ router.patch("/jobs/:id/status", requireAuth, requireRole("business"), async (re
     const [offer] = await db.select().from(offers).where(eq(offers.id, updated!.offerId)).limit(1);
     const [request] = await db.select().from(serviceRequests).where(eq(serviceRequests.id, updated!.requestId)).limit(1);
     const [customer] = await db.select().from(users).where(eq(users.id, updated!.customerId)).limit(1);
+
+    const statusLabels: Record<string, string> = {
+      provider_on_the_way: "is on the way",
+      arrived: "has arrived",
+      in_progress: "has started work",
+      completed: "has completed the job",
+      cancelled: "has cancelled the job",
+    };
+    const label = statusLabels[dbStatus] ?? `updated job status to ${dbStatus}`;
+
+    await createNotification(
+      updated!.customerId,
+      dbStatus === "completed" ? "job_completed" : "job_update",
+      "Job update",
+      `${business.name} ${label}.`,
+      { jobId: id.toString() }
+    );
 
     res.json(await formatJob(updated!, offer ?? null, request ?? null, customer?.name ?? "Customer", business.name));
   } catch (err) {

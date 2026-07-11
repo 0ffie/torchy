@@ -6,6 +6,8 @@ import requestsRouter from "./requests";
 import offersRouter from "./offers";
 import jobsRouter from "./jobs";
 import businessesRouter from "./businesses";
+import messagesRouter from "./messages";
+import notificationsRouter from "./notificationsRouter";
 
 const router: IRouter = Router();
 
@@ -16,5 +18,7 @@ router.use(requestsRouter);
 router.use(offersRouter);
 router.use(jobsRouter);
 router.use(businessesRouter);
+router.use(messagesRouter);
+router.use(notificationsRouter);
 
 export default router;
