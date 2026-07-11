@@ -8,7 +8,24 @@ import { createNotification } from "../lib/notifications";
 const router = Router();
 
 const SendMessageSchema = z.object({
-  body: z.string().min(1).max(4000),
+  type: z.enum(["text", "image", "location"]).default("text"),
+  body: z.string().max(4000).optional(),
+  imageUrl: z.string().optional(),
+  location: z.object({
+    latitude: z.number(),
+    longitude: z.number(),
+    label: z.string().max(300),
+  }).optional(),
+}).superRefine((data, ctx) => {
+  if (data.type === "text" && (!data.body || data.body.trim().length === 0)) {
+    ctx.addIssue({ code: "custom", message: "Text messages require a body", path: ["body"] });
+  }
+  if (data.type === "image" && !data.imageUrl) {
+    ctx.addIssue({ code: "custom", message: "Image messages require imageUrl", path: ["imageUrl"] });
+  }
+  if (data.type === "location" && !data.location) {
+    ctx.addIssue({ code: "custom", message: "Location messages require location data", path: ["location"] });
+  }
 });
 
 async function resolveUserContext(userId: number, role: string): Promise<{ businessId: number | null; userId: number }> {
@@ -40,10 +57,22 @@ function formatMessage(msg: typeof chatMessages.$inferSelect) {
     conversationId: msg.conversationId.toString(),
     senderId: msg.senderId.toString(),
     senderRole: msg.senderRole,
+    type: msg.type,
     body: msg.body,
+    imageUrl: msg.imageUrl,
+    locationLat: msg.locationLat,
+    locationLng: msg.locationLng,
+    locationLabel: msg.locationLabel,
     readAt: msg.readAt?.toISOString() ?? null,
     createdAt: msg.createdAt.toISOString(),
   };
+}
+
+function lastMessageText(msg: typeof chatMessages.$inferSelect | undefined): string | null {
+  if (!msg) return null;
+  if (msg.type === "image") return "📷 Photo";
+  if (msg.type === "location") return "📍 Location";
+  return msg.body ?? "";
 }
 
 router.get("/conversations", requireAuth, async (req, res) => {
@@ -105,7 +134,7 @@ router.get("/conversations", requireAuth, async (req, res) => {
           otherPartyName: otherName,
           otherPartyInitials: initials,
           serviceCategory: requestRow?.category ?? "Service",
-          lastMessage: lastMsg?.body ?? null,
+          lastMessage: lastMessageText(lastMsg),
           lastMessageAt: lastMsg?.createdAt.toISOString() ?? null,
           unreadCount,
           isVerified: false,
@@ -126,7 +155,7 @@ router.get("/conversations", requireAuth, async (req, res) => {
 });
 
 router.get("/jobs/:jobId/messages", requireAuth, async (req, res) => {
-  const jobId = parseInt(req.params.jobId as string, 10);
+  const jobId = parseInt(req.params["jobId"] as string, 10);
   if (isNaN(jobId)) {
     res.status(400).json({ error: "Invalid job ID" });
     return;
@@ -175,7 +204,7 @@ router.get("/jobs/:jobId/messages", requireAuth, async (req, res) => {
 });
 
 router.post("/jobs/:jobId/messages", requireAuth, async (req, res) => {
-  const jobId = parseInt(req.params.jobId as string, 10);
+  const jobId = parseInt(req.params["jobId"] as string, 10);
   if (isNaN(jobId)) {
     res.status(400).json({ error: "Invalid job ID" });
     return;
@@ -205,38 +234,41 @@ router.post("/jobs/:jobId/messages", requireAuth, async (req, res) => {
 
     const conv = await getOrCreateConversation(jobId, job.customerId, job.businessId);
 
+    const { type, body, imageUrl, location } = parsed.data;
+
     const [inserted] = await db
       .insert(chatMessages)
       .values({
         conversationId: conv.id,
         senderId: req.user!.id,
         senderRole: req.user!.role as "customer" | "business",
-        body: parsed.data.body,
+        type,
+        body: body ?? null,
+        imageUrl: imageUrl ?? null,
+        locationLat: location ? location.latitude.toString() : null,
+        locationLng: location ? location.longitude.toString() : null,
+        locationLabel: location?.label ?? null,
       })
       .returning();
 
-    const recipientId = isCustomer ? null : job.customerId;
     const [senderInfo] = await db.select().from(users).where(eq(users.id, req.user!.id)).limit(1);
     const senderName = senderInfo?.name ?? (isCustomer ? "Customer" : "Provider");
 
+    const notifBody =
+      type === "image" ? `${senderName} sent you a photo.`
+      : type === "location" ? `${senderName} shared a location.`
+      : (body ?? "").slice(0, 100);
+
+    const notifTitle = `New message from ${senderName}`;
+    const notifData = { jobId: jobId.toString(), conversationId: conv.id.toString() };
+
+    const recipientId = isCustomer ? null : job.customerId;
     if (recipientId) {
-      await createNotification(
-        recipientId,
-        "new_message",
-        `New message from ${senderName}`,
-        parsed.data.body.slice(0, 100),
-        { jobId: jobId.toString(), conversationId: conv.id.toString() }
-      );
+      await createNotification(recipientId, "new_message", notifTitle, notifBody, notifData);
     } else {
       const [bizRow] = await db.select().from(businesses).where(eq(businesses.id, job.businessId)).limit(1);
       if (bizRow) {
-        await createNotification(
-          bizRow.ownerId,
-          "new_message",
-          `New message from ${senderName}`,
-          parsed.data.body.slice(0, 100),
-          { jobId: jobId.toString(), conversationId: conv.id.toString() }
-        );
+        await createNotification(bizRow.ownerId, "new_message", notifTitle, notifBody, notifData);
       }
     }
 

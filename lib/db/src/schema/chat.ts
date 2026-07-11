@@ -18,7 +18,12 @@ export const chatMessages = pgTable("chat_messages", {
   conversationId: integer("conversation_id").notNull().references(() => chatConversations.id, { onDelete: "cascade" }),
   senderId: integer("sender_id").notNull().references(() => users.id),
   senderRole: text("sender_role", { enum: ["customer", "business"] }).notNull(),
-  body: text("body").notNull(),
+  type: text("type", { enum: ["text", "image", "location"] }).notNull().default("text"),
+  body: text("body"),
+  imageUrl: text("image_url"),
+  locationLat: text("location_lat"),
+  locationLng: text("location_lng"),
+  locationLabel: text("location_label"),
   readAt: timestamp("read_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
