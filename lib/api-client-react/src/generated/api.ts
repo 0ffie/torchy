@@ -20,18 +20,36 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AcceptOfferResult,
   AnalyzeServiceRequest,
   AuthResponse,
+  BadRequestResponse,
+  BusinessProfileResponse,
+  ConflictResponse,
+  CreateBusinessRequest,
+  CreateOfferRequest,
+  CreateServiceRequest,
   ErrorResponse,
+  ForbiddenResponse,
   ForgotPasswordRequest,
+  GetBusinessRequestFeedParams,
   HealthStatus,
+  JobResponse,
   LoginRequest,
   LogoutOk,
   MessageResponse,
+  NotFoundResponse,
+  OfferResponse,
+  OkResponse,
   RefreshTokenRequest,
   RegisterRequest,
   ResetPasswordRequest,
-  ServiceAnalysis
+  ServiceAnalysis,
+  ServiceRequestResponse,
+  UnauthorizedResponse,
+  UpdateBusinessRequest,
+  UpdateJobStatusRequest,
+  UpdateServiceRequest
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -634,4 +652,1198 @@ export const useResetPassword = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getResetPasswordMutationOptions(options));
     }
+
+export const getCreateServiceRequestUrl = () => {
+
+
+
+
+  return `/api/requests`
+}
+
+/**
+ * @summary Create a new service request
+ */
+export const createServiceRequest = async (createServiceRequest: CreateServiceRequest, options?: RequestInit): Promise<ServiceRequestResponse> => {
+
+  return customFetch<ServiceRequestResponse>(getCreateServiceRequestUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createServiceRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateServiceRequestMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createServiceRequest>>, TError,{data: BodyType<CreateServiceRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createServiceRequest>>, TError,{data: BodyType<CreateServiceRequest>}, TContext> => {
+
+const mutationKey = ['createServiceRequest'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createServiceRequest>>, {data: BodyType<CreateServiceRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createServiceRequest(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateServiceRequestMutationResult = NonNullable<Awaited<ReturnType<typeof createServiceRequest>>>
+    export type CreateServiceRequestMutationBody = BodyType<CreateServiceRequest>
+    export type CreateServiceRequestMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse>
+
+    /**
+ * @summary Create a new service request
+ */
+export const useCreateServiceRequest = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createServiceRequest>>, TError,{data: BodyType<CreateServiceRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createServiceRequest>>,
+        TError,
+        {data: BodyType<CreateServiceRequest>},
+        TContext
+      > => {
+      return useMutation(getCreateServiceRequestMutationOptions(options));
+    }
+
+export const getListServiceRequestsUrl = () => {
+
+
+
+
+  return `/api/requests`
+}
+
+/**
+ * @summary Get customer's service requests
+ */
+export const listServiceRequests = async ( options?: RequestInit): Promise<ServiceRequestResponse[]> => {
+
+  return customFetch<ServiceRequestResponse[]>(getListServiceRequestsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListServiceRequestsQueryKey = () => {
+    return [
+    `/api/requests`
+    ] as const;
+    }
+
+
+export const getListServiceRequestsQueryOptions = <TData = Awaited<ReturnType<typeof listServiceRequests>>, TError = ErrorType<UnauthorizedResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listServiceRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListServiceRequestsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listServiceRequests>>> = ({ signal }) => listServiceRequests({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listServiceRequests>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListServiceRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof listServiceRequests>>>
+export type ListServiceRequestsQueryError = ErrorType<UnauthorizedResponse>
+
+
+/**
+ * @summary Get customer's service requests
+ */
+
+export function useListServiceRequests<TData = Awaited<ReturnType<typeof listServiceRequests>>, TError = ErrorType<UnauthorizedResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listServiceRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListServiceRequestsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetServiceRequestUrl = (id: string,) => {
+
+
+
+
+  return `/api/requests/${id}`
+}
+
+/**
+ * @summary Get a specific service request
+ */
+export const getServiceRequest = async (id: string, options?: RequestInit): Promise<ServiceRequestResponse> => {
+
+  return customFetch<ServiceRequestResponse>(getGetServiceRequestUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetServiceRequestQueryKey = (id: string,) => {
+    return [
+    `/api/requests/${id}`
+    ] as const;
+    }
+
+
+export const getGetServiceRequestQueryOptions = <TData = Awaited<ReturnType<typeof getServiceRequest>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse>>(id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getServiceRequest>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetServiceRequestQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getServiceRequest>>> = ({ signal }) => getServiceRequest(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getServiceRequest>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetServiceRequestQueryResult = NonNullable<Awaited<ReturnType<typeof getServiceRequest>>>
+export type GetServiceRequestQueryError = ErrorType<UnauthorizedResponse | NotFoundResponse>
+
+
+/**
+ * @summary Get a specific service request
+ */
+
+export function useGetServiceRequest<TData = Awaited<ReturnType<typeof getServiceRequest>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse>>(
+ id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getServiceRequest>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetServiceRequestQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateServiceRequestUrl = (id: string,) => {
+
+
+
+
+  return `/api/requests/${id}`
+}
+
+/**
+ * @summary Update a service request (e.g. store AI analysis)
+ */
+export const updateServiceRequest = async (id: string,
+    updateServiceRequest: UpdateServiceRequest, options?: RequestInit): Promise<ServiceRequestResponse> => {
+
+  return customFetch<ServiceRequestResponse>(getUpdateServiceRequestUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateServiceRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateServiceRequestMutationOptions = <TError = ErrorType<UnauthorizedResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateServiceRequest>>, TError,{id: string;data: BodyType<UpdateServiceRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateServiceRequest>>, TError,{id: string;data: BodyType<UpdateServiceRequest>}, TContext> => {
+
+const mutationKey = ['updateServiceRequest'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateServiceRequest>>, {id: string;data: BodyType<UpdateServiceRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateServiceRequest(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateServiceRequestMutationResult = NonNullable<Awaited<ReturnType<typeof updateServiceRequest>>>
+    export type UpdateServiceRequestMutationBody = BodyType<UpdateServiceRequest>
+    export type UpdateServiceRequestMutationError = ErrorType<UnauthorizedResponse | NotFoundResponse>
+
+    /**
+ * @summary Update a service request (e.g. store AI analysis)
+ */
+export const useUpdateServiceRequest = <TError = ErrorType<UnauthorizedResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateServiceRequest>>, TError,{id: string;data: BodyType<UpdateServiceRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateServiceRequest>>,
+        TError,
+        {id: string;data: BodyType<UpdateServiceRequest>},
+        TContext
+      > => {
+      return useMutation(getUpdateServiceRequestMutationOptions(options));
+    }
+
+export const getSubmitOfferUrl = (requestId: string,) => {
+
+
+
+
+  return `/api/requests/${requestId}/offers`
+}
+
+/**
+ * @summary Submit an offer for a service request (business only)
+ */
+export const submitOffer = async (requestId: string,
+    createOfferRequest: CreateOfferRequest, options?: RequestInit): Promise<OfferResponse> => {
+
+  return customFetch<OfferResponse>(getSubmitOfferUrl(requestId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createOfferRequest)
+  }
+);}
+
+
+
+
+
+export const getSubmitOfferMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitOffer>>, TError,{requestId: string;data: BodyType<CreateOfferRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof submitOffer>>, TError,{requestId: string;data: BodyType<CreateOfferRequest>}, TContext> => {
+
+const mutationKey = ['submitOffer'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof submitOffer>>, {requestId: string;data: BodyType<CreateOfferRequest>}> = (props) => {
+          const {requestId,data} = props ?? {};
+
+          return  submitOffer(requestId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SubmitOfferMutationResult = NonNullable<Awaited<ReturnType<typeof submitOffer>>>
+    export type SubmitOfferMutationBody = BodyType<CreateOfferRequest>
+    export type SubmitOfferMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse>
+
+    /**
+ * @summary Submit an offer for a service request (business only)
+ */
+export const useSubmitOffer = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitOffer>>, TError,{requestId: string;data: BodyType<CreateOfferRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof submitOffer>>,
+        TError,
+        {requestId: string;data: BodyType<CreateOfferRequest>},
+        TContext
+      > => {
+      return useMutation(getSubmitOfferMutationOptions(options));
+    }
+
+export const getListOffersUrl = (requestId: string,) => {
+
+
+
+
+  return `/api/requests/${requestId}/offers`
+}
+
+/**
+ * @summary Get offers for a service request
+ */
+export const listOffers = async (requestId: string, options?: RequestInit): Promise<OfferResponse[]> => {
+
+  return customFetch<OfferResponse[]>(getListOffersUrl(requestId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListOffersQueryKey = (requestId: string,) => {
+    return [
+    `/api/requests/${requestId}/offers`
+    ] as const;
+    }
+
+
+export const getListOffersQueryOptions = <TData = Awaited<ReturnType<typeof listOffers>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse>>(requestId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listOffers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListOffersQueryKey(requestId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listOffers>>> = ({ signal }) => listOffers(requestId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: requestId !== null && requestId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listOffers>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListOffersQueryResult = NonNullable<Awaited<ReturnType<typeof listOffers>>>
+export type ListOffersQueryError = ErrorType<UnauthorizedResponse | NotFoundResponse>
+
+
+/**
+ * @summary Get offers for a service request
+ */
+
+export function useListOffers<TData = Awaited<ReturnType<typeof listOffers>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse>>(
+ requestId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listOffers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListOffersQueryOptions(requestId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAcceptOfferUrl = (id: string,) => {
+
+
+
+
+  return `/api/offers/${id}/accept`
+}
+
+/**
+ * @summary Accept an offer and create a job
+ */
+export const acceptOffer = async (id: string, options?: RequestInit): Promise<AcceptOfferResult> => {
+
+  return customFetch<AcceptOfferResult>(getAcceptOfferUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getAcceptOfferMutationOptions = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptOffer>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acceptOffer>>, TError,{id: string}, TContext> => {
+
+const mutationKey = ['acceptOffer'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acceptOffer>>, {id: string}> = (props) => {
+          const {id} = props ?? {};
+
+          return  acceptOffer(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcceptOfferMutationResult = NonNullable<Awaited<ReturnType<typeof acceptOffer>>>
+
+    export type AcceptOfferMutationError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>
+
+    /**
+ * @summary Accept an offer and create a job
+ */
+export const useAcceptOffer = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptOffer>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof acceptOffer>>,
+        TError,
+        {id: string},
+        TContext
+      > => {
+      return useMutation(getAcceptOfferMutationOptions(options));
+    }
+
+export const getRejectOfferUrl = (id: string,) => {
+
+
+
+
+  return `/api/offers/${id}/reject`
+}
+
+/**
+ * @summary Reject a specific offer
+ */
+export const rejectOffer = async (id: string, options?: RequestInit): Promise<OkResponse> => {
+
+  return customFetch<OkResponse>(getRejectOfferUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRejectOfferMutationOptions = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectOffer>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof rejectOffer>>, TError,{id: string}, TContext> => {
+
+const mutationKey = ['rejectOffer'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof rejectOffer>>, {id: string}> = (props) => {
+          const {id} = props ?? {};
+
+          return  rejectOffer(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RejectOfferMutationResult = NonNullable<Awaited<ReturnType<typeof rejectOffer>>>
+
+    export type RejectOfferMutationError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>
+
+    /**
+ * @summary Reject a specific offer
+ */
+export const useRejectOffer = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectOffer>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof rejectOffer>>,
+        TError,
+        {id: string},
+        TContext
+      > => {
+      return useMutation(getRejectOfferMutationOptions(options));
+    }
+
+export const getGetBusinessOffersUrl = () => {
+
+
+
+
+  return `/api/businesses/me/offers`
+}
+
+/**
+ * @summary Get all offers submitted by the authenticated business
+ */
+export const getBusinessOffers = async ( options?: RequestInit): Promise<OfferResponse[]> => {
+
+  return customFetch<OfferResponse[]>(getGetBusinessOffersUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBusinessOffersQueryKey = () => {
+    return [
+    `/api/businesses/me/offers`
+    ] as const;
+    }
+
+
+export const getGetBusinessOffersQueryOptions = <TData = Awaited<ReturnType<typeof getBusinessOffers>>, TError = ErrorType<UnauthorizedResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBusinessOffers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBusinessOffersQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBusinessOffers>>> = ({ signal }) => getBusinessOffers({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBusinessOffers>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBusinessOffersQueryResult = NonNullable<Awaited<ReturnType<typeof getBusinessOffers>>>
+export type GetBusinessOffersQueryError = ErrorType<UnauthorizedResponse>
+
+
+/**
+ * @summary Get all offers submitted by the authenticated business
+ */
+
+export function useGetBusinessOffers<TData = Awaited<ReturnType<typeof getBusinessOffers>>, TError = ErrorType<UnauthorizedResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBusinessOffers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBusinessOffersQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListJobsUrl = () => {
+
+
+
+
+  return `/api/jobs`
+}
+
+/**
+ * @summary Get jobs for the authenticated user
+ */
+export const listJobs = async ( options?: RequestInit): Promise<JobResponse[]> => {
+
+  return customFetch<JobResponse[]>(getListJobsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListJobsQueryKey = () => {
+    return [
+    `/api/jobs`
+    ] as const;
+    }
+
+
+export const getListJobsQueryOptions = <TData = Awaited<ReturnType<typeof listJobs>>, TError = ErrorType<UnauthorizedResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListJobsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listJobs>>> = ({ signal }) => listJobs({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListJobsQueryResult = NonNullable<Awaited<ReturnType<typeof listJobs>>>
+export type ListJobsQueryError = ErrorType<UnauthorizedResponse>
+
+
+/**
+ * @summary Get jobs for the authenticated user
+ */
+
+export function useListJobs<TData = Awaited<ReturnType<typeof listJobs>>, TError = ErrorType<UnauthorizedResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListJobsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetJobUrl = (id: string,) => {
+
+
+
+
+  return `/api/jobs/${id}`
+}
+
+/**
+ * @summary Get a specific job
+ */
+export const getJob = async (id: string, options?: RequestInit): Promise<JobResponse> => {
+
+  return customFetch<JobResponse>(getGetJobUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetJobQueryKey = (id: string,) => {
+    return [
+    `/api/jobs/${id}`
+    ] as const;
+    }
+
+
+export const getGetJobQueryOptions = <TData = Awaited<ReturnType<typeof getJob>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>>(id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getJob>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetJobQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getJob>>> = ({ signal }) => getJob(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getJob>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetJobQueryResult = NonNullable<Awaited<ReturnType<typeof getJob>>>
+export type GetJobQueryError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>
+
+
+/**
+ * @summary Get a specific job
+ */
+
+export function useGetJob<TData = Awaited<ReturnType<typeof getJob>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>>(
+ id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getJob>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetJobQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateJobStatusUrl = (id: string,) => {
+
+
+
+
+  return `/api/jobs/${id}/status`
+}
+
+/**
+ * @summary Update job status (business only)
+ */
+export const updateJobStatus = async (id: string,
+    updateJobStatusRequest: UpdateJobStatusRequest, options?: RequestInit): Promise<JobResponse> => {
+
+  return customFetch<JobResponse>(getUpdateJobStatusUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateJobStatusRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateJobStatusMutationOptions = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateJobStatus>>, TError,{id: string;data: BodyType<UpdateJobStatusRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateJobStatus>>, TError,{id: string;data: BodyType<UpdateJobStatusRequest>}, TContext> => {
+
+const mutationKey = ['updateJobStatus'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateJobStatus>>, {id: string;data: BodyType<UpdateJobStatusRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateJobStatus(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateJobStatusMutationResult = NonNullable<Awaited<ReturnType<typeof updateJobStatus>>>
+    export type UpdateJobStatusMutationBody = BodyType<UpdateJobStatusRequest>
+    export type UpdateJobStatusMutationError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>
+
+    /**
+ * @summary Update job status (business only)
+ */
+export const useUpdateJobStatus = <TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateJobStatus>>, TError,{id: string;data: BodyType<UpdateJobStatusRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateJobStatus>>,
+        TError,
+        {id: string;data: BodyType<UpdateJobStatusRequest>},
+        TContext
+      > => {
+      return useMutation(getUpdateJobStatusMutationOptions(options));
+    }
+
+export const getGetBusinessProfileUrl = () => {
+
+
+
+
+  return `/api/businesses/me`
+}
+
+/**
+ * @summary Get the authenticated business profile
+ */
+export const getBusinessProfile = async ( options?: RequestInit): Promise<BusinessProfileResponse> => {
+
+  return customFetch<BusinessProfileResponse>(getGetBusinessProfileUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBusinessProfileQueryKey = () => {
+    return [
+    `/api/businesses/me`
+    ] as const;
+    }
+
+
+export const getGetBusinessProfileQueryOptions = <TData = Awaited<ReturnType<typeof getBusinessProfile>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBusinessProfile>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBusinessProfileQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBusinessProfile>>> = ({ signal }) => getBusinessProfile({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBusinessProfile>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBusinessProfileQueryResult = NonNullable<Awaited<ReturnType<typeof getBusinessProfile>>>
+export type GetBusinessProfileQueryError = ErrorType<UnauthorizedResponse | NotFoundResponse>
+
+
+/**
+ * @summary Get the authenticated business profile
+ */
+
+export function useGetBusinessProfile<TData = Awaited<ReturnType<typeof getBusinessProfile>>, TError = ErrorType<UnauthorizedResponse | NotFoundResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBusinessProfile>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBusinessProfileQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateBusinessProfileUrl = () => {
+
+
+
+
+  return `/api/businesses/me`
+}
+
+/**
+ * @summary Create a business profile
+ */
+export const createBusinessProfile = async (createBusinessRequest: CreateBusinessRequest, options?: RequestInit): Promise<BusinessProfileResponse> => {
+
+  return customFetch<BusinessProfileResponse>(getCreateBusinessProfileUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createBusinessRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateBusinessProfileMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBusinessProfile>>, TError,{data: BodyType<CreateBusinessRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createBusinessProfile>>, TError,{data: BodyType<CreateBusinessRequest>}, TContext> => {
+
+const mutationKey = ['createBusinessProfile'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createBusinessProfile>>, {data: BodyType<CreateBusinessRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createBusinessProfile(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateBusinessProfileMutationResult = NonNullable<Awaited<ReturnType<typeof createBusinessProfile>>>
+    export type CreateBusinessProfileMutationBody = BodyType<CreateBusinessRequest>
+    export type CreateBusinessProfileMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ConflictResponse>
+
+    /**
+ * @summary Create a business profile
+ */
+export const useCreateBusinessProfile = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBusinessProfile>>, TError,{data: BodyType<CreateBusinessRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createBusinessProfile>>,
+        TError,
+        {data: BodyType<CreateBusinessRequest>},
+        TContext
+      > => {
+      return useMutation(getCreateBusinessProfileMutationOptions(options));
+    }
+
+export const getUpdateBusinessProfileUrl = () => {
+
+
+
+
+  return `/api/businesses/me`
+}
+
+/**
+ * @summary Update business profile
+ */
+export const updateBusinessProfile = async (updateBusinessRequest: UpdateBusinessRequest, options?: RequestInit): Promise<BusinessProfileResponse> => {
+
+  return customFetch<BusinessProfileResponse>(getUpdateBusinessProfileUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateBusinessRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateBusinessProfileMutationOptions = <TError = ErrorType<UnauthorizedResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBusinessProfile>>, TError,{data: BodyType<UpdateBusinessRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateBusinessProfile>>, TError,{data: BodyType<UpdateBusinessRequest>}, TContext> => {
+
+const mutationKey = ['updateBusinessProfile'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateBusinessProfile>>, {data: BodyType<UpdateBusinessRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateBusinessProfile(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateBusinessProfileMutationResult = NonNullable<Awaited<ReturnType<typeof updateBusinessProfile>>>
+    export type UpdateBusinessProfileMutationBody = BodyType<UpdateBusinessRequest>
+    export type UpdateBusinessProfileMutationError = ErrorType<UnauthorizedResponse | NotFoundResponse>
+
+    /**
+ * @summary Update business profile
+ */
+export const useUpdateBusinessProfile = <TError = ErrorType<UnauthorizedResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateBusinessProfile>>, TError,{data: BodyType<UpdateBusinessRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateBusinessProfile>>,
+        TError,
+        {data: BodyType<UpdateBusinessRequest>},
+        TContext
+      > => {
+      return useMutation(getUpdateBusinessProfileMutationOptions(options));
+    }
+
+export const getGetBusinessRequestFeedUrl = (params?: GetBusinessRequestFeedParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/businesses/me/requests?${stringifiedParams}` : `/api/businesses/me/requests`
+}
+
+/**
+ * @summary Get open service requests matching the business's categories
+ */
+export const getBusinessRequestFeed = async (params?: GetBusinessRequestFeedParams, options?: RequestInit): Promise<ServiceRequestResponse[]> => {
+
+  return customFetch<ServiceRequestResponse[]>(getGetBusinessRequestFeedUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBusinessRequestFeedQueryKey = (params?: GetBusinessRequestFeedParams,) => {
+    return [
+    `/api/businesses/me/requests`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetBusinessRequestFeedQueryOptions = <TData = Awaited<ReturnType<typeof getBusinessRequestFeed>>, TError = ErrorType<UnauthorizedResponse>>(params?: GetBusinessRequestFeedParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBusinessRequestFeed>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBusinessRequestFeedQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBusinessRequestFeed>>> = ({ signal }) => getBusinessRequestFeed(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBusinessRequestFeed>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBusinessRequestFeedQueryResult = NonNullable<Awaited<ReturnType<typeof getBusinessRequestFeed>>>
+export type GetBusinessRequestFeedQueryError = ErrorType<UnauthorizedResponse>
+
+
+/**
+ * @summary Get open service requests matching the business's categories
+ */
+
+export function useGetBusinessRequestFeed<TData = Awaited<ReturnType<typeof getBusinessRequestFeed>>, TError = ErrorType<UnauthorizedResponse>>(
+ params?: GetBusinessRequestFeedParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBusinessRequestFeed>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBusinessRequestFeedQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 

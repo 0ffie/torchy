@@ -12,7 +12,6 @@ import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import Svg, { Path, Line } from "react-native-svg";
 import { useBusiness } from "@/context/BusinessContext";
-import { useTorchy } from "@/context/TorchyContext";
 import BusinessBottomNav from "@/components/business/BusinessBottomNav";
 
 const DARK = {
@@ -170,11 +169,9 @@ export default function BusinessDashboard() {
     unreadNotificationCount,
     activeJobCount,
   } = useBusiness();
-  const { requests } = useTorchy();
-
   const weeklyData = useMemo(() => getWeeklyEarnings(), [jobs]);
   const weeklyChange = useMemo(() => getWeeklyChange(), [jobs]);
-  const matchingRequests = useMemo(() => getMatchingRequests(requests), [requests, getMatchingRequests]);
+  const matchingRequests = useMemo(() => getMatchingRequests([]), [getMatchingRequests]);
 
   const pendingJobs = jobs.filter((j) => !["completed", "cancelled"].includes(j.status));
 

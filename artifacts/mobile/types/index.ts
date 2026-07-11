@@ -55,6 +55,7 @@ export interface MockJob {
   summary: string;
   requestId?: string;
   offerId?: string;
+  jobId?: string;
 }
 
 export interface MockMessage {

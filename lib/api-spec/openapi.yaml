@@ -197,7 +197,448 @@ paths:
               schema:
                 $ref: "#/components/schemas/MessageResponse"
 
+  /requests:
+    post:
+      operationId: createServiceRequest
+      tags: [requests]
+      summary: Create a new service request
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateServiceRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceRequestResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    get:
+      operationId: listServiceRequests
+      tags: [requests]
+      summary: Get customer's service requests
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: List of requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ServiceRequestResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /requests/{id}:
+    get:
+      operationId: getServiceRequest
+      tags: [requests]
+      summary: Get a specific service request
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceRequestResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: updateServiceRequest
+      tags: [requests]
+      summary: Update a service request (e.g. store AI analysis)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateServiceRequest"
+      responses:
+        "200":
+          description: Updated request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceRequestResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /requests/{requestId}/offers:
+    post:
+      operationId: submitOffer
+      tags: [offers]
+      summary: Submit an offer for a service request (business only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOfferRequest"
+      responses:
+        "201":
+          description: Offer submitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OfferResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    get:
+      operationId: listOffers
+      tags: [offers]
+      summary: Get offers for a service request
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Offers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OfferResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /offers/{id}/accept:
+    post:
+      operationId: acceptOffer
+      tags: [offers]
+      summary: Accept an offer and create a job
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Accepted offer and job created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AcceptOfferResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /offers/{id}/reject:
+    post:
+      operationId: rejectOffer
+      tags: [offers]
+      summary: Reject a specific offer
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /businesses/me/offers:
+    get:
+      operationId: getBusinessOffers
+      tags: [offers]
+      summary: Get all offers submitted by the authenticated business
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Business sent offers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OfferResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /jobs:
+    get:
+      operationId: listJobs
+      tags: [jobs]
+      summary: Get jobs for the authenticated user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Jobs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/JobResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /jobs/{id}:
+    get:
+      operationId: getJob
+      tags: [jobs]
+      summary: Get a specific job
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /jobs/{id}/status:
+    patch:
+      operationId: updateJobStatus
+      tags: [jobs]
+      summary: Update job status (business only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateJobStatusRequest"
+      responses:
+        "200":
+          description: Updated job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /businesses/me:
+    get:
+      operationId: getBusinessProfile
+      tags: [businesses]
+      summary: Get the authenticated business profile
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Business profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessProfileResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: createBusinessProfile
+      tags: [businesses]
+      summary: Create a business profile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateBusinessRequest"
+      responses:
+        "201":
+          description: Created business profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessProfileResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    patch:
+      operationId: updateBusinessProfile
+      tags: [businesses]
+      summary: Update business profile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateBusinessRequest"
+      responses:
+        "200":
+          description: Updated business profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessProfileResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /businesses/me/requests:
+    get:
+      operationId: getBusinessRequestFeed
+      tags: [businesses]
+      summary: Get open service requests matching the business's categories
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Matching requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ServiceRequestResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: Unauthorized
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: Forbidden
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Conflict:
+      description: Conflict
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
   schemas:
     HealthStatus:
       type: object
@@ -329,6 +770,242 @@ components:
         isVerified:
           type: boolean
       required: [id, businessName, price, etaMinutes, rating, reviewCount, message, isVerified]
+
+    OkResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+      required: [ok]
+
+    ServiceRequestResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        userMessage:
+          type: string
+        serviceType:
+          type: string
+        urgency:
+          type: string
+          enum: [low, medium, high, emergency]
+        summary:
+          type: string
+        followUpQuestion:
+          type: string
+          nullable: true
+        status:
+          type: string
+        offers:
+          type: array
+          items:
+            $ref: "#/components/schemas/OfferResponse"
+        acceptedOfferId:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+      required: [id, userMessage, serviceType, urgency, summary, status, offers, createdAt]
+
+    CreateServiceRequest:
+      type: object
+      properties:
+        description:
+          type: string
+        category:
+          type: string
+        urgency:
+          type: string
+          enum: [low, medium, high, emergency]
+        summary:
+          type: string
+        lat:
+          type: number
+        lng:
+          type: number
+        locationLabel:
+          type: string
+      required: [description]
+
+    UpdateServiceRequest:
+      type: object
+      properties:
+        category:
+          type: string
+        summary:
+          type: string
+        urgency:
+          type: string
+          enum: [low, medium, high, emergency]
+        status:
+          type: string
+
+    OfferResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        businessId:
+          type: string
+        businessName:
+          type: string
+        price:
+          type: number
+        currency:
+          type: string
+        etaMinutes:
+          type: integer
+        rating:
+          type: number
+        reviewCount:
+          type: integer
+        message:
+          type: string
+        isVerified:
+          type: boolean
+        services:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+      required: [id, businessId, businessName, price, currency, etaMinutes, rating, reviewCount, message, isVerified, createdAt]
+
+    CreateOfferRequest:
+      type: object
+      properties:
+        price:
+          type: number
+        etaMinutes:
+          type: integer
+        message:
+          type: string
+        includedServices:
+          type: array
+          items:
+            type: string
+        currency:
+          type: string
+      required: [price, etaMinutes, message]
+
+    AcceptOfferResult:
+      type: object
+      properties:
+        job:
+          $ref: "#/components/schemas/JobResponse"
+        acceptedOfferId:
+          type: string
+      required: [job, acceptedOfferId]
+
+    JobResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        requestId:
+          type: string
+        offerId:
+          type: string
+        customerId:
+          type: string
+        businessId:
+          type: string
+        customerName:
+          type: string
+        businessName:
+          type: string
+        title:
+          type: string
+        category:
+          type: string
+        price:
+          type: number
+        currency:
+          type: string
+        status:
+          type: string
+        isPaid:
+          type: boolean
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required: [id, requestId, offerId, customerId, businessId, customerName, title, category, price, currency, status, isPaid, createdAt, updatedAt]
+
+    UpdateJobStatusRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [pending, on_the_way, arrived, in_progress, completed, cancelled]
+      required: [status]
+
+    BusinessProfileResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        ownerId:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        categories:
+          type: array
+          items:
+            type: string
+        serviceRadiusKm:
+          type: number
+        lat:
+          type: number
+          nullable: true
+        lng:
+          type: number
+          nullable: true
+        createdAt:
+          type: string
+      required: [id, ownerId, name, description, categories, serviceRadiusKm, createdAt]
+
+    CreateBusinessRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        categories:
+          type: array
+          items:
+            type: string
+        serviceRadiusKm:
+          type: number
+        lat:
+          type: number
+        lng:
+          type: number
+      required: [name]
+
+    UpdateBusinessRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        categories:
+          type: array
+          items:
+            type: string
+        serviceRadiusKm:
+          type: number
+        lat:
+          type: number
+        lng:
+          type: number
 
     ServiceAnalysis:
       type: object

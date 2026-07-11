@@ -93,6 +93,163 @@ export interface BusinessOffer {
   isVerified: boolean;
 }
 
+export interface OkResponse {
+  ok: boolean;
+}
+
+export type ServiceRequestResponseUrgency = typeof ServiceRequestResponseUrgency[keyof typeof ServiceRequestResponseUrgency];
+
+
+export const ServiceRequestResponseUrgency = {
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+  emergency: 'emergency',
+} as const;
+
+export interface OfferResponse {
+  id: string;
+  businessId: string;
+  businessName: string;
+  price: number;
+  currency: string;
+  etaMinutes: number;
+  rating: number;
+  reviewCount: number;
+  message: string;
+  isVerified: boolean;
+  services?: string[];
+  status?: string;
+  createdAt: string;
+}
+
+export interface ServiceRequestResponse {
+  id: string;
+  userMessage: string;
+  serviceType: string;
+  urgency: ServiceRequestResponseUrgency;
+  summary: string;
+  followUpQuestion?: string | null;
+  status: string;
+  offers: OfferResponse[];
+  acceptedOfferId?: string | null;
+  createdAt: string;
+}
+
+export type CreateServiceRequestUrgency = typeof CreateServiceRequestUrgency[keyof typeof CreateServiceRequestUrgency];
+
+
+export const CreateServiceRequestUrgency = {
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+  emergency: 'emergency',
+} as const;
+
+export interface CreateServiceRequest {
+  description: string;
+  category?: string;
+  urgency?: CreateServiceRequestUrgency;
+  summary?: string;
+  lat?: number;
+  lng?: number;
+  locationLabel?: string;
+}
+
+export type UpdateServiceRequestUrgency = typeof UpdateServiceRequestUrgency[keyof typeof UpdateServiceRequestUrgency];
+
+
+export const UpdateServiceRequestUrgency = {
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+  emergency: 'emergency',
+} as const;
+
+export interface UpdateServiceRequest {
+  category?: string;
+  summary?: string;
+  urgency?: UpdateServiceRequestUrgency;
+  status?: string;
+}
+
+export interface CreateOfferRequest {
+  price: number;
+  etaMinutes: number;
+  message: string;
+  includedServices?: string[];
+  currency?: string;
+}
+
+export interface JobResponse {
+  id: string;
+  requestId: string;
+  offerId: string;
+  customerId: string;
+  businessId: string;
+  customerName: string;
+  businessName?: string;
+  title: string;
+  category: string;
+  price: number;
+  currency: string;
+  status: string;
+  isPaid: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AcceptOfferResult {
+  job: JobResponse;
+  acceptedOfferId: string;
+}
+
+export type UpdateJobStatusRequestStatus = typeof UpdateJobStatusRequestStatus[keyof typeof UpdateJobStatusRequestStatus];
+
+
+export const UpdateJobStatusRequestStatus = {
+  pending: 'pending',
+  on_the_way: 'on_the_way',
+  arrived: 'arrived',
+  in_progress: 'in_progress',
+  completed: 'completed',
+  cancelled: 'cancelled',
+} as const;
+
+export interface UpdateJobStatusRequest {
+  status: UpdateJobStatusRequestStatus;
+}
+
+export interface BusinessProfileResponse {
+  id: string;
+  ownerId: string;
+  name: string;
+  description: string;
+  categories: string[];
+  serviceRadiusKm: number;
+  lat?: number | null;
+  lng?: number | null;
+  createdAt: string;
+}
+
+export interface CreateBusinessRequest {
+  name: string;
+  description?: string;
+  categories?: string[];
+  serviceRadiusKm?: number;
+  lat?: number;
+  lng?: number;
+}
+
+export interface UpdateBusinessRequest {
+  name?: string;
+  description?: string;
+  categories?: string[];
+  serviceRadiusKm?: number;
+  lat?: number;
+  lng?: number;
+}
+
 export type ServiceAnalysisUrgency = typeof ServiceAnalysisUrgency[keyof typeof ServiceAnalysisUrgency];
 
 
@@ -110,4 +267,33 @@ export interface ServiceAnalysis {
   followUpQuestion?: string | null;
   offers: BusinessOffer[];
 }
+
+/**
+ * Bad request
+ */
+export type BadRequestResponse = ErrorResponse;
+
+/**
+ * Unauthorized
+ */
+export type UnauthorizedResponse = ErrorResponse;
+
+/**
+ * Forbidden
+ */
+export type ForbiddenResponse = ErrorResponse;
+
+/**
+ * Not found
+ */
+export type NotFoundResponse = ErrorResponse;
+
+/**
+ * Conflict
+ */
+export type ConflictResponse = ErrorResponse;
+
+export type GetBusinessRequestFeedParams = {
+category?: string;
+};
 

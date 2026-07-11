@@ -1,7 +1,15 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { useTorchy, ServiceRequest, BusinessOffer as TorchyOffer } from "./TorchyContext";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useAuth } from "./AuthContext";
+import { buildApiClient } from "@/lib/api";
+import type { ServiceRequest } from "./TorchyContext";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -10,18 +18,18 @@ export interface BusinessProfile {
   ownerId: string;
   name: string;
   description: string;
-  phone: string;
-  email: string;
   categories: string[];
   serviceRadiusKm: number;
-  city: string;
-  country: string;
-  currency: string;
-  isAvailable: boolean;
-  verificationStatus: "unverified" | "pending" | "verified";
-  rating: number;
-  reviewCount: number;
+  lat?: number | null;
+  lng?: number | null;
   createdAt: string;
+  phone?: string;
+  email?: string;
+  city?: string;
+  country?: string;
+  isAvailable?: boolean;
+  verificationStatus?: "unverified" | "pending" | "verified";
+  currency?: string;
 }
 
 export type JobStatus =
@@ -44,7 +52,7 @@ export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
 };
 
 export const VALID_NEXT_STATUSES: Record<JobStatus, JobStatus[]> = {
-  pending: ["scheduled", "on_the_way", "cancelled"],
+  pending: ["on_the_way", "cancelled"],
   scheduled: ["on_the_way", "cancelled"],
   on_the_way: ["arrived", "cancelled"],
   arrived: ["in_progress", "cancelled"],
@@ -59,6 +67,7 @@ export interface BusinessJob {
   requestId: string;
   offerId: string;
   customerName: string;
+  businessName?: string;
   title: string;
   category: string;
   price: number;
@@ -68,6 +77,7 @@ export interface BusinessJob {
   scheduledAt?: string;
   completedAt?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface SentOffer {
@@ -86,7 +96,12 @@ export interface SentOffer {
 export interface BusinessNotification {
   id: string;
   businessId: string;
-  type: "new_request" | "offer_accepted" | "new_message" | "payment_received" | "verification";
+  type:
+    | "new_request"
+    | "offer_accepted"
+    | "new_message"
+    | "payment_received"
+    | "verification";
   title: string;
   body: string;
   isRead: boolean;
@@ -101,16 +116,25 @@ interface BusinessContextValue {
   business: BusinessProfile | null;
   jobs: BusinessJob[];
   sentOffers: SentOffer[];
+  matchingRequests: ServiceRequest[];
   declinedRequestIds: Set<string>;
   notifications: BusinessNotification[];
   isLoading: boolean;
   createBusiness: (
-    data: Omit<BusinessProfile, "id" | "ownerId" | "verificationStatus" | "rating" | "reviewCount" | "createdAt">
+    data: Omit<
+      BusinessProfile,
+      "id" | "ownerId" | "createdAt"
+    >
   ) => Promise<void>;
   updateBusiness: (data: Partial<BusinessProfile>) => Promise<void>;
   sendOffer: (
     requestId: string,
-    offer: { price: number; arrivalMinutes: number; message: string; services: string[] },
+    offer: {
+      price: number;
+      arrivalMinutes: number;
+      message: string;
+      services: string[];
+    },
     requestTitle: string
   ) => Promise<void>;
   declineRequest: (requestId: string) => Promise<void>;
@@ -125,18 +149,16 @@ interface BusinessContextValue {
   unreadNotificationCount: number;
   activeJobCount: number;
   newRequestCount: (allRequests: ServiceRequest[]) => number;
+  refreshJobs: () => Promise<void>;
+  refreshMatchingRequests: () => Promise<void>;
 }
 
 const BusinessContext = createContext<BusinessContextValue | null>(null);
 
-// ─── Storage keys (per ownerId) ───────────────────────────────────────────────
+// ─── Storage keys ─────────────────────────────────────────────────────────────
 
-const OWNER_ID_KEY = "business_owner_id_v1";
-const PROFILE_KEY = (id: string) => `biz_profile_${id}`;
-const JOBS_KEY = (id: string) => `biz_jobs_${id}`;
-const SENT_OFFERS_KEY = (id: string) => `biz_sent_offers_${id}`;
-const DECLINED_KEY = (id: string) => `biz_declined_${id}`;
-const NOTIF_KEY = (id: string) => `biz_notifications_${id}`;
+const DECLINED_KEY = (id: string) => `biz_declined_api_${id}`;
+const NOTIF_KEY = (id: string) => `biz_notifications_api_${id}`;
 
 function genId() {
   return Date.now().toString(36) + Math.random().toString(36).substring(2, 9);
@@ -144,7 +166,7 @@ function genId() {
 
 function getWeekBounds(weeksAgo = 0): { start: Date; end: Date } {
   const now = new Date();
-  const day = now.getDay(); // 0=Sun
+  const day = now.getDay();
   const monday = new Date(now);
   monday.setDate(now.getDate() - ((day === 0 ? 7 : day) - 1) - weeksAgo * 7);
   monday.setHours(0, 0, 0, 0);
@@ -155,308 +177,249 @@ function getWeekBounds(weeksAgo = 0): { start: Date; end: Date } {
 }
 
 // ─── Provider ─────────────────────────────────────────────────────────────────
-// Must be placed INSIDE TorchyProvider so it can call useTorchy().
 
 export function BusinessProvider({ children }: { children: React.ReactNode }) {
-  const { requests, addOfferToRequest } = useTorchy();
-  const { accessToken } = useAuth();
-  const tokenRef = useRef(accessToken);
-  useEffect(() => { tokenRef.current = accessToken; }, [accessToken]);
+  const { accessToken, user } = useAuth();
+  const accessTokenRef = useRef(accessToken);
+  accessTokenRef.current = accessToken;
 
-  const [ownerId, setOwnerId] = useState<string | null>(null);
   const [business, setBusiness] = useState<BusinessProfile | null>(null);
   const [dbBusinessId, setDbBusinessId] = useState<number | null>(null);
   const [jobs, setJobs] = useState<BusinessJob[]>([]);
   const [sentOffers, setSentOffers] = useState<SentOffer[]>([]);
+  const [matchingRequests, setMatchingRequests] = useState<ServiceRequest[]>([]);
   const [declinedIds, setDeclinedIds] = useState<Set<string>>(new Set());
   const [notifications, setNotifications] = useState<BusinessNotification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const apiCall = useCallback(async (path: string, options?: RequestInit) => {
-    const token = tokenRef.current;
-    const res = await fetch(`/api${path}`, {
-      ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(options?.headers ?? {}),
-      },
-    });
-    if (!res.ok) throw new Error(await res.text());
-    return res.json();
+  const userIdKey = user?.id?.toString() ?? null;
+
+  const fetchBusiness = useCallback(async (token: string) => {
+    const api = buildApiClient(token);
+    try {
+      const biz = await api.get<BusinessProfile>("/businesses/me");
+      setBusiness(biz);
+      return biz;
+    } catch {
+      setBusiness(null);
+      return null;
+    }
   }, []);
 
-  // ── Bootstrap ──
+  const fetchJobs = useCallback(async (token: string) => {
+    const api = buildApiClient(token);
+    try {
+      const data = await api.get<BusinessJob[]>("/jobs");
+      setJobs(data);
+    } catch (_) {}
+  }, []);
+
+  const fetchMatchingRequests = useCallback(async (token: string) => {
+    const api = buildApiClient(token);
+    try {
+      const data = await api.get<ServiceRequest[]>("/businesses/me/requests");
+      const declined = declinedIds;
+      setMatchingRequests(data.filter((r) => !declined.has(r.id)));
+    } catch (_) {}
+  }, [declinedIds]);
+
+  const fetchSentOffers = useCallback(async (token: string) => {
+    const api = buildApiClient(token);
+    try {
+      const data = await api.get<SentOffer[]>("/businesses/me/offers");
+      setSentOffers(
+        data.map((o: any) => ({
+          id: o.id,
+          businessId: o.businessId,
+          requestId: o.requestId,
+          price: o.price,
+          currency: o.currency ?? "USD",
+          arrivalMinutes: o.etaMinutes ?? 30,
+          message: o.message,
+          services: o.services ?? [],
+          status: o.status === "rejected" ? "declined" : o.status,
+          createdAt: o.createdAt,
+        }))
+      );
+    } catch (_) {}
+  }, []);
+
   useEffect(() => {
+    if (!accessToken || user?.role !== "business") {
+      setBusiness(null);
+      setJobs([]);
+      setSentOffers([]);
+      setMatchingRequests([]);
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+
     (async () => {
-      try {
-        let id = await AsyncStorage.getItem(OWNER_ID_KEY);
-        if (!id) {
-          id = genId();
-          await AsyncStorage.setItem(OWNER_ID_KEY, id);
-        }
-        setOwnerId(id);
+      if (userIdKey) {
+        try {
+          const [decRaw, notifRaw] = await Promise.all([
+            AsyncStorage.getItem(DECLINED_KEY(userIdKey)),
+            AsyncStorage.getItem(NOTIF_KEY(userIdKey)),
+          ]);
+          if (decRaw) setDeclinedIds(new Set(JSON.parse(decRaw)));
+          if (notifRaw) setNotifications(JSON.parse(notifRaw));
+        } catch (_) {}
+      }
 
-        const [profRaw, jobsRaw, offersRaw, decRaw, notifRaw] = await Promise.all([
-          AsyncStorage.getItem(PROFILE_KEY(id)),
-          AsyncStorage.getItem(JOBS_KEY(id)),
-          AsyncStorage.getItem(SENT_OFFERS_KEY(id)),
-          AsyncStorage.getItem(DECLINED_KEY(id)),
-          AsyncStorage.getItem(NOTIF_KEY(id)),
-        ]);
-
-        if (profRaw) setBusiness(JSON.parse(profRaw));
-        if (jobsRaw) setJobs(JSON.parse(jobsRaw));
-        if (offersRaw) setSentOffers(JSON.parse(offersRaw));
-        if (decRaw) setDeclinedIds(new Set(JSON.parse(decRaw)));
-        if (notifRaw) setNotifications(JSON.parse(notifRaw));
-
-        // Try loading from DB (may fail if not authenticated yet)
-        if (tokenRef.current) {
-          try {
-            const { business: dbBiz } = await apiCall("/businesses/mine");
-            if (dbBiz) {
-              setDbBusinessId(dbBiz.id);
-              const ci = (dbBiz.contactInfo ?? {}) as Record<string, string>;
-              const mapped: BusinessProfile = {
-                id: String(dbBiz.id),
-                ownerId: String(dbBiz.ownerId),
-                name: dbBiz.name,
-                description: dbBiz.description ?? "",
-                phone: ci.phone ?? "",
-                email: ci.email ?? "",
-                categories: (dbBiz.categories ?? []) as string[],
-                serviceRadiusKm: dbBiz.serviceRadiusKm ?? 10,
-                city: ci.city ?? "",
-                country: ci.country ?? "",
-                currency: ci.currency ?? "USD",
-                isAvailable: true,
-                verificationStatus: "unverified",
-                rating: 0,
-                reviewCount: 0,
-                createdAt: dbBiz.createdAt,
-              };
-              setBusiness(mapped);
-              await AsyncStorage.setItem(PROFILE_KEY(id), JSON.stringify(mapped));
-            }
-          } catch {}
-        }
-      } catch (_) {}
+      await Promise.all([
+        fetchBusiness(accessToken),
+        fetchJobs(accessToken),
+        fetchSentOffers(accessToken),
+        fetchMatchingRequests(accessToken),
+      ]);
       setIsLoading(false);
     })();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [accessToken, user?.role, userIdKey]);
 
-  // ── Sync: accepted offers → jobs ──
   useEffect(() => {
-    if (!business || !ownerId || sentOffers.length === 0) return;
+    if (!accessToken || user?.role !== "business") return;
 
-    let jobsUpdated = false;
-    let newJobs: BusinessJob[] = [...jobs];
-    let newOffers: SentOffer[] = [...sentOffers];
-    let newNotifs: BusinessNotification[] = [...notifications];
+    const jobsInterval = setInterval(() => {
+      if (accessTokenRef.current) fetchJobs(accessTokenRef.current);
+    }, 10000);
 
-    requests.forEach((req) => {
-      if (!req.acceptedOfferId) return;
-      const sentOffer = newOffers.find(
-        (o) => o.id === req.acceptedOfferId && o.requestId === req.id && o.status === "pending"
-      );
-      if (!sentOffer) return;
-      if (newJobs.some((j) => j.offerId === sentOffer.id)) return;
+    const requestsInterval = setInterval(() => {
+      if (accessTokenRef.current) fetchMatchingRequests(accessTokenRef.current);
+    }, 10000);
 
-      const newJob: BusinessJob = {
-        id: genId(),
-        businessId: business.id,
-        requestId: req.id,
-        offerId: sentOffer.id,
-        customerName: "Customer",
-        title: req.summary || req.userMessage.substring(0, 60),
-        category: req.serviceType,
-        price: sentOffer.price,
-        currency: sentOffer.currency,
-        status: "pending",
-        isPaid: false,
-        createdAt: new Date().toISOString(),
-      };
-      newJobs = [...newJobs, newJob];
-      newOffers = newOffers.map((o) =>
-        o.id === sentOffer.id ? { ...o, status: "accepted" as const } : o
-      );
-      newNotifs = [
-        {
-          id: genId(),
-          businessId: business.id,
-          type: "offer_accepted",
-          title: "Offer Accepted!",
-          body: `Your offer for "${newJob.title}" was accepted.`,
-          isRead: false,
-          createdAt: new Date().toISOString(),
-          relatedId: newJob.id,
-        },
-        ...newNotifs,
-      ];
-      jobsUpdated = true;
-    });
+    return () => {
+      clearInterval(jobsInterval);
+      clearInterval(requestsInterval);
+    };
+  }, [accessToken, user?.role, fetchJobs, fetchMatchingRequests]);
 
-    if (jobsUpdated) {
-      setJobs(newJobs);
-      setSentOffers(newOffers);
-      setNotifications(newNotifs);
-      AsyncStorage.setItem(JOBS_KEY(ownerId), JSON.stringify(newJobs)).catch(() => {});
-      AsyncStorage.setItem(SENT_OFFERS_KEY(ownerId), JSON.stringify(newOffers)).catch(() => {});
-      AsyncStorage.setItem(NOTIF_KEY(ownerId), JSON.stringify(newNotifs)).catch(() => {});
-    }
-  }, [requests]); // eslint-disable-line react-hooks/exhaustive-deps
+  const refreshJobs = useCallback(async () => {
+    if (accessTokenRef.current) await fetchJobs(accessTokenRef.current);
+  }, [fetchJobs]);
+
+  const refreshMatchingRequests = useCallback(async () => {
+    if (accessTokenRef.current) await fetchMatchingRequests(accessTokenRef.current);
+  }, [fetchMatchingRequests]);
 
   const save = useCallback(async (key: string, data: unknown) => {
-    try { await AsyncStorage.setItem(key, JSON.stringify(data)); } catch (_) {}
+    try {
+      await AsyncStorage.setItem(key, JSON.stringify(data));
+    } catch (_) {}
   }, []);
 
-  // ── Actions ──
-
   const createBusiness = useCallback(
-    async (data: Omit<BusinessProfile, "id" | "ownerId" | "verificationStatus" | "rating" | "reviewCount" | "createdAt">) => {
-      if (!ownerId) return;
-
-      // Try to persist to DB first
-      let dbId: number | null = null;
-      try {
-        const { business: dbBiz } = await apiCall("/businesses", {
-          method: "POST",
-          body: JSON.stringify({
-            name: data.name,
-            description: data.description,
-            phone: data.phone,
-            email: data.email,
-            categories: data.categories,
-            serviceRadiusKm: data.serviceRadiusKm,
-            city: data.city,
-            country: data.country,
-            currency: data.currency,
-          }),
-        });
-        if (dbBiz?.id) {
-          dbId = dbBiz.id;
-          setDbBusinessId(dbId);
-        }
-      } catch {}
-
-      const profile: BusinessProfile = {
-        ...data,
-        id: dbId ? String(dbId) : genId(),
-        ownerId,
-        verificationStatus: "unverified",
-        rating: 0,
-        reviewCount: 0,
-        createdAt: new Date().toISOString(),
-      };
-      setBusiness(profile);
-      await save(PROFILE_KEY(ownerId), profile);
+    async (
+      data: Omit<BusinessProfile, "id" | "ownerId" | "createdAt">
+    ) => {
+      const token = accessTokenRef.current;
+      if (!token) return;
+      const api = buildApiClient(token);
+      const created = await api.post<BusinessProfile>("/businesses/me", {
+        name: data.name,
+        description: data.description,
+        categories: data.categories,
+        serviceRadiusKm: data.serviceRadiusKm,
+        lat: data.lat,
+        lng: data.lng,
+      });
+      setBusiness(created);
     },
-    [ownerId, save, apiCall]
+    []
   );
 
   const updateBusiness = useCallback(
     async (data: Partial<BusinessProfile>) => {
-      if (!business || !ownerId) return;
-      const updated = { ...business, ...data };
+      const token = accessTokenRef.current;
+      if (!token || !business) return;
+      const api = buildApiClient(token);
+      const updated = await api.patch<BusinessProfile>("/businesses/me", {
+        name: data.name,
+        description: data.description,
+        categories: data.categories,
+        serviceRadiusKm: data.serviceRadiusKm,
+        lat: data.lat,
+        lng: data.lng,
+      });
       setBusiness(updated);
-      await save(PROFILE_KEY(ownerId), updated);
     },
-    [business, ownerId, save]
+    [business]
   );
 
   const sendOffer = useCallback(
     async (
       requestId: string,
-      offerData: { price: number; arrivalMinutes: number; message: string; services: string[] },
-      requestTitle: string
+      offerData: {
+        price: number;
+        arrivalMinutes: number;
+        message: string;
+        services: string[];
+      },
+      _requestTitle: string
     ) => {
-      if (!business || !ownerId) return;
-      const offer: SentOffer = {
-        id: genId(),
+      const token = accessTokenRef.current;
+      if (!token || !business) return;
+      const api = buildApiClient(token);
+      const created = await api.post<any>(`/requests/${requestId}/offers`, {
+        price: offerData.price,
+        etaMinutes: offerData.arrivalMinutes,
+        message: offerData.message,
+        includedServices: offerData.services,
+        currency: "USD",
+      });
+
+      const newSentOffer: SentOffer = {
+        id: created.id,
         businessId: business.id,
         requestId,
         price: offerData.price,
-        currency: business.currency,
+        currency: "USD",
         arrivalMinutes: offerData.arrivalMinutes,
         message: offerData.message,
         services: offerData.services,
         status: "pending",
-        createdAt: new Date().toISOString(),
+        createdAt: created.createdAt ?? new Date().toISOString(),
       };
-      const nextOffers = [...sentOffers, offer];
-      setSentOffers(nextOffers);
-      await save(SENT_OFFERS_KEY(ownerId), nextOffers);
+      setSentOffers((prev) => [...prev, newSentOffer]);
 
-      // Surface the offer in the consumer's feed
-      addOfferToRequest(requestId, {
-        id: offer.id,
-        businessId: business.id,
-        businessName: business.name,
-        price: offer.price,
-        currency: business.currency,
-        etaMinutes: offer.arrivalMinutes,
-        rating: business.rating,
-        reviewCount: business.reviewCount,
-        message: offer.message,
-        isVerified: business.verificationStatus === "verified",
-        services: offer.services,
-        createdAt: offer.createdAt,
-      });
+      setMatchingRequests((prev) => prev.filter((r) => r.id !== requestId));
     },
-    [business, ownerId, sentOffers, save, addOfferToRequest]
+    [business]
   );
 
   const declineRequest = useCallback(
     async (requestId: string) => {
-      if (!ownerId) return;
       const next = new Set(declinedIds);
       next.add(requestId);
       setDeclinedIds(next);
-      await save(DECLINED_KEY(ownerId), Array.from(next));
+      setMatchingRequests((prev) => prev.filter((r) => r.id !== requestId));
+      if (userIdKey) {
+        await save(DECLINED_KEY(userIdKey), Array.from(next));
+      }
     },
-    [ownerId, declinedIds, save]
+    [declinedIds, userIdKey, save]
   );
 
   const updateJobStatus = useCallback(
     async (jobId: string, status: JobStatus) => {
-      if (!ownerId) return;
-
-      // Attempt to sync to DB if the jobId is numeric (DB-backed job)
-      const numericId = parseInt(jobId);
-      if (!isNaN(numericId)) {
-        try {
-          await apiCall(`/jobs/${numericId}/status`, {
-            method: "PATCH",
-            body: JSON.stringify({ status }),
-          });
-        } catch {}
-      }
-
-      const updated = jobs.map((j) => {
-        if (j.id !== jobId) return j;
-        const extra: Partial<BusinessJob> = {};
-        if (status === "completed") extra.completedAt = new Date().toISOString();
-        return { ...j, status, ...extra };
-      });
-      setJobs(updated);
-      await save(JOBS_KEY(ownerId), updated);
+      const token = accessTokenRef.current;
+      if (!token) return;
+      const api = buildApiClient(token);
+      const updated = await api.patch<BusinessJob>(`/jobs/${jobId}/status`, { status });
+      setJobs((prev) => prev.map((j) => (j.id === jobId ? updated : j)));
     },
-    [ownerId, jobs, save, apiCall]
+    []
   );
 
   const markJobPaid = useCallback(
     async (jobId: string) => {
-      if (!ownerId || !business) return;
-      const updated = jobs.map((j) => (j.id === jobId ? { ...j, isPaid: true } : j));
-      setJobs(updated);
-      await save(JOBS_KEY(ownerId), updated);
-
+      setJobs((prev) => prev.map((j) => (j.id === jobId ? { ...j, isPaid: true } : j)));
       const job = jobs.find((j) => j.id === jobId);
-      if (job) {
+      if (job && userIdKey) {
         const notif: BusinessNotification = {
           id: genId(),
-          businessId: business.id,
+          businessId: business?.id ?? "",
           type: "payment_received",
           title: "Payment Received",
           body: `${job.currency} ${job.price.toFixed(2)} received for "${job.title}".`,
@@ -466,55 +429,38 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         };
         const nextNotifs = [notif, ...notifications];
         setNotifications(nextNotifs);
-        await save(NOTIF_KEY(ownerId), nextNotifs);
+        await save(NOTIF_KEY(userIdKey), nextNotifs);
       }
     },
-    [ownerId, business, jobs, notifications, save]
+    [jobs, business, notifications, userIdKey, save]
   );
 
   const markNotificationRead = useCallback(
     async (id: string) => {
-      if (!ownerId) return;
-      const updated = notifications.map((n) => (n.id === id ? { ...n, isRead: true } : n));
+      const updated = notifications.map((n) =>
+        n.id === id ? { ...n, isRead: true } : n
+      );
       setNotifications(updated);
-      await save(NOTIF_KEY(ownerId), updated);
+      if (userIdKey) await save(NOTIF_KEY(userIdKey), updated);
     },
-    [ownerId, notifications, save]
+    [notifications, userIdKey, save]
   );
 
   const markAllNotificationsRead = useCallback(async () => {
-    if (!ownerId) return;
     const updated = notifications.map((n) => ({ ...n, isRead: true }));
     setNotifications(updated);
-    await save(NOTIF_KEY(ownerId), updated);
-  }, [ownerId, notifications, save]);
-
-  // ── Computed ──
+    if (userIdKey) await save(NOTIF_KEY(userIdKey), updated);
+  }, [notifications, userIdKey, save]);
 
   const getMatchingRequests = useCallback(
-    (allRequests: ServiceRequest[]): ServiceRequest[] => {
-      if (!business) return [];
-      const sentIds = new Set(sentOffers.map((o) => o.requestId));
-      return allRequests.filter((req) => {
-        if (declinedIds.has(req.id)) return false;
-        if (sentIds.has(req.id)) return false;
-        if (req.status !== "broadcasting" && req.status !== "receiving_offers") return false;
-        if (business.categories.length > 0) {
-          const matches = business.categories.some(
-            (cat) =>
-              req.serviceType.toLowerCase().includes(cat.toLowerCase()) ||
-              cat.toLowerCase().includes(req.serviceType.toLowerCase())
-          );
-          if (!matches) return false;
-        }
-        return true;
-      });
+    (_allRequests: ServiceRequest[]): ServiceRequest[] => {
+      return matchingRequests;
     },
-    [business, sentOffers, declinedIds]
+    [matchingRequests]
   );
 
   const getWeeklyEarnings = useCallback(() => {
-    const currency = business?.currency ?? "QAR";
+    const currency = "USD";
     const { start } = getWeekBounds(0);
     const paid = jobs.filter((j) => j.status === "completed" && j.isPaid);
     const byDay = [0, 1, 2, 3, 4, 5, 6].map((offset) => {
@@ -532,17 +478,23 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         .reduce((sum, j) => sum + j.price, 0);
     });
     return { total: byDay.reduce((a, b) => a + b, 0), byDay, currency };
-  }, [jobs, business]);
+  }, [jobs]);
 
   const getMonthlyEarnings = useCallback(() => {
-    const currency = business?.currency ?? "QAR";
+    const currency = "USD";
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
     const total = jobs
-      .filter((j) => j.status === "completed" && j.isPaid && j.completedAt && new Date(j.completedAt) >= monthStart)
+      .filter(
+        (j) =>
+          j.status === "completed" &&
+          j.isPaid &&
+          j.completedAt &&
+          new Date(j.completedAt) >= monthStart
+      )
       .reduce((sum, j) => sum + j.price, 0);
     return { total, currency };
-  }, [jobs, business]);
+  }, [jobs]);
 
   const getWeeklyChange = useCallback(() => {
     const curr = getWeeklyEarnings().total;
@@ -561,19 +513,22 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
   }, [jobs, getWeeklyEarnings]);
 
   const unreadNotificationCount = notifications.filter((n) => !n.isRead).length;
-  const activeJobCount = jobs.filter((j) => !["completed", "cancelled"].includes(j.status)).length;
+  const activeJobCount = jobs.filter(
+    (j) => !["completed", "cancelled"].includes(j.status)
+  ).length;
   const newRequestCount = useCallback(
-    (allRequests: ServiceRequest[]) => getMatchingRequests(allRequests).length,
-    [getMatchingRequests]
+    (_allRequests: ServiceRequest[]) => matchingRequests.length,
+    [matchingRequests]
   );
 
   return (
     <BusinessContext.Provider
       value={{
-        ownerId,
+        ownerId: user?.id?.toString() ?? null,
         business,
         jobs,
         sentOffers,
+        matchingRequests,
         declinedRequestIds: declinedIds,
         notifications,
         isLoading,
@@ -592,6 +547,8 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         unreadNotificationCount,
         activeJobCount,
         newRequestCount,
+        refreshJobs,
+        refreshMatchingRequests,
       }}
     >
       {children}
@@ -601,6 +558,6 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
 
 export function useBusiness() {
   const ctx = useContext(BusinessContext);
-  if (!ctx) throw new Error("useBusiness must be used inside BusinessProvider");
+  if (!ctx) throw new Error("useBusiness must be used within BusinessProvider");
   return ctx;
 }

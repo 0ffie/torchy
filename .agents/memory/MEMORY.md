@@ -1,8 +1,10 @@
 - [Torchy nav architecture](torchy-nav.md) — 5-tab layout with floating center button; stack routes for analysis/offers/offer-details/tracking/review/business-dashboard
-- [TorchyContext sendRequest](torchy-context.md) — sendRequest now returns Promise<string> (the requestId); callers navigate to /analysis?requestId=xxx after calling it
+- [TorchyContext sendRequest](torchy-context.md) — sendRequest returns Promise<string> (requestId); acceptOffer returns Promise<{jobId}|null>; callers navigate to /tracking with jobId param
 - [Feather icon names](feather-icons.md) — "droplet" not "droplets"; always verify feather icon names before using
-- [Business context architecture](business-context.md) — BusinessProvider must be inside TorchyProvider; uses stable ownerId UUID for per-device data isolation.
+- [Business context architecture](business-context.md) — BusinessProvider inside TorchyProvider inside AuthProvider; matchingRequests fetched from API, no longer derived from TorchyContext
 - [Expo Router typed routes](expo-router-typed-routes.md) — Tab routes like "/(tabs)/index" fail TS; use `"/" as any` to navigate to consumer root from business screens.
 - [i18n architecture](i18n-architecture.md) — I18nProvider wraps the whole tree (outermost in _layout.tsx); useI18n() returns {t, language, isRTL, setLanguage}; RTL via I18nManager.forceRTL; AsyncStorage-persisted.
 - [Speech recognition platform split](speech-recognition.md) — useSpeechRecognition.native.ts lazy-loads expo-speech-recognition with dynamic import (graceful Expo Go fallback); .ts uses window.SpeechRecognition for web preview.
 - [Business API routes](business-api.md) — Business/requests/offers/jobs routes live in artifacts/api-server/src/routes/; use requireAuth middleware; all DB IDs are integers matching Drizzle schema; zod/v4 path breaks esbuild — use `import { z } from "zod"`.
+- [API routes real DB](api-routes-real-db.md) — requests/offers/jobs/businesses routes call real Drizzle DB; all IDs stored as integers, returned as strings; status mappings between DB and mobile
+- [Orval codegen barrel fix](orval-codegen-barrel.md) — api-zod index.ts must use `export type *` for types to avoid collision with Zod schema consts; codegen script patches it with sed

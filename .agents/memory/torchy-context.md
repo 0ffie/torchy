@@ -1,17 +1,32 @@
 ---
-name: TorchyContext sendRequest return value
-description: sendRequest was changed to return the requestId string for navigation
+name: TorchyContext sendRequest + acceptOffer
+description: API contract for TorchyContext's main mutation functions (sendRequest, acceptOffer)
 ---
 
-## Change
-`sendRequest(userMessage: string): Promise<string>` — returns the generated requestId immediately (before API call completes). Callers must navigate to `/analysis?requestId=xxx` right after.
+## sendRequest(userMessage: string): Promise<string>
+Returns the real DB requestId (as string). Flow:
+1. POST /api/requests → gets `created.id`
+2. Sets `activeRequestId = created.id`
+3. Fire-and-forget: POST /api/ai/analyze → PATCH /api/requests/:id (stores analysis)
+4. Returns `created.id`
 
-**Why:** Screens need the requestId to pass as a URL param to the analysis screen. Previously returned void, which required using `activeRequestId` from context which had timing issues.
+Callers (analysis.tsx) navigate to `/analysis?requestId=xxx` after calling it.
 
-**How to apply:** Always `const rid = await sendRequest(text); router.push({ pathname: "/analysis", params: { requestId: rid } })`.
+## acceptOffer(requestId, offerId): Promise<{jobId: string} | null>
+Calls `POST /api/offers/:offerId/accept` which returns `{ job: { id }, acceptedOfferId }`.
+Returns `{ jobId: job.id }` (string) for callers to navigate to tracking.
 
-The request is optimistically created in state before the API call completes. The API call updates serviceType/urgency/summary/offers after completion.
+Callers (offer-details.tsx) navigate to `/tracking` with params `{ requestId, offerId, jobId }`.
+
+## updateRequestOffers(requestId, offers)
+Called by the offers screen polling loop every 5s. Updates the embedded `offers` array in the matching `ServiceRequest`.
+
+## refreshRequests()
+Reloads all requests from GET /api/requests. Used after auth state changes.
+
+**Why:** acceptOffer returning jobId eliminates the need for a second API call to find the job on the tracking screen.
 
 ## Storage keys
-- Requests: `torchy_requests_v2` (bumped from v1 due to schema change: added `in_progress`, `scheduled` statuses)
 - Messages: `torchy_messages_v2`
+- Conversations: `torchy_conversations_guest`
+- Requests: loaded from API on mount (not AsyncStorage)

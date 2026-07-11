@@ -15,7 +15,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useBusiness } from "@/context/BusinessContext";
-import { useTorchy } from "@/context/TorchyContext";
 
 const DARK = {
   bg: "#0B132B",
@@ -233,11 +232,10 @@ export default function RequestDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { requests } = useTorchy();
-  const { business, sendOffer, declineRequest } = useBusiness();
+  const { business, sendOffer, declineRequest, matchingRequests } = useBusiness();
   const [showOfferModal, setShowOfferModal] = useState(false);
 
-  const req = useMemo(() => requests.find((r) => r.id === id), [requests, id]);
+  const req = useMemo(() => matchingRequests.find((r) => r.id === id), [matchingRequests, id]);
 
   if (!req) {
     return (

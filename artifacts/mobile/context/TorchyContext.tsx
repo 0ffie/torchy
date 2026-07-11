@@ -4,8 +4,11 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
+import { useAuth } from "./AuthContext";
+import { buildApiClient } from "@/lib/api";
 
 export type Urgency = "low" | "medium" | "high" | "emergency";
 
@@ -21,6 +24,7 @@ export interface BusinessOffer {
   message: string;
   isVerified: boolean;
   services?: string[];
+  status?: string;
   createdAt?: string;
 }
 
@@ -31,7 +35,15 @@ export interface ServiceRequest {
   urgency: Urgency;
   summary: string;
   followUpQuestion: string | null;
-  status: "analyzing" | "broadcasting" | "receiving_offers" | "accepted" | "in_progress" | "completed" | "cancelled" | "scheduled";
+  status:
+    | "analyzing"
+    | "broadcasting"
+    | "receiving_offers"
+    | "accepted"
+    | "in_progress"
+    | "completed"
+    | "cancelled"
+    | "scheduled";
   offers: BusinessOffer[];
   acceptedOfferId?: string;
   createdAt: string;
@@ -76,7 +88,7 @@ interface TorchyContextValue {
   isAnalyzing: boolean;
   addMessage: (msg: Omit<ChatMessage, "id" | "createdAt">) => ChatMessage;
   sendRequest: (userMessage: string) => Promise<string>;
-  acceptOffer: (requestId: string, offerId: string) => void;
+  acceptOffer: (requestId: string, offerId: string) => Promise<{ jobId: string } | null>;
   cancelRequest: (requestId: string) => void;
   clearMessages: () => void;
   clearConversations: () => void;
@@ -84,12 +96,12 @@ interface TorchyContextValue {
   findOrCreateConversation: (params: FindOrCreateConversationParams) => Conversation;
   markConversationRead: (conversationId: string) => void;
   updateConversationMessage: (requestId: string, message: string) => void;
-  addOfferToRequest: (requestId: string, offer: BusinessOffer) => void;
+  updateRequestOffers: (requestId: string, offers: BusinessOffer[]) => void;
+  refreshRequests: () => Promise<void>;
 }
 
 const TorchyContext = createContext<TorchyContextValue | null>(null);
 
-const STORAGE_KEY = "torchy_requests_v2";
 const MESSAGES_KEY = "torchy_messages_v2";
 const CONVERSATIONS_KEY = "torchy_conversations_guest";
 
@@ -98,43 +110,55 @@ function generateId(): string {
 }
 
 export function TorchyProvider({ children }: { children: React.ReactNode }) {
+  const { accessToken } = useAuth();
+
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const accessTokenRef = useRef(accessToken);
+  accessTokenRef.current = accessToken;
 
   useEffect(() => {
     (async () => {
       try {
-        const [storedRequests, storedMessages, storedConversations] = await Promise.all([
-          AsyncStorage.getItem(STORAGE_KEY),
+        const [storedMessages, storedConversations] = await Promise.all([
           AsyncStorage.getItem(MESSAGES_KEY),
           AsyncStorage.getItem(CONVERSATIONS_KEY),
         ]);
-        if (storedRequests) {
-          const parsed: ServiceRequest[] = JSON.parse(storedRequests);
-          setRequests(parsed);
-          const active = parsed.find(
-            (r) => r.status === "broadcasting" || r.status === "receiving_offers"
-          );
-          if (active) setActiveRequestId(active.id);
-        }
-        if (storedMessages) {
-          setMessages(JSON.parse(storedMessages));
-        }
-        if (storedConversations) {
-          setConversations(JSON.parse(storedConversations));
-        }
+        if (storedMessages) setMessages(JSON.parse(storedMessages));
+        if (storedConversations) setConversations(JSON.parse(storedConversations));
       } catch (_) {}
     })();
   }, []);
 
-  const persistRequests = useCallback(async (reqs: ServiceRequest[]) => {
+  const loadRequests = useCallback(async (token: string) => {
+    const api = buildApiClient(token);
     try {
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(reqs));
+      const data = await api.get<ServiceRequest[]>("/requests");
+      setRequests(data);
+      const active = data.find(
+        (r) => r.status === "receiving_offers" || r.status === "broadcasting"
+      );
+      if (active) setActiveRequestId(active.id);
     } catch (_) {}
   }, []);
+
+  useEffect(() => {
+    if (accessToken) {
+      loadRequests(accessToken);
+    } else {
+      setRequests([]);
+      setActiveRequestId(null);
+    }
+  }, [accessToken, loadRequests]);
+
+  const refreshRequests = useCallback(async () => {
+    if (accessTokenRef.current) {
+      await loadRequests(accessTokenRef.current);
+    }
+  }, [loadRequests]);
 
   const persistMessages = useCallback(async (msgs: ChatMessage[]) => {
     try {
@@ -167,103 +191,86 @@ export function TorchyProvider({ children }: { children: React.ReactNode }) {
 
   const sendRequest = useCallback(
     async (userMessage: string): Promise<string> => {
-      const requestId = generateId();
-      if (isAnalyzing) return requestId;
+      const token = accessTokenRef.current;
+      if (!token) throw new Error("Not authenticated");
+      if (isAnalyzing) {
+        return activeRequestId ?? generateId();
+      }
       setIsAnalyzing(true);
 
-      const domain = process.env.EXPO_PUBLIC_DOMAIN;
-      const baseUrl = domain ? `https://${domain}` : "";
-
-      const newRequest: ServiceRequest = {
-        id: requestId,
-        userMessage,
-        serviceType: "General Service",
-        urgency: "medium",
-        summary: userMessage,
-        followUpQuestion: null,
-        status: "broadcasting",
-        offers: [],
-        createdAt: new Date().toISOString(),
-      };
-
-      setRequests((prev) => {
-        const updated = [newRequest, ...prev];
-        persistRequests(updated);
-        return updated;
-      });
-      setActiveRequestId(requestId);
+      const api = buildApiClient(token);
+      const baseUrl = process.env.EXPO_PUBLIC_DOMAIN
+        ? `https://${process.env.EXPO_PUBLIC_DOMAIN}`
+        : "";
 
       try {
-        const response = await fetch(`${baseUrl}/api/ai/analyze`, {
+        const created = await api.post<ServiceRequest>("/requests", {
+          description: userMessage,
+          category: "General Service",
+          urgency: "medium",
+        });
+
+        setRequests((prev) => [created, ...prev]);
+        setActiveRequestId(created.id);
+
+        fetch(`${baseUrl}/api/ai/analyze`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
           body: JSON.stringify({ message: userMessage }),
-        });
+        })
+          .then((r) => r.json())
+          .then(async (analysis) => {
+            const updated = await api.patch<ServiceRequest>(`/requests/${created.id}`, {
+              category: analysis.serviceType ?? "General Service",
+              summary: analysis.summary ?? userMessage,
+              urgency: analysis.urgency ?? "medium",
+              status: "receiving_offers",
+            });
+            setRequests((prev) =>
+              prev.map((r) => (r.id === created.id ? updated : r))
+            );
+          })
+          .catch(() => {});
 
-        if (!response.ok) throw new Error("Analysis failed");
-        const data = await response.json();
-
-        setRequests((prev) => {
-          const updated = prev.map((r) =>
-            r.id === requestId
-              ? {
-                  ...r,
-                  serviceType: data.serviceType ?? r.serviceType,
-                  urgency: data.urgency ?? r.urgency,
-                  summary: data.summary ?? r.summary,
-                  followUpQuestion: data.followUpQuestion ?? null,
-                  status: "receiving_offers" as const,
-                }
-              : r
-          );
-          persistRequests(updated);
-          return updated;
-        });
-      } catch (_) {
-        setRequests((prev) => {
-          const updated = prev.map((r) =>
-            r.id === requestId ? { ...r, status: "receiving_offers" as const } : r
-          );
-          persistRequests(updated);
-          return updated;
-        });
+        return created.id;
       } finally {
         setIsAnalyzing(false);
       }
-
-      return requestId;
     },
-    [isAnalyzing, persistRequests]
+    [isAnalyzing, activeRequestId]
   );
 
   const acceptOffer = useCallback(
-    (requestId: string, offerId: string) => {
-      setRequests((prev) => {
-        const updated = prev.map((r) =>
+    async (requestId: string, offerId: string): Promise<{ jobId: string } | null> => {
+      const token = accessTokenRef.current;
+      if (!token) throw new Error("Not authenticated");
+      const api = buildApiClient(token);
+      const result = await api.post<{ job: { id: string }; acceptedOfferId: string }>(
+        `/offers/${offerId}/accept`
+      );
+      setRequests((prev) =>
+        prev.map((r) =>
           r.id === requestId
             ? { ...r, status: "accepted" as const, acceptedOfferId: offerId }
             : r
-        );
-        persistRequests(updated);
-        return updated;
-      });
+        )
+      );
+      return { jobId: result.job.id };
     },
-    [persistRequests]
+    []
   );
 
-  const cancelRequest = useCallback(
-    (requestId: string) => {
-      setRequests((prev) => {
-        const updated = prev.map((r) =>
-          r.id === requestId ? { ...r, status: "cancelled" as const } : r
-        );
-        persistRequests(updated);
-        return updated;
-      });
-      if (activeRequestId === requestId) setActiveRequestId(null);
-    },
-    [activeRequestId, persistRequests]
-  );
+  const cancelRequest = useCallback((requestId: string) => {
+    setRequests((prev) =>
+      prev.map((r) =>
+        r.id === requestId ? { ...r, status: "cancelled" as const } : r
+      )
+    );
+    if (activeRequestId === requestId) setActiveRequestId(null);
+  }, [activeRequestId]);
 
   const clearMessages = useCallback(() => {
     setMessages([]);
@@ -295,7 +302,12 @@ export function TorchyProvider({ children }: { children: React.ReactNode }) {
           id: generateId(),
           providerId: offerId,
           providerName,
-          providerInitials: providerName.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase(),
+          providerInitials: providerName
+            .split(" ")
+            .map((w) => w[0])
+            .slice(0, 2)
+            .join("")
+            .toUpperCase(),
           serviceCategory: serviceType,
           requestId,
           lastMessage: undefined,
@@ -328,17 +340,13 @@ export function TorchyProvider({ children }: { children: React.ReactNode }) {
     [persistConversations]
   );
 
-  const addOfferToRequest = useCallback(
-    (requestId: string, offer: BusinessOffer) => {
-      setRequests((prev) => {
-        const updated = prev.map((r) =>
-          r.id === requestId ? { ...r, offers: [...r.offers, offer] } : r
-        );
-        persistRequests(updated);
-        return updated;
-      });
+  const updateRequestOffers = useCallback(
+    (requestId: string, newOffers: BusinessOffer[]) => {
+      setRequests((prev) =>
+        prev.map((r) => (r.id === requestId ? { ...r, offers: newOffers } : r))
+      );
     },
-    [persistRequests]
+    []
   );
 
   const updateConversationMessage = useCallback(
@@ -346,7 +354,11 @@ export function TorchyProvider({ children }: { children: React.ReactNode }) {
       setConversations((prev) => {
         const updated = prev.map((c) =>
           c.requestId === requestId
-            ? { ...c, lastMessage: message, lastMessageAt: new Date().toISOString() }
+            ? {
+                ...c,
+                lastMessage: message,
+                lastMessageAt: new Date().toISOString(),
+              }
             : c
         );
         persistConversations(updated);
@@ -374,7 +386,8 @@ export function TorchyProvider({ children }: { children: React.ReactNode }) {
         findOrCreateConversation,
         markConversationRead,
         updateConversationMessage,
-        addOfferToRequest,
+        updateRequestOffers,
+        refreshRequests,
       }}
     >
       {children}

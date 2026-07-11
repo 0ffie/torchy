@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -13,6 +13,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTorchy } from "@/context/TorchyContext";
+import { useAuth } from "@/context/AuthContext";
+import { buildApiClient } from "@/lib/api";
 import { MapPlaceholder } from "@/components/maps/MapPlaceholder";
 import Colors from "@/constants/colors";
 import type { ChatEntry } from "@/types";
@@ -25,41 +27,77 @@ const STATUS_STEPS = [
   "Job completed",
 ];
 
+const JOB_STATUS_TO_STEP: Record<string, number> = {
+  waiting: 0,
+  pending: 0,
+  accepted: 0,
+  provider_on_the_way: 1,
+  on_the_way: 1,
+  arrived: 2,
+  in_progress: 3,
+  completed: 4,
+  cancelled: 0,
+};
+
+interface JobData {
+  id: string;
+  status: string;
+  price: number;
+  currency: string;
+  category: string;
+  title: string;
+  businessName?: string;
+}
+
 export default function TrackingScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { offerId, requestId } = useLocalSearchParams<{ offerId: string; requestId: string }>();
+  const { offerId, requestId, jobId } = useLocalSearchParams<{
+    offerId: string;
+    requestId: string;
+    jobId: string;
+  }>();
   const { requests, updateConversationMessage } = useTorchy();
+  const { accessToken } = useAuth();
 
-  const [etaMinutes, setEtaMinutes] = useState(0);
-  const [currentStep, setCurrentStep] = useState(1);
+  const [jobData, setJobData] = useState<JobData | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatEntry[]>([]);
   const [inputText, setInputText] = useState("");
-
   const scrollRef = useRef<ScrollView>(null);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const liveRequest = requests.find((r) => r.id === requestId);
   const liveOffer = liveRequest?.offers.find((o) => o.id === offerId);
-  const providerName = liveOffer?.businessName ?? "Provider";
+  const providerName = jobData?.businessName ?? liveOffer?.businessName ?? "Provider";
+  const etaMinutes = liveOffer?.etaMinutes ?? 0;
 
-  // Seed ETA from the real offer, then count down as a live UI indicator
-  const initialEta = liveOffer?.etaMinutes ?? 0;
+  const currentStep = jobData
+    ? (JOB_STATUS_TO_STEP[jobData.status] ?? 0)
+    : 0;
+
+  const fetchJob = useCallback(async () => {
+    if (!accessToken || !jobId) return;
+    const api = buildApiClient(accessToken);
+    try {
+      const job = await api.get<JobData>(`/jobs/${jobId}`);
+      setJobData(job);
+    } catch (_) {}
+  }, [accessToken, jobId]);
 
   useEffect(() => {
-    if (initialEta <= 0) return;
-    setEtaMinutes(initialEta);
-    const interval = setInterval(() => {
-      setEtaMinutes((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          setCurrentStep(2);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 60000); // decrement every real minute
-    return () => clearInterval(interval);
-  }, [initialEta]);
+    if (!jobId) return;
+    fetchJob();
+    intervalRef.current = setInterval(fetchJob, 5000);
+    return () => {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    };
+  }, [jobId, fetchJob]);
+
+  useEffect(() => {
+    if (jobData?.status === "completed" || jobData?.status === "cancelled") {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    }
+  }, [jobData?.status]);
 
   const sendMessage = () => {
     const text = inputText.trim();
@@ -68,7 +106,10 @@ export default function TrackingScreen() {
       id: Date.now().toString(),
       role: "user",
       content: text,
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      timestamp: new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
     };
     setChatMessages((prev) => [...prev, newMsg]);
     setInputText("");
@@ -89,9 +130,16 @@ export default function TrackingScreen() {
         </Pressable>
         <View style={styles.headerInfo}>
           <Text style={styles.headerTitle}>Job in Progress</Text>
-          <Text style={styles.headerSub}>{providerName}{liveRequest?.serviceType ? ` · ${liveRequest.serviceType}` : ""}</Text>
+          <Text style={styles.headerSub}>
+            {providerName}
+            {(jobData?.category || liveRequest?.serviceType)
+              ? ` · ${jobData?.category ?? liveRequest?.serviceType}`
+              : ""}
+          </Text>
         </View>
-        <Pressable style={[styles.callBtn, { backgroundColor: Colors.light.primary + "15" }]}>
+        <Pressable
+          style={[styles.callBtn, { backgroundColor: Colors.light.primary + "15" }]}
+        >
           <Feather name="phone" size={18} color={Colors.light.primary} />
         </Pressable>
       </View>
@@ -99,22 +147,38 @@ export default function TrackingScreen() {
       <ScrollView
         ref={scrollRef}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 100 }]}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: insets.bottom + 100 },
+        ]}
       >
         {/* ETA card */}
         <View style={styles.etaCard}>
           <View style={styles.etaLeft}>
             <Text style={styles.etaLabel}>Estimated arrival</Text>
-            <Text style={styles.etaValue}>{etaMinutes > 0 ? `${etaMinutes} min` : "Arrived"}</Text>
+            <Text style={styles.etaValue}>
+              {etaMinutes > 0 ? `${etaMinutes} min` : "Arrived"}
+            </Text>
           </View>
-          <View style={[styles.etaStatusBadge, { backgroundColor: Colors.light.primary + "15" }]}>
+          <View
+            style={[
+              styles.etaStatusBadge,
+              { backgroundColor: Colors.light.primary + "15" },
+            ]}
+          >
             <View style={[styles.dot, { backgroundColor: Colors.light.primary }]} />
-            <Text style={[styles.etaStatus, { color: Colors.light.primary }]}>En Route</Text>
+            <Text style={[styles.etaStatus, { color: Colors.light.primary }]}>
+              {currentStep >= 2 ? "Arrived" : currentStep >= 1 ? "En Route" : "Accepted"}
+            </Text>
           </View>
         </View>
 
         {/* Map */}
-        <MapPlaceholder height={200} showRoute label={`${providerName} is on the way`} />
+        <MapPlaceholder
+          height={200}
+          showRoute
+          label={`${providerName} is on the way`}
+        />
 
         {/* Status timeline */}
         <View style={styles.timeline}>
@@ -122,21 +186,38 @@ export default function TrackingScreen() {
           {STATUS_STEPS.map((s, i) => (
             <View key={i} style={styles.timelineRow}>
               <View style={styles.timelineLeft}>
-                <View style={[
-                  styles.timelineDot,
-                  i < currentStep && { backgroundColor: Colors.light.success },
-                  i === currentStep && { backgroundColor: Colors.light.primary },
-                  i > currentStep && { backgroundColor: Colors.light.border },
-                ]} />
+                <View
+                  style={[
+                    styles.timelineDot,
+                    i < currentStep && { backgroundColor: Colors.light.success },
+                    i === currentStep && { backgroundColor: Colors.light.primary },
+                    i > currentStep && { backgroundColor: Colors.light.border },
+                  ]}
+                />
                 {i < STATUS_STEPS.length - 1 && (
-                  <View style={[styles.timelineLine, { backgroundColor: i < currentStep ? Colors.light.success : Colors.light.border }]} />
+                  <View
+                    style={[
+                      styles.timelineLine,
+                      {
+                        backgroundColor:
+                          i < currentStep
+                            ? Colors.light.success
+                            : Colors.light.border,
+                      },
+                    ]}
+                  />
                 )}
               </View>
-              <Text style={[
-                styles.timelineLabel,
-                i < currentStep && { color: Colors.light.success },
-                i === currentStep && { color: Colors.light.primary, fontFamily: "Inter_600SemiBold" },
-              ]}>
+              <Text
+                style={[
+                  styles.timelineLabel,
+                  i < currentStep && { color: Colors.light.success },
+                  i === currentStep && {
+                    color: Colors.light.primary,
+                    fontFamily: "Inter_600SemiBold",
+                  },
+                ]}
+              >
                 {s}
               </Text>
             </View>
@@ -154,10 +235,14 @@ export default function TrackingScreen() {
                 msg.role === "user" ? styles.bubbleUser : styles.bubbleProvider,
               ]}
             >
-              <Text style={[
-                styles.bubbleText,
-                msg.role === "user" ? styles.bubbleTextUser : styles.bubbleTextProvider,
-              ]}>
+              <Text
+                style={[
+                  styles.bubbleText,
+                  msg.role === "user"
+                    ? styles.bubbleTextUser
+                    : styles.bubbleTextProvider,
+                ]}
+              >
                 {msg.content}
               </Text>
               <Text style={styles.bubbleTime}>{msg.timestamp}</Text>
@@ -167,7 +252,12 @@ export default function TrackingScreen() {
       </ScrollView>
 
       {/* Chat input */}
-      <View style={[styles.inputBar, { paddingBottom: insets.bottom > 0 ? insets.bottom : 12 }]}>
+      <View
+        style={[
+          styles.inputBar,
+          { paddingBottom: insets.bottom > 0 ? insets.bottom : 12 },
+        ]}
+      >
         <View style={styles.inputRow}>
           <TextInput
             style={styles.input}
@@ -181,17 +271,31 @@ export default function TrackingScreen() {
           <Pressable
             onPress={sendMessage}
             disabled={!inputText.trim()}
-            style={[styles.sendBtn, { backgroundColor: inputText.trim() ? Colors.light.primary : Colors.light.border }]}
+            style={[
+              styles.sendBtn,
+              {
+                backgroundColor: inputText.trim()
+                  ? Colors.light.primary
+                  : Colors.light.border,
+              },
+            ]}
           >
             <Feather name="arrow-up" size={16} color="#fff" />
           </Pressable>
         </View>
         <Pressable
-          onPress={() => router.push({ pathname: "/review", params: { requestId, offerId } })}
+          onPress={() =>
+            router.push({
+              pathname: "/review",
+              params: { requestId, offerId },
+            })
+          }
           style={({ pressed }) => [styles.completeBtn, { opacity: pressed ? 0.85 : 1 }]}
         >
           <Feather name="check-circle" size={16} color={Colors.light.success} />
-          <Text style={[styles.completeBtnText, { color: Colors.light.success }]}>Mark Job Complete</Text>
+          <Text style={[styles.completeBtnText, { color: Colors.light.success }]}>
+            Mark Job Complete
+          </Text>
         </Pressable>
       </View>
     </KeyboardAvoidingView>
@@ -199,10 +303,7 @@ export default function TrackingScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.light.background,
-  },
+  container: { flex: 1, backgroundColor: Colors.light.background },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -224,10 +325,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.light.border,
   },
-  headerInfo: {
-    flex: 1,
-    gap: 2,
-  },
+  headerInfo: { flex: 1, gap: 2 },
   headerTitle: {
     fontSize: 17,
     fontFamily: "Inter_700Bold",
@@ -245,10 +343,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  scrollContent: {
-    padding: 16,
-    gap: 16,
-  },
+  scrollContent: { padding: 16, gap: 16 },
   etaCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -259,9 +354,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.light.border,
   },
-  etaLeft: {
-    gap: 2,
-  },
+  etaLeft: { gap: 2 },
   etaLabel: {
     fontSize: 12,
     fontFamily: "Inter_400Regular",
@@ -280,15 +373,8 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 100,
   },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  etaStatus: {
-    fontSize: 13,
-    fontFamily: "Inter_600SemiBold",
-  },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  etaStatus: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
   timeline: {
     backgroundColor: Colors.light.card,
     borderRadius: 16,
@@ -308,10 +394,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: 12,
   },
-  timelineLeft: {
-    alignItems: "center",
-    width: 16,
-  },
+  timelineLeft: { alignItems: "center", width: 16 },
   timelineDot: {
     width: 14,
     height: 14,
@@ -330,9 +413,7 @@ const styles = StyleSheet.create({
     paddingTop: 1,
     paddingBottom: 16,
   },
-  chatSection: {
-    gap: 10,
-  },
+  chatSection: { gap: 10 },
   chatTitle: {
     fontSize: 15,
     fontFamily: "Inter_700Bold",
@@ -362,12 +443,8 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     lineHeight: 20,
   },
-  bubbleTextProvider: {
-    color: Colors.light.navy,
-  },
-  bubbleTextUser: {
-    color: "#fff",
-  },
+  bubbleTextProvider: { color: Colors.light.navy },
+  bubbleTextUser: { color: "#fff" },
   bubbleTime: {
     fontSize: 10,
     fontFamily: "Inter_400Regular",
@@ -417,8 +494,5 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 8,
   },
-  completeBtnText: {
-    fontSize: 13,
-    fontFamily: "Inter_500Medium",
-  },
+  completeBtnText: { fontSize: 13, fontFamily: "Inter_500Medium" },
 });

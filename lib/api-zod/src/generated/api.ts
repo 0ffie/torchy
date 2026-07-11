@@ -148,3 +148,453 @@ export const ResetPasswordResponse = zod.object({
 })
 
 
+/**
+ * @summary Create a new service request
+ */
+export const CreateServiceRequestBody = zod.object({
+  "description": zod.string(),
+  "category": zod.string().optional(),
+  "urgency": zod.enum(['low', 'medium', 'high', 'emergency']).optional(),
+  "summary": zod.string().optional(),
+  "lat": zod.number().optional(),
+  "lng": zod.number().optional(),
+  "locationLabel": zod.string().optional()
+})
+
+export const CreateServiceRequestResponse = zod.object({
+  "id": zod.string(),
+  "userMessage": zod.string(),
+  "serviceType": zod.string(),
+  "urgency": zod.enum(['low', 'medium', 'high', 'emergency']),
+  "summary": zod.string(),
+  "followUpQuestion": zod.string().nullish(),
+  "status": zod.string(),
+  "offers": zod.array(zod.object({
+  "id": zod.string(),
+  "businessId": zod.string(),
+  "businessName": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "etaMinutes": zod.number(),
+  "rating": zod.number(),
+  "reviewCount": zod.number(),
+  "message": zod.string(),
+  "isVerified": zod.boolean(),
+  "services": zod.array(zod.string()).optional(),
+  "status": zod.string().optional(),
+  "createdAt": zod.string()
+})),
+  "acceptedOfferId": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Get customer's service requests
+ */
+export const ListServiceRequestsResponseItem = zod.object({
+  "id": zod.string(),
+  "userMessage": zod.string(),
+  "serviceType": zod.string(),
+  "urgency": zod.enum(['low', 'medium', 'high', 'emergency']),
+  "summary": zod.string(),
+  "followUpQuestion": zod.string().nullish(),
+  "status": zod.string(),
+  "offers": zod.array(zod.object({
+  "id": zod.string(),
+  "businessId": zod.string(),
+  "businessName": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "etaMinutes": zod.number(),
+  "rating": zod.number(),
+  "reviewCount": zod.number(),
+  "message": zod.string(),
+  "isVerified": zod.boolean(),
+  "services": zod.array(zod.string()).optional(),
+  "status": zod.string().optional(),
+  "createdAt": zod.string()
+})),
+  "acceptedOfferId": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+export const ListServiceRequestsResponse = zod.array(ListServiceRequestsResponseItem)
+
+
+/**
+ * @summary Get a specific service request
+ */
+export const GetServiceRequestParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const GetServiceRequestResponse = zod.object({
+  "id": zod.string(),
+  "userMessage": zod.string(),
+  "serviceType": zod.string(),
+  "urgency": zod.enum(['low', 'medium', 'high', 'emergency']),
+  "summary": zod.string(),
+  "followUpQuestion": zod.string().nullish(),
+  "status": zod.string(),
+  "offers": zod.array(zod.object({
+  "id": zod.string(),
+  "businessId": zod.string(),
+  "businessName": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "etaMinutes": zod.number(),
+  "rating": zod.number(),
+  "reviewCount": zod.number(),
+  "message": zod.string(),
+  "isVerified": zod.boolean(),
+  "services": zod.array(zod.string()).optional(),
+  "status": zod.string().optional(),
+  "createdAt": zod.string()
+})),
+  "acceptedOfferId": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Update a service request (e.g. store AI analysis)
+ */
+export const UpdateServiceRequestParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const UpdateServiceRequestBody = zod.object({
+  "category": zod.string().optional(),
+  "summary": zod.string().optional(),
+  "urgency": zod.enum(['low', 'medium', 'high', 'emergency']).optional(),
+  "status": zod.string().optional()
+})
+
+export const UpdateServiceRequestResponse = zod.object({
+  "id": zod.string(),
+  "userMessage": zod.string(),
+  "serviceType": zod.string(),
+  "urgency": zod.enum(['low', 'medium', 'high', 'emergency']),
+  "summary": zod.string(),
+  "followUpQuestion": zod.string().nullish(),
+  "status": zod.string(),
+  "offers": zod.array(zod.object({
+  "id": zod.string(),
+  "businessId": zod.string(),
+  "businessName": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "etaMinutes": zod.number(),
+  "rating": zod.number(),
+  "reviewCount": zod.number(),
+  "message": zod.string(),
+  "isVerified": zod.boolean(),
+  "services": zod.array(zod.string()).optional(),
+  "status": zod.string().optional(),
+  "createdAt": zod.string()
+})),
+  "acceptedOfferId": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Submit an offer for a service request (business only)
+ */
+export const SubmitOfferParams = zod.object({
+  "requestId": zod.coerce.string()
+})
+
+export const SubmitOfferBody = zod.object({
+  "price": zod.number(),
+  "etaMinutes": zod.number(),
+  "message": zod.string(),
+  "includedServices": zod.array(zod.string()).optional(),
+  "currency": zod.string().optional()
+})
+
+export const SubmitOfferResponse = zod.object({
+  "id": zod.string(),
+  "businessId": zod.string(),
+  "businessName": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "etaMinutes": zod.number(),
+  "rating": zod.number(),
+  "reviewCount": zod.number(),
+  "message": zod.string(),
+  "isVerified": zod.boolean(),
+  "services": zod.array(zod.string()).optional(),
+  "status": zod.string().optional(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Get offers for a service request
+ */
+export const ListOffersParams = zod.object({
+  "requestId": zod.coerce.string()
+})
+
+export const ListOffersResponseItem = zod.object({
+  "id": zod.string(),
+  "businessId": zod.string(),
+  "businessName": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "etaMinutes": zod.number(),
+  "rating": zod.number(),
+  "reviewCount": zod.number(),
+  "message": zod.string(),
+  "isVerified": zod.boolean(),
+  "services": zod.array(zod.string()).optional(),
+  "status": zod.string().optional(),
+  "createdAt": zod.string()
+})
+export const ListOffersResponse = zod.array(ListOffersResponseItem)
+
+
+/**
+ * @summary Accept an offer and create a job
+ */
+export const AcceptOfferParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const AcceptOfferResponse = zod.object({
+  "job": zod.object({
+  "id": zod.string(),
+  "requestId": zod.string(),
+  "offerId": zod.string(),
+  "customerId": zod.string(),
+  "businessId": zod.string(),
+  "customerName": zod.string(),
+  "businessName": zod.string().optional(),
+  "title": zod.string(),
+  "category": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "status": zod.string(),
+  "isPaid": zod.boolean(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+}),
+  "acceptedOfferId": zod.string()
+})
+
+
+/**
+ * @summary Reject a specific offer
+ */
+export const RejectOfferParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const RejectOfferResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
+ * @summary Get all offers submitted by the authenticated business
+ */
+export const GetBusinessOffersResponseItem = zod.object({
+  "id": zod.string(),
+  "businessId": zod.string(),
+  "businessName": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "etaMinutes": zod.number(),
+  "rating": zod.number(),
+  "reviewCount": zod.number(),
+  "message": zod.string(),
+  "isVerified": zod.boolean(),
+  "services": zod.array(zod.string()).optional(),
+  "status": zod.string().optional(),
+  "createdAt": zod.string()
+})
+export const GetBusinessOffersResponse = zod.array(GetBusinessOffersResponseItem)
+
+
+/**
+ * @summary Get jobs for the authenticated user
+ */
+export const ListJobsResponseItem = zod.object({
+  "id": zod.string(),
+  "requestId": zod.string(),
+  "offerId": zod.string(),
+  "customerId": zod.string(),
+  "businessId": zod.string(),
+  "customerName": zod.string(),
+  "businessName": zod.string().optional(),
+  "title": zod.string(),
+  "category": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "status": zod.string(),
+  "isPaid": zod.boolean(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+export const ListJobsResponse = zod.array(ListJobsResponseItem)
+
+
+/**
+ * @summary Get a specific job
+ */
+export const GetJobParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const GetJobResponse = zod.object({
+  "id": zod.string(),
+  "requestId": zod.string(),
+  "offerId": zod.string(),
+  "customerId": zod.string(),
+  "businessId": zod.string(),
+  "customerName": zod.string(),
+  "businessName": zod.string().optional(),
+  "title": zod.string(),
+  "category": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "status": zod.string(),
+  "isPaid": zod.boolean(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Update job status (business only)
+ */
+export const UpdateJobStatusParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const UpdateJobStatusBody = zod.object({
+  "status": zod.enum(['pending', 'on_the_way', 'arrived', 'in_progress', 'completed', 'cancelled'])
+})
+
+export const UpdateJobStatusResponse = zod.object({
+  "id": zod.string(),
+  "requestId": zod.string(),
+  "offerId": zod.string(),
+  "customerId": zod.string(),
+  "businessId": zod.string(),
+  "customerName": zod.string(),
+  "businessName": zod.string().optional(),
+  "title": zod.string(),
+  "category": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "status": zod.string(),
+  "isPaid": zod.boolean(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Get the authenticated business profile
+ */
+export const GetBusinessProfileResponse = zod.object({
+  "id": zod.string(),
+  "ownerId": zod.string(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "categories": zod.array(zod.string()),
+  "serviceRadiusKm": zod.number(),
+  "lat": zod.number().nullish(),
+  "lng": zod.number().nullish(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Create a business profile
+ */
+export const CreateBusinessProfileBody = zod.object({
+  "name": zod.string(),
+  "description": zod.string().optional(),
+  "categories": zod.array(zod.string()).optional(),
+  "serviceRadiusKm": zod.number().optional(),
+  "lat": zod.number().optional(),
+  "lng": zod.number().optional()
+})
+
+export const CreateBusinessProfileResponse = zod.object({
+  "id": zod.string(),
+  "ownerId": zod.string(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "categories": zod.array(zod.string()),
+  "serviceRadiusKm": zod.number(),
+  "lat": zod.number().nullish(),
+  "lng": zod.number().nullish(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Update business profile
+ */
+export const UpdateBusinessProfileBody = zod.object({
+  "name": zod.string().optional(),
+  "description": zod.string().optional(),
+  "categories": zod.array(zod.string()).optional(),
+  "serviceRadiusKm": zod.number().optional(),
+  "lat": zod.number().optional(),
+  "lng": zod.number().optional()
+})
+
+export const UpdateBusinessProfileResponse = zod.object({
+  "id": zod.string(),
+  "ownerId": zod.string(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "categories": zod.array(zod.string()),
+  "serviceRadiusKm": zod.number(),
+  "lat": zod.number().nullish(),
+  "lng": zod.number().nullish(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Get open service requests matching the business's categories
+ */
+export const GetBusinessRequestFeedQueryParams = zod.object({
+  "category": zod.coerce.string().optional()
+})
+
+export const GetBusinessRequestFeedResponseItem = zod.object({
+  "id": zod.string(),
+  "userMessage": zod.string(),
+  "serviceType": zod.string(),
+  "urgency": zod.enum(['low', 'medium', 'high', 'emergency']),
+  "summary": zod.string(),
+  "followUpQuestion": zod.string().nullish(),
+  "status": zod.string(),
+  "offers": zod.array(zod.object({
+  "id": zod.string(),
+  "businessId": zod.string(),
+  "businessName": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "etaMinutes": zod.number(),
+  "rating": zod.number(),
+  "reviewCount": zod.number(),
+  "message": zod.string(),
+  "isVerified": zod.boolean(),
+  "services": zod.array(zod.string()).optional(),
+  "status": zod.string().optional(),
+  "createdAt": zod.string()
+})),
+  "acceptedOfferId": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+export const GetBusinessRequestFeedResponse = zod.array(GetBusinessRequestFeedResponseItem)
+
+

@@ -1,128 +1,219 @@
 import { Router } from "express";
 import { z } from "zod";
-import { db } from "@workspace/db";
-import { serviceRequests, businesses, offers } from "@workspace/db";
-import { eq, and, inArray, desc } from "drizzle-orm";
-import { requireAuth } from "../middleware/requireAuth";
+import { db, serviceRequests, offers, businesses } from "@workspace/db";
+import { eq, and, desc } from "drizzle-orm";
+import { requireAuth, requireRole } from "../middleware/requireAuth";
 
 const router = Router();
 
 const CreateRequestSchema = z.object({
-  category: z.string().min(1),
   description: z.string().min(1),
-  summary: z.string().optional(),
+  category: z.string().min(1).default("General Service"),
   urgency: z.enum(["low", "medium", "high", "emergency"]).default("medium"),
-  locationLabel: z.string().optional(),
+  summary: z.string().optional(),
   lat: z.number().optional(),
   lng: z.number().optional(),
+  locationLabel: z.string().optional(),
 });
 
-router.post("/requests", requireAuth, async (req, res) => {
+const UpdateRequestSchema = z.object({
+  category: z.string().optional(),
+  summary: z.string().optional(),
+  urgency: z.enum(["low", "medium", "high", "emergency"]).optional(),
+  status: z.enum(["open", "receiving_offers", "accepted", "in_progress", "completed", "cancelled"]).optional(),
+});
+
+function mapDbStatus(dbStatus: string): string {
+  switch (dbStatus) {
+    case "open": return "receiving_offers";
+    default: return dbStatus;
+  }
+}
+
+async function formatRequest(req: typeof serviceRequests.$inferSelect, includeOffers = false) {
+  let offerList: unknown[] = [];
+  if (includeOffers) {
+    const offerRows = await db
+      .select({
+        offer: offers,
+        business: businesses,
+      })
+      .from(offers)
+      .leftJoin(businesses, eq(offers.businessId, businesses.id))
+      .where(eq(offers.requestId, req.id))
+      .orderBy(desc(offers.createdAt));
+
+    offerList = offerRows.map(({ offer, business }) => ({
+      id: offer.id.toString(),
+      businessId: offer.businessId.toString(),
+      businessName: business?.name ?? "Unknown Business",
+      price: offer.price,
+      currency: offer.currency,
+      etaMinutes: offer.etaMinutes,
+      rating: 0,
+      reviewCount: 0,
+      message: offer.message,
+      isVerified: false,
+      services: offer.includedServices,
+      createdAt: offer.createdAt.toISOString(),
+    }));
+  }
+
+  return {
+    id: req.id.toString(),
+    userMessage: req.description,
+    serviceType: req.category,
+    urgency: req.urgency,
+    summary: req.summary ?? req.description,
+    followUpQuestion: null,
+    status: mapDbStatus(req.status),
+    offers: offerList,
+    acceptedOfferId: null as string | null,
+    createdAt: req.createdAt.toISOString(),
+  };
+}
+
+router.post("/requests", requireAuth, requireRole("customer"), async (req, res) => {
   const parsed = CreateRequestSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Invalid request", details: parsed.error.issues });
+    res.status(400).json({ error: "Invalid request body", details: parsed.error.issues });
     return;
   }
 
-  const [request] = await db
-    .insert(serviceRequests)
-    .values({
-      customerId: req.user!.id,
-      category: parsed.data.category,
-      description: parsed.data.description,
-      summary: parsed.data.summary ?? parsed.data.description,
-      urgency: parsed.data.urgency,
-      locationLabel: parsed.data.locationLabel,
-      lat: parsed.data.lat,
-      lng: parsed.data.lng,
-      status: "open",
-    })
-    .returning();
+  const { description, category, urgency, summary, lat, lng, locationLabel } = parsed.data;
 
-  res.status(201).json({ request });
-});
+  try {
+    const [inserted] = await db
+      .insert(serviceRequests)
+      .values({
+        customerId: req.user!.id,
+        description,
+        category,
+        urgency,
+        summary: summary ?? null,
+        lat: lat ?? null,
+        lng: lng ?? null,
+        locationLabel: locationLabel ?? null,
+        status: "open",
+      })
+      .returning();
 
-router.get("/requests/mine", requireAuth, async (req, res) => {
-  const rows = await db
-    .select()
-    .from(serviceRequests)
-    .where(eq(serviceRequests.customerId, req.user!.id))
-    .orderBy(desc(serviceRequests.createdAt));
-
-  res.json({ requests: rows });
-});
-
-router.get("/requests/available", requireAuth, async (req, res) => {
-  const [business] = await db
-    .select({ id: businesses.id, categories: businesses.categories })
-    .from(businesses)
-    .where(eq(businesses.ownerId, req.user!.id))
-    .limit(1);
-
-  if (!business) {
-    res.status(403).json({ error: "Business profile required" });
-    return;
+    res.status(201).json(await formatRequest(inserted!));
+  } catch (err) {
+    req.log.error({ err }, "Failed to create request");
+    res.status(500).json({ error: "Failed to create request" });
   }
+});
 
-  const cats = (business.categories ?? []) as string[];
-  let rows;
-  if (cats.length > 0) {
-    rows = await db
+router.get("/requests", requireAuth, requireRole("customer"), async (req, res) => {
+  try {
+    const rows = await db
       .select()
       .from(serviceRequests)
-      .where(and(
-        inArray(serviceRequests.status, ["open", "receiving_offers"]),
-        inArray(serviceRequests.category, cats)
-      ))
-      .orderBy(desc(serviceRequests.createdAt))
-      .limit(50);
-  } else {
-    rows = await db
-      .select()
-      .from(serviceRequests)
-      .where(inArray(serviceRequests.status, ["open", "receiving_offers"]))
-      .orderBy(desc(serviceRequests.createdAt))
-      .limit(50);
+      .where(eq(serviceRequests.customerId, req.user!.id))
+      .orderBy(desc(serviceRequests.createdAt));
+
+    const formatted = await Promise.all(rows.map((r) => formatRequest(r, true)));
+
+    const withAccepted = await Promise.all(
+      formatted.map(async (r, i) => {
+        const row = rows[i]!;
+        const acceptedOffer = (r.offers as { id: string }[]).find(
+          (_o) => row.status === "accepted" || row.status === "in_progress" || row.status === "completed"
+        );
+        const acceptedRow = await db
+          .select()
+          .from(offers)
+          .where(and(eq(offers.requestId, row.id), eq(offers.status, "accepted")))
+          .limit(1);
+        return {
+          ...r,
+          acceptedOfferId: acceptedRow[0]?.id.toString() ?? null,
+        };
+      })
+    );
+
+    res.json(withAccepted);
+  } catch (err) {
+    req.log.error({ err }, "Failed to fetch requests");
+    res.status(500).json({ error: "Failed to fetch requests" });
   }
-
-  const alreadyOfferedOffers = await db
-    .select({ requestId: offers.requestId })
-    .from(offers)
-    .where(eq(offers.businessId, business.id));
-  const offeredRequestIds = new Set(alreadyOfferedOffers.map((o) => o.requestId));
-
-  const available = rows.filter((r) => !offeredRequestIds.has(r.id));
-
-  res.json({ requests: available });
 });
 
-router.patch("/requests/:id/status", requireAuth, async (req, res) => {
-  const id = parseInt(req.params.id as string);
-  const { status } = req.body as { status: string };
-  const valid = ["open", "receiving_offers", "accepted", "in_progress", "completed", "cancelled"];
-  if (!valid.includes(status)) {
-    res.status(400).json({ error: "Invalid status" });
+router.get("/requests/:id", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id as string, 10);
+  if (isNaN(id)) {
+    res.status(400).json({ error: "Invalid request ID" });
     return;
   }
 
-  const [request] = await db
-    .select()
-    .from(serviceRequests)
-    .where(eq(serviceRequests.id, id))
-    .limit(1);
+  try {
+    const [row] = await db.select().from(serviceRequests).where(eq(serviceRequests.id, id)).limit(1);
+    if (!row) {
+      res.status(404).json({ error: "Request not found" });
+      return;
+    }
 
-  if (!request || request.customerId !== req.user!.id) {
-    res.status(404).json({ error: "Request not found" });
+    if (req.user!.role === "customer" && row.customerId !== req.user!.id) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    const formatted = await formatRequest(row, true);
+    const acceptedRow = await db
+      .select()
+      .from(offers)
+      .where(and(eq(offers.requestId, id), eq(offers.status, "accepted")))
+      .limit(1);
+
+    res.json({ ...formatted, acceptedOfferId: acceptedRow[0]?.id.toString() ?? null });
+  } catch (err) {
+    req.log.error({ err }, "Failed to fetch request");
+    res.status(500).json({ error: "Failed to fetch request" });
+  }
+});
+
+router.patch("/requests/:id", requireAuth, requireRole("customer"), async (req, res) => {
+  const id = parseInt(req.params.id as string, 10);
+  if (isNaN(id)) {
+    res.status(400).json({ error: "Invalid request ID" });
     return;
   }
 
-  const [updated] = await db
-    .update(serviceRequests)
-    .set({ status: status as any })
-    .where(eq(serviceRequests.id, id))
-    .returning();
+  const parsed = UpdateRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid request body" });
+    return;
+  }
 
-  res.json({ request: updated });
+  try {
+    const [existing] = await db.select().from(serviceRequests).where(eq(serviceRequests.id, id)).limit(1);
+    if (!existing) {
+      res.status(404).json({ error: "Request not found" });
+      return;
+    }
+    if (existing.customerId !== req.user!.id) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    const updates: Partial<typeof serviceRequests.$inferInsert> = {};
+    if (parsed.data.category !== undefined) updates.category = parsed.data.category;
+    if (parsed.data.summary !== undefined) updates.summary = parsed.data.summary;
+    if (parsed.data.urgency !== undefined) updates.urgency = parsed.data.urgency;
+    if (parsed.data.status !== undefined) updates.status = parsed.data.status;
+
+    const [updated] = await db
+      .update(serviceRequests)
+      .set(updates)
+      .where(eq(serviceRequests.id, id))
+      .returning();
+
+    res.json(await formatRequest(updated!));
+  } catch (err) {
+    req.log.error({ err }, "Failed to update request");
+    res.status(500).json({ error: "Failed to update request" });
+  }
 });
 
 export default router;

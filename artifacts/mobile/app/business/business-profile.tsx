@@ -55,13 +55,13 @@ export default function BusinessProfileScreen() {
     if (business) {
       setName(business.name);
       setDescription(business.description);
-      setPhone(business.phone);
-      setEmail(business.email);
-      setCity(business.city);
-      setCountry(business.country);
+      setPhone(business.phone ?? "");
+      setEmail(business.email ?? "");
+      setCity(business.city ?? "");
+      setCountry(business.country ?? "");
       setRadius(String(business.serviceRadiusKm));
       setCategories(business.categories);
-      setIsAvailable(business.isAvailable);
+      setIsAvailable(business.isAvailable ?? true);
     }
   }, [business?.id]);
 

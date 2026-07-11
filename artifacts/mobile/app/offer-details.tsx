@@ -51,8 +51,12 @@ export default function OfferDetailsScreen() {
   const handleAccept = async () => {
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setShowModal(false);
+    let jobId = "";
     if (liveRequest && offerId && liveOffer) {
-      acceptOffer(liveRequest.id, offerId);
+      try {
+        const result = await acceptOffer(liveRequest.id, offerId);
+        jobId = result?.jobId ?? "";
+      } catch (_) {}
       findOrCreateConversation({
         requestId: liveRequest.id,
         offerId,
@@ -63,7 +67,7 @@ export default function OfferDetailsScreen() {
     }
     router.push({
       pathname: "/tracking",
-      params: { requestId: requestId ?? "", offerId: offerId ?? "" },
+      params: { requestId: requestId ?? "", offerId: offerId ?? "", jobId },
     });
   };
 

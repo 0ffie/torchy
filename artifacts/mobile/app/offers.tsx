@@ -1,5 +1,6 @@
-import React, { useMemo, useState, useCallback } from "react";
+import React, { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import {
+  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -16,6 +17,8 @@ import { useTorchy } from "@/context/TorchyContext";
 import OfferCard from "@/components/OfferCard";
 import { TorchyMap } from "@/components/maps/TorchyMap";
 import Colors from "@/constants/colors";
+import { useAuth } from "@/context/AuthContext";
+import { buildApiClient } from "@/lib/api";
 import type { BusinessOffer } from "@/context/TorchyContext";
 
 type Filter = "Best Match" | "Price" | "Arrival Time" | "Highest Rated" | "Verified Only";
@@ -45,18 +48,40 @@ export default function OffersScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { requestId } = useLocalSearchParams<{ requestId: string }>();
-  const { requests } = useTorchy();
+  const { requests, updateRequestOffers } = useTorchy();
+  const { accessToken } = useAuth();
   const [filter, setFilter] = useState<Filter>("Best Match");
   const [searchQuery, setSearchQuery] = useState("");
   const [showSearch, setShowSearch] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const liveRequest = requests.find((r) => r.id === requestId);
 
-  const onRefresh = useCallback(() => {
+  const fetchOffers = useCallback(async () => {
+    if (!requestId || !accessToken) return;
+    const api = buildApiClient(accessToken);
+    try {
+      const offers = await api.get<BusinessOffer[]>(`/requests/${requestId}/offers`);
+      updateRequestOffers(requestId, offers);
+    } catch (_) {}
+  }, [requestId, accessToken, updateRequestOffers]);
+
+  useEffect(() => {
+    fetchOffers();
+    if (liveRequest && (liveRequest.status === "receiving_offers" || liveRequest.status === "broadcasting")) {
+      intervalRef.current = setInterval(fetchOffers, 5000);
+    }
+    return () => {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    };
+  }, [requestId, accessToken, liveRequest?.status]);
+
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 800);
-  }, []);
+    await fetchOffers();
+    setRefreshing(false);
+  }, [fetchOffers]);
 
   const scores = useMemo(() => {
     const map = new Map<string, number>();
@@ -104,8 +129,8 @@ export default function OffersScreen() {
   const bestMatchId = useMemo(() => {
     if (filter !== "Best Match" || sortedOffers.length === 0) return null;
     const top = sortedOffers[0];
-    if ((scores.get(top.id) ?? 0) === 0) return null;
-    return top.id;
+    if ((scores.get(top!.id) ?? 0) === 0) return null;
+    return top!.id;
   }, [sortedOffers, filter, scores]);
 
   const mapLabel = useMemo(() => {
@@ -121,7 +146,7 @@ export default function OffersScreen() {
   const isWaiting =
     liveRequest &&
     (liveRequest.status === "broadcasting" || liveRequest.status === "receiving_offers") &&
-    liveRequest.offers.length === 0;
+    (liveRequest.offers ?? []).length === 0;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -332,6 +357,7 @@ function WaitingState({
       {requestedAt && (
         <Text style={emptyStyles.meta}>Sent {requestedAt}</Text>
       )}
+      <ActivityIndicator color={Colors.light.primary} style={{ marginBottom: 12 }} />
       <Pressable style={emptyStyles.btn} onPress={onRefresh}>
         <Text style={emptyStyles.btnText}>Refresh</Text>
       </Pressable>
@@ -499,11 +525,13 @@ const styles = StyleSheet.create({
   },
   offersList: {
     padding: 16,
+    gap: 12,
   },
   lastUpdated: {
     fontSize: 12,
     fontFamily: "Inter_400Regular",
     color: Colors.light.mutedForeground,
-    marginBottom: 12,
+    textAlign: "center",
+    marginBottom: 4,
   },
 });
