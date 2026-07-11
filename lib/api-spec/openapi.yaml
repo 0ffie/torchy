@@ -12,13 +12,14 @@ tags:
     description: Health operations
   - name: ai
     description: AI service request analysis
+  - name: auth
+    description: Authentication
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -26,12 +27,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
   /ai/analyze:
     post:
       operationId: analyzeServiceRequest
       tags: [ai]
       summary: Analyze a service request with AI
-      description: Processes natural language input, classifies service type, extracts details, and returns simulated business offers
       requestBody:
         required: true
         content:
@@ -40,7 +41,7 @@ paths:
               $ref: "#/components/schemas/AnalyzeServiceRequest"
       responses:
         "200":
-          description: AI analysis result with business offers
+          description: AI analysis result
           content:
             application/json:
               schema:
@@ -57,6 +58,145 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: Register a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Email already registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/refresh:
+    post:
+      operationId: refreshToken
+      tags: [auth]
+      summary: Refresh access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshTokenRequest"
+      responses:
+        "200":
+          description: New tokens issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Invalid or expired refresh token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout (invalidate refresh token)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshTokenRequest"
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogoutOk"
+
+  /auth/forgot-password:
+    post:
+      operationId: forgotPassword
+      tags: [auth]
+      summary: Request password reset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ForgotPasswordRequest"
+      responses:
+        "200":
+          description: Reset initiated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /auth/reset-password:
+    post:
+      operationId: resetPassword
+      tags: [auth]
+      summary: Reset password with token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordRequest"
+      responses:
+        "200":
+          description: Password reset
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -64,26 +204,111 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
+
     ErrorResponse:
       type: object
       properties:
         error:
           type: string
-      required:
-        - error
+      required: [error]
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+      required: [message]
+
+    LogoutOk:
+      type: object
+      properties:
+        ok:
+          type: boolean
+      required: [ok]
+
+    AuthUser:
+      type: object
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum: [customer, business]
+      required: [id, email, name, role]
+
+    RegisterRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+          minLength: 8
+        name:
+          type: string
+        role:
+          type: string
+          enum: [customer, business]
+      required: [email, password, name]
+
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+      required: [email, password]
+
+    RefreshTokenRequest:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+      required: [refreshToken]
+
+    ForgotPasswordRequest:
+      type: object
+      properties:
+        email:
+          type: string
+      required: [email]
+
+    ResetPasswordRequest:
+      type: object
+      properties:
+        resetToken:
+          type: string
+        newPassword:
+          type: string
+          minLength: 8
+      required: [resetToken, newPassword]
+
+    AuthResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        user:
+          $ref: "#/components/schemas/AuthUser"
+      required: [accessToken, refreshToken, user]
+
     AnalyzeServiceRequest:
       type: object
       properties:
         message:
           type: string
-          description: Natural language description of the problem or service needed
         location:
           type: string
-          description: Optional location context
-      required:
-        - message
+      required: [message]
+
     BusinessOffer:
       type: object
       properties:
@@ -93,51 +318,33 @@ components:
           type: string
         price:
           type: number
-          description: Price in USD
         etaMinutes:
           type: integer
-          description: Estimated time of arrival in minutes
         rating:
           type: number
-          description: Business rating 1-5
         reviewCount:
           type: integer
         message:
           type: string
-          description: Personalized message from the business
         isVerified:
           type: boolean
-      required:
-        - id
-        - businessName
-        - price
-        - etaMinutes
-        - rating
-        - reviewCount
-        - message
-        - isVerified
+      required: [id, businessName, price, etaMinutes, rating, reviewCount, message, isVerified]
+
     ServiceAnalysis:
       type: object
       properties:
         serviceType:
           type: string
-          description: Classified service category (e.g., Plumbing, Electrical)
         urgency:
           type: string
           enum: [low, medium, high, emergency]
         summary:
           type: string
-          description: Concise job description for businesses
         followUpQuestion:
           type: string
           nullable: true
-          description: Optional clarifying question if critical info is missing
         offers:
           type: array
           items:
             $ref: "#/components/schemas/BusinessOffer"
-      required:
-        - serviceType
-        - urgency
-        - summary
-        - offers
+      required: [serviceType, urgency, summary, offers]

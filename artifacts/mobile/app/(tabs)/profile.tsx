@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import {
+  ActivityIndicator,
   Modal,
   Platform,
   Pressable,
@@ -14,6 +15,7 @@ import { useRouter } from "expo-router";
 import Constants from "expo-constants";
 import { useTorchy } from "@/context/TorchyContext";
 import { useProfile } from "@/context/ProfileContext";
+import { useAuth } from "@/context/AuthContext";
 import Logo from "@/components/common/Logo";
 import Colors from "@/constants/colors";
 
@@ -67,17 +69,28 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { requests, clearMessages, clearConversations } = useTorchy();
   const { profile, settings, addresses } = useProfile();
+  const { user, logout } = useAuth();
   const [showClearModal, setShowClearModal] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const completedCount = requests.filter(
     (r) => r.status === "completed" || r.status === "accepted"
   ).length;
 
-  const displayName =
-    profile.firstName || profile.lastName
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await logout();
+    } finally {
+      setLoggingOut(false);
+    }
+  };
+
+  const displayName = user?.name
+    ?? (profile.firstName || profile.lastName
       ? [profile.firstName, profile.lastName].filter(Boolean).join(" ")
-      : null;
+      : null);
 
   const initials = displayName
     ? displayName
@@ -253,8 +266,24 @@ export default function ProfileScreen() {
               iconColor="#EF4444"
               iconBg="#EF444415"
               onPress={() => setShowClearModal(true)}
-              isLast
             />
+            <Pressable
+              onPress={handleLogout}
+              disabled={loggingOut}
+              style={({ pressed }) => [
+                styles.settingRow,
+                { opacity: pressed || loggingOut ? 0.7 : 1 },
+              ]}
+            >
+              <View style={[styles.settingIcon, { backgroundColor: "#EF444415" }]}>
+                {loggingOut ? (
+                  <ActivityIndicator size={16} color="#EF4444" />
+                ) : (
+                  <Feather name="log-out" size={16} color="#EF4444" />
+                )}
+              </View>
+              <Text style={[styles.settingLabel, { color: "#EF4444" }]}>Sign Out</Text>
+            </Pressable>
           </View>
         </View>
 

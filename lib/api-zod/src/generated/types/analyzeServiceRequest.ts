@@ -7,8 +7,6 @@
  */
 
 export interface AnalyzeServiceRequest {
-  /** Natural language description of the problem or service needed */
   message: string;
-  /** Optional location context */
   location?: string;
 }

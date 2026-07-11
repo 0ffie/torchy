@@ -13,24 +13,82 @@ export interface ErrorResponse {
   error: string;
 }
 
-export interface AnalyzeServiceRequest {
-  /** Natural language description of the problem or service needed */
+export interface MessageResponse {
   message: string;
-  /** Optional location context */
+}
+
+export interface LogoutOk {
+  ok: boolean;
+}
+
+export type AuthUserRole = typeof AuthUserRole[keyof typeof AuthUserRole];
+
+
+export const AuthUserRole = {
+  customer: 'customer',
+  business: 'business',
+} as const;
+
+export interface AuthUser {
+  id: number;
+  email: string;
+  name: string;
+  role: AuthUserRole;
+}
+
+export type RegisterRequestRole = typeof RegisterRequestRole[keyof typeof RegisterRequestRole];
+
+
+export const RegisterRequestRole = {
+  customer: 'customer',
+  business: 'business',
+} as const;
+
+export interface RegisterRequest {
+  email: string;
+  /** @minLength 8 */
+  password: string;
+  name: string;
+  role?: RegisterRequestRole;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface RefreshTokenRequest {
+  refreshToken: string;
+}
+
+export interface ForgotPasswordRequest {
+  email: string;
+}
+
+export interface ResetPasswordRequest {
+  resetToken: string;
+  /** @minLength 8 */
+  newPassword: string;
+}
+
+export interface AuthResponse {
+  accessToken: string;
+  refreshToken: string;
+  user: AuthUser;
+}
+
+export interface AnalyzeServiceRequest {
+  message: string;
   location?: string;
 }
 
 export interface BusinessOffer {
   id: string;
   businessName: string;
-  /** Price in USD */
   price: number;
-  /** Estimated time of arrival in minutes */
   etaMinutes: number;
-  /** Business rating 1-5 */
   rating: number;
   reviewCount: number;
-  /** Personalized message from the business */
   message: string;
   isVerified: boolean;
 }
@@ -46,12 +104,9 @@ export const ServiceAnalysisUrgency = {
 } as const;
 
 export interface ServiceAnalysis {
-  /** Classified service category (e.g., Plumbing, Electrical) */
   serviceType: string;
   urgency: ServiceAnalysisUrgency;
-  /** Concise job description for businesses */
   summary: string;
-  /** Optional clarifying question if critical info is missing */
   followUpQuestion?: string | null;
   offers: BusinessOffer[];
 }

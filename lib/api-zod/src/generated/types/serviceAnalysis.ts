@@ -9,12 +9,9 @@ import type { BusinessOffer } from './businessOffer';
 import type { ServiceAnalysisUrgency } from './serviceAnalysisUrgency';
 
 export interface ServiceAnalysis {
-  /** Classified service category (e.g., Plumbing, Electrical) */
   serviceType: string;
   urgency: ServiceAnalysisUrgency;
-  /** Concise job description for businesses */
   summary: string;
-  /** Optional clarifying question if critical info is missing */
   followUpQuestion?: string | null;
   offers: BusinessOffer[];
 }

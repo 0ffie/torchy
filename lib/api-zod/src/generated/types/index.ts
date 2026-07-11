@@ -7,8 +7,19 @@
  */
 
 export * from './analyzeServiceRequest';
+export * from './authResponse';
+export * from './authUser';
+export * from './authUserRole';
 export * from './businessOffer';
 export * from './errorResponse';
+export * from './forgotPasswordRequest';
 export * from './healthStatus';
+export * from './loginRequest';
+export * from './logoutOk';
+export * from './messageResponse';
+export * from './refreshTokenRequest';
+export * from './registerRequest';
+export * from './registerRequestRole';
+export * from './resetPasswordRequest';
 export * from './serviceAnalysis';
 export * from './serviceAnalysisUrgency';

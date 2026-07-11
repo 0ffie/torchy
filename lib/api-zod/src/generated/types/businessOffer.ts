@@ -9,14 +9,10 @@
 export interface BusinessOffer {
   id: string;
   businessName: string;
-  /** Price in USD */
   price: number;
-  /** Estimated time of arrival in minutes */
   etaMinutes: number;
-  /** Business rating 1-5 */
   rating: number;
   reviewCount: number;
-  /** Personalized message from the business */
   message: string;
   isVerified: boolean;
 }

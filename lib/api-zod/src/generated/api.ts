@@ -9,7 +9,6 @@ import * as zod from 'zod';
 
 
 /**
- * Returns server health status
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
@@ -18,29 +17,134 @@ export const HealthCheckResponse = zod.object({
 
 
 /**
- * Processes natural language input, classifies service type, extracts details, and returns simulated business offers
  * @summary Analyze a service request with AI
  */
 export const AnalyzeServiceRequestBody = zod.object({
-  "message": zod.string().describe('Natural language description of the problem or service needed'),
-  "location": zod.string().optional().describe('Optional location context')
+  "message": zod.string(),
+  "location": zod.string().optional()
 })
 
 export const AnalyzeServiceRequestResponse = zod.object({
-  "serviceType": zod.string().describe('Classified service category (e.g., Plumbing, Electrical)'),
+  "serviceType": zod.string(),
   "urgency": zod.enum(['low', 'medium', 'high', 'emergency']),
-  "summary": zod.string().describe('Concise job description for businesses'),
-  "followUpQuestion": zod.string().nullish().describe('Optional clarifying question if critical info is missing'),
+  "summary": zod.string(),
+  "followUpQuestion": zod.string().nullish(),
   "offers": zod.array(zod.object({
   "id": zod.string(),
   "businessName": zod.string(),
-  "price": zod.number().describe('Price in USD'),
-  "etaMinutes": zod.number().describe('Estimated time of arrival in minutes'),
-  "rating": zod.number().describe('Business rating 1-5'),
+  "price": zod.number(),
+  "etaMinutes": zod.number(),
+  "rating": zod.number(),
   "reviewCount": zod.number(),
-  "message": zod.string().describe('Personalized message from the business'),
+  "message": zod.string(),
   "isVerified": zod.boolean()
 }))
+})
+
+
+/**
+ * @summary Register a new user
+ */
+export const registerBodyPasswordMin = 8;
+
+
+
+export const RegisterBody = zod.object({
+  "email": zod.string(),
+  "password": zod.string().min(registerBodyPasswordMin),
+  "name": zod.string(),
+  "role": zod.enum(['customer', 'business']).optional()
+})
+
+export const RegisterResponse = zod.object({
+  "accessToken": zod.string(),
+  "refreshToken": zod.string(),
+  "user": zod.object({
+  "id": zod.number(),
+  "email": zod.string(),
+  "name": zod.string(),
+  "role": zod.enum(['customer', 'business'])
+})
+})
+
+
+/**
+ * @summary Login
+ */
+export const LoginBody = zod.object({
+  "email": zod.string(),
+  "password": zod.string()
+})
+
+export const LoginResponse = zod.object({
+  "accessToken": zod.string(),
+  "refreshToken": zod.string(),
+  "user": zod.object({
+  "id": zod.number(),
+  "email": zod.string(),
+  "name": zod.string(),
+  "role": zod.enum(['customer', 'business'])
+})
+})
+
+
+/**
+ * @summary Refresh access token
+ */
+export const RefreshTokenBody = zod.object({
+  "refreshToken": zod.string()
+})
+
+export const RefreshTokenResponse = zod.object({
+  "accessToken": zod.string(),
+  "refreshToken": zod.string(),
+  "user": zod.object({
+  "id": zod.number(),
+  "email": zod.string(),
+  "name": zod.string(),
+  "role": zod.enum(['customer', 'business'])
+})
+})
+
+
+/**
+ * @summary Logout (invalidate refresh token)
+ */
+export const LogoutBody = zod.object({
+  "refreshToken": zod.string()
+})
+
+export const LogoutResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
+ * @summary Request password reset
+ */
+export const ForgotPasswordBody = zod.object({
+  "email": zod.string()
+})
+
+export const ForgotPasswordResponse = zod.object({
+  "message": zod.string()
+})
+
+
+/**
+ * @summary Reset password with token
+ */
+export const resetPasswordBodyNewPasswordMin = 8;
+
+
+
+export const ResetPasswordBody = zod.object({
+  "resetToken": zod.string(),
+  "newPassword": zod.string().min(resetPasswordBodyNewPasswordMin)
+})
+
+export const ResetPasswordResponse = zod.object({
+  "message": zod.string()
 })
 
 

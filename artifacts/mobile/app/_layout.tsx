@@ -7,7 +7,7 @@ import {
 } from "@expo-google-fonts/inter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { setBaseUrl } from "@workspace/api-client-react";
-import { Stack, useRouter } from "expo-router";
+import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -21,6 +21,7 @@ import { ProfileProvider } from "@/context/ProfileContext";
 import { BusinessProvider } from "@/context/BusinessContext";
 import { LocationProvider } from "@/context/LocationContext";
 import { NotificationProvider } from "@/context/NotificationContext";
+import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { ONBOARDING_KEY } from "@/app/onboarding";
 import { LocationIntroModal } from "@/components/LocationIntroModal";
 
@@ -32,19 +33,51 @@ SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
 
+function AuthGate({ children }: { children: React.ReactNode }) {
+  const { user, isLoading } = useAuth();
+  const router = useRouter();
+  const segments = useSegments();
+
+  useEffect(() => {
+    if (isLoading) return;
+
+    const inAuthGroup = segments[0] === "auth";
+
+    if (!user && !inAuthGroup) {
+      router.replace("/auth/login" as any);
+    } else if (user && inAuthGroup) {
+      if (user.role === "business") {
+        router.replace("/business/dashboard" as any);
+      } else {
+        router.replace("/" as any);
+      }
+    }
+  }, [user, isLoading, segments]);
+
+  return <>{children}</>;
+}
+
 function RootLayoutNav({ onboarded }: { onboarded: boolean }) {
+  const { user, isLoading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
+    if (isLoading) return;
+    if (user) return;
     if (!onboarded) {
       router.replace("/onboarding");
     }
-  }, [onboarded]);
+  }, [onboarded, user, isLoading]);
 
   return (
     <>
       <LocationIntroModal />
       <Stack screenOptions={{ headerShown: false, animation: "slide_from_right" }}>
+        {/* Auth */}
+        <Stack.Screen name="auth/login" options={{ headerShown: false, animation: "fade" }} />
+        <Stack.Screen name="auth/register" options={{ headerShown: false, animation: "fade" }} />
+        <Stack.Screen name="auth/forgot-password" options={{ headerShown: false, animation: "slide_from_right" }} />
+
         {/* Consumer */}
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="onboarding" options={{ headerShown: false, animation: "fade" }} />
@@ -111,21 +144,25 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ErrorBoundary>
         <QueryClientProvider client={queryClient}>
-          <ProfileProvider>
-            <LocationProvider>
-              <TorchyProvider>
-                <NotificationProvider>
-                  <BusinessProvider>
-                    <GestureHandlerRootView style={{ flex: 1 }}>
-                      <KeyboardProvider>
-                        <RootLayoutNav onboarded={onboarded} />
-                      </KeyboardProvider>
-                    </GestureHandlerRootView>
-                  </BusinessProvider>
-                </NotificationProvider>
-              </TorchyProvider>
-            </LocationProvider>
-          </ProfileProvider>
+          <AuthProvider>
+            <ProfileProvider>
+              <LocationProvider>
+                <TorchyProvider>
+                  <NotificationProvider>
+                    <BusinessProvider>
+                      <GestureHandlerRootView style={{ flex: 1 }}>
+                        <KeyboardProvider>
+                          <AuthGate>
+                            <RootLayoutNav onboarded={onboarded ?? false} />
+                          </AuthGate>
+                        </KeyboardProvider>
+                      </GestureHandlerRootView>
+                    </BusinessProvider>
+                  </NotificationProvider>
+                </TorchyProvider>
+              </LocationProvider>
+            </ProfileProvider>
+          </AuthProvider>
         </QueryClientProvider>
       </ErrorBoundary>
     </SafeAreaProvider>
