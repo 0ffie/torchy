@@ -14,6 +14,7 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
+import { useI18n } from "@/context/I18nContext";
 
 const BASE_URL = process.env.EXPO_PUBLIC_DOMAIN
   ? `https://${process.env.EXPO_PUBLIC_DOMAIN}`
@@ -22,6 +23,7 @@ const BASE_URL = process.env.EXPO_PUBLIC_DOMAIN
 export default function ForgotPasswordScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useI18n();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
@@ -31,7 +33,7 @@ export default function ForgotPasswordScreen() {
 
   const handleSubmit = async () => {
     if (!email.trim()) {
-      setError("Please enter your email address.");
+      setError(t.auth.errors.emailRequired);
       return;
     }
     setError(null);
@@ -44,7 +46,7 @@ export default function ForgotPasswordScreen() {
       });
       setSent(true);
     } catch {
-      setError("Something went wrong. Please try again.");
+      setError(t.common.error);
     } finally {
       setLoading(false);
     }
@@ -61,17 +63,13 @@ export default function ForgotPasswordScreen() {
             <Feather name="arrow-left" size={22} color={C.text} />
           </Pressable>
 
-          <Text style={[styles.heading, { color: C.text }]}>Reset password</Text>
-          <Text style={[styles.sub, { color: C.mutedForeground }]}>
-            Enter your email and we'll send you a reset link.
-          </Text>
+          <Text style={[styles.heading, { color: C.text }]}>{t.auth.forgotPassword}</Text>
+          <Text style={[styles.sub, { color: C.mutedForeground }]}>{t.auth.forgotPasswordDesc}</Text>
 
           {sent ? (
             <View style={[styles.successBox, { backgroundColor: C.card, borderColor: C.success }]}>
               <Feather name="check-circle" size={16} color={C.success} />
-              <Text style={[styles.successText, { color: C.success }]}>
-                If that email is registered, a reset link was sent.
-              </Text>
+              <Text style={[styles.successText, { color: C.success }]}>{t.auth.forgotPasswordSuccess}</Text>
             </View>
           ) : (
             <>
@@ -81,10 +79,10 @@ export default function ForgotPasswordScreen() {
                   <Text style={[styles.errorText, { color: C.destructive }]}>{error}</Text>
                 </View>
               ) : null}
-              <Text style={[styles.label, { color: C.mutedForeground }]}>Email</Text>
+              <Text style={[styles.label, { color: C.mutedForeground }]}>{t.auth.email}</Text>
               <TextInput
                 style={[styles.input, { backgroundColor: C.input, color: C.text, borderColor: C.border }]}
-                placeholder="you@example.com"
+                placeholder={t.auth.emailPlaceholder}
                 placeholderTextColor={C.mutedForeground}
                 autoCapitalize="none"
                 keyboardType="email-address"
@@ -96,13 +94,13 @@ export default function ForgotPasswordScreen() {
                 onPress={handleSubmit}
                 disabled={loading}
               >
-                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>Send Reset Link</Text>}
+                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>{t.auth.resetPasswordButton}</Text>}
               </Pressable>
             </>
           )}
 
           <Pressable style={styles.backLink} onPress={() => router.replace("/auth/login" as any)}>
-            <Text style={[styles.backLinkText, { color: C.primary }]}>Back to Sign In</Text>
+            <Text style={[styles.backLinkText, { color: C.primary }]}>{t.auth.backToLogin}</Text>
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>

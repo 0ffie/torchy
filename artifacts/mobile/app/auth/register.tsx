@@ -15,12 +15,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
+import { useI18n } from "@/context/I18nContext";
 import Logo from "@/components/common/Logo";
 
 export default function RegisterScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { register } = useAuth();
+  const { t } = useI18n();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -34,11 +36,11 @@ export default function RegisterScreen() {
 
   const handleRegister = async () => {
     if (!name.trim() || !email.trim() || !password) {
-      setError("Please fill in all fields.");
+      setError(t.auth.errors.allFields);
       return;
     }
     if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
+      setError(t.auth.errors.shortPassword);
       return;
     }
     setError(null);
@@ -46,7 +48,7 @@ export default function RegisterScreen() {
     try {
       await register(email.trim(), password, name.trim(), role);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Registration failed. Please try again.");
+      setError(e instanceof Error ? e.message : t.auth.errors.registerFailed);
     } finally {
       setLoading(false);
     }
@@ -67,8 +69,8 @@ export default function RegisterScreen() {
             <Text style={[styles.brand, { color: C.text }]}>Torchy</Text>
           </View>
 
-          <Text style={[styles.heading, { color: C.text }]}>Create account</Text>
-          <Text style={[styles.sub, { color: C.mutedForeground }]}>Join Torchy as a customer or business</Text>
+          <Text style={[styles.heading, { color: C.text }]}>{t.auth.createAccountHeading}</Text>
+          <Text style={[styles.sub, { color: C.mutedForeground }]}>{t.auth.createAccountSub}</Text>
 
           <View style={[styles.roleToggle, { backgroundColor: C.card }]}>
             {(["customer", "business"] as const).map((r) => (
@@ -86,7 +88,7 @@ export default function RegisterScreen() {
                   color={role === r ? "#fff" : C.mutedForeground}
                 />
                 <Text style={[styles.roleText, { color: role === r ? "#fff" : C.mutedForeground }]}>
-                  {r === "customer" ? "Customer" : "Business"}
+                  {r === "customer" ? t.auth.customer : t.auth.business}
                 </Text>
               </Pressable>
             ))}
@@ -101,21 +103,21 @@ export default function RegisterScreen() {
 
           <View style={styles.form}>
             <Text style={[styles.label, { color: C.mutedForeground }]}>
-              {role === "business" ? "Business Name" : "Full Name"}
+              {role === "business" ? t.auth.businessName : t.auth.name}
             </Text>
             <TextInput
               style={[styles.input, { backgroundColor: C.input, color: C.text, borderColor: C.border }]}
-              placeholder={role === "business" ? "Acme Plumbing Co." : "Jane Smith"}
+              placeholder={t.auth.namePlaceholder}
               placeholderTextColor={C.mutedForeground}
               autoCapitalize="words"
               value={name}
               onChangeText={setName}
             />
 
-            <Text style={[styles.label, { color: C.mutedForeground }]}>Email</Text>
+            <Text style={[styles.label, { color: C.mutedForeground }]}>{t.auth.email}</Text>
             <TextInput
               style={[styles.input, { backgroundColor: C.input, color: C.text, borderColor: C.border }]}
-              placeholder="you@example.com"
+              placeholder={t.auth.emailPlaceholder}
               placeholderTextColor={C.mutedForeground}
               autoCapitalize="none"
               keyboardType="email-address"
@@ -124,11 +126,11 @@ export default function RegisterScreen() {
               onChangeText={setEmail}
             />
 
-            <Text style={[styles.label, { color: C.mutedForeground }]}>Password</Text>
+            <Text style={[styles.label, { color: C.mutedForeground }]}>{t.auth.password}</Text>
             <View>
               <TextInput
                 style={[styles.input, { backgroundColor: C.input, color: C.text, borderColor: C.border, paddingRight: 48 }]}
-                placeholder="Min. 8 characters"
+                placeholder={t.auth.passwordPlaceholder}
                 placeholderTextColor={C.mutedForeground}
                 secureTextEntry={!showPassword}
                 value={password}
@@ -147,15 +149,15 @@ export default function RegisterScreen() {
               {loading ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.primaryBtnText}>Create Account</Text>
+                <Text style={styles.primaryBtnText}>{t.auth.registerButton}</Text>
               )}
             </Pressable>
           </View>
 
           <View style={styles.footer}>
-            <Text style={[styles.footerText, { color: C.mutedForeground }]}>Already have an account? </Text>
+            <Text style={[styles.footerText, { color: C.mutedForeground }]}>{t.auth.hasAccount} </Text>
             <Pressable onPress={() => router.replace("/auth/login" as any)}>
-              <Text style={[styles.footerLink, { color: C.primary }]}>Sign In</Text>
+              <Text style={[styles.footerLink, { color: C.primary }]}>{t.auth.signIn}</Text>
             </Pressable>
           </View>
         </ScrollView>

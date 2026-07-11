@@ -158,12 +158,12 @@ export default function ProfileScreen() {
           </View>
           <View style={styles.profileInfo}>
             <Text style={[styles.profileName, !displayName && styles.profileNameEmpty]}>
-              {displayName ?? "Set your name"}
+              {displayName ?? t.profile.setName}
             </Text>
             <View style={styles.locationRow}>
               <Feather name="map-pin" size={12} color={Colors.light.mutedForeground} />
               <Text style={styles.profileLocation}>
-                {locationLabel ?? "Add your location"}
+                {locationLabel ?? t.profile.setLocation}
               </Text>
             </View>
           </View>
@@ -309,7 +309,7 @@ export default function ProfileScreen() {
         <View style={styles.appInfo}>
           <Logo size={44} style={styles.appLogo} />
           <Text style={styles.appName}>Torchy</Text>
-          <Text style={styles.appTagline}>Tell us. We'll handle the rest.</Text>
+          <Text style={styles.appTagline}>{t.profile.tagline}</Text>
           <Text style={styles.appVersion}>v{APP_VERSION}</Text>
         </View>
       </ScrollView>
