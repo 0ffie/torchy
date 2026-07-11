@@ -1,5 +1,15 @@
+/**
+ * Native speech recognition hook using expo-av (Audio.Recording) +
+ * server-side Whisper transcription via POST /api/ai/transcribe.
+ *
+ * Works in Expo Go — does NOT depend on expo-speech-recognition,
+ * which requires a custom development build.
+ */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LOCALE_CODES, type Language } from "@/i18n";
+import { Audio } from "expo-av";
+import { useAuth } from "@/context/AuthContext";
+import { BASE_URL } from "@/lib/api";
+import { type Language } from "@/i18n";
 
 export type SpeechState = "idle" | "requesting" | "listening" | "processing" | "done" | "error";
 export type SpeechErrorCode =
@@ -17,140 +27,193 @@ interface Options {
   onError?: (code: SpeechErrorCode) => void;
 }
 
-async function loadModule() {
-  try {
-    return await import("expo-speech-recognition");
-  } catch {
-    return null;
-  }
-}
+const WHISPER_LANG: Record<Language, string> = {
+  en: "en",
+  ar: "ar",
+  es: "es",
+  fr: "fr",
+};
+
+const MAX_RECORDING_MS = 60_000;
+
+const RECORDING_OPTIONS: Audio.RecordingOptions = {
+  android: {
+    extension: ".m4a",
+    outputFormat: Audio.AndroidOutputFormat.MPEG_4,
+    audioEncoder: Audio.AndroidAudioEncoder.AAC,
+    sampleRate: 16000,
+    numberOfChannels: 1,
+    bitRate: 64000,
+  },
+  ios: {
+    extension: ".m4a",
+    outputFormat: Audio.IOSOutputFormat.MPEG4AAC,
+    audioQuality: Audio.IOSAudioQuality.MEDIUM,
+    sampleRate: 16000,
+    numberOfChannels: 1,
+    bitRate: 64000,
+    linearPCMBitDepth: 16,
+    linearPCMIsBigEndian: false,
+    linearPCMIsFloat: false,
+  },
+  web: {},
+};
 
 export function useSpeechRecognition({ language, onResult, onError }: Options) {
   const [state, setState] = useState<SpeechState>("idle");
-  const locale = LOCALE_CODES[language];
-  const pendingResult = useRef<string | null>(null);
-  const moduleRef = useRef<Awaited<ReturnType<typeof loadModule>> | null | "unloaded">("unloaded");
-  const listenersRef = useRef<Array<{ remove: () => void }>>([]);
-  const retriedRef = useRef(false);
+  const { accessToken } = useAuth();
 
-  const getModule = useCallback(async () => {
-    if (moduleRef.current !== "unloaded") return moduleRef.current;
-    const mod = await loadModule();
-    moduleRef.current = mod;
-    return mod;
+  // Use refs for values that change but shouldn't cause the callback to be recreated
+  const recordingRef = useRef<Audio.Recording | null>(null);
+  const autoTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const languageRef = useRef(language);
+  const tokenRef = useRef(accessToken);
+  const onResultRef = useRef(onResult);
+  const onErrorRef = useRef(onError);
+
+  languageRef.current = language;
+  tokenRef.current = accessToken;
+  onResultRef.current = onResult;
+  onErrorRef.current = onError;
+
+  const clearAutoTimeout = useCallback(() => {
+    if (autoTimeoutRef.current) {
+      clearTimeout(autoTimeoutRef.current);
+      autoTimeoutRef.current = null;
+    }
   }, []);
 
-  const stop = useCallback(async () => {
-    const mod = await getModule();
-    if (mod) {
-      try { mod.ExpoSpeechRecognitionModule.stop(); } catch {}
-    }
-    setState("idle");
-  }, [getModule]);
+  /** Stop recording, upload audio, and return the transcript. */
+  const finishRecording = useCallback(async () => {
+    clearAutoTimeout();
+    const rec = recordingRef.current;
+    if (!rec) return;
+    recordingRef.current = null;
 
-  const start = useCallback(async () => {
-    if (state !== "idle" && state !== "error") return;
-    retriedRef.current = false;
-    setState("requesting");
-
-    const mod = await getModule();
-    if (!mod) {
-      setState("error");
-      onError?.("unavailable");
-      setTimeout(() => setState("idle"), 3000);
-      return;
-    }
-
-    const { ExpoSpeechRecognitionModule } = mod;
+    setState("processing");
 
     try {
-      const { granted } = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
-      if (!granted) {
+      await rec.stopAndUnloadAsync();
+    } catch {}
+
+    try {
+      await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
+    } catch {}
+
+    try {
+      const uri = rec.getURI();
+      if (!uri) throw new Error("No recording URI");
+
+      const formData = new FormData();
+      // React Native accepts { uri, type, name } as a "file" in FormData
+      formData.append("audio", { uri, type: "audio/m4a", name: "recording.m4a" } as unknown as Blob);
+
+      const langCode = WHISPER_LANG[languageRef.current] ?? "en";
+      const headers: Record<string, string> = {};
+      if (tokenRef.current) headers["Authorization"] = `Bearer ${tokenRef.current}`;
+
+      const res = await fetch(`${BASE_URL}/api/ai/transcribe?language=${langCode}`, {
+        method: "POST",
+        headers,
+        body: formData,
+      });
+
+      if (!res.ok) throw new Error(`Server error ${res.status}`);
+      const body = await res.json() as { transcript: string };
+      const transcript = body.transcript?.trim() ?? "";
+
+      if (!transcript) {
         setState("error");
-        onError?.("not-allowed");
+        onErrorRef.current?.("no-speech");
         setTimeout(() => setState("idle"), 2000);
         return;
       }
+
+      onResultRef.current(transcript);
+      setState("done");
+      setTimeout(() => setState("idle"), 1200);
     } catch {
       setState("error");
-      onError?.("unavailable");
+      onErrorRef.current?.("network");
       setTimeout(() => setState("idle"), 2000);
-      return;
+    }
+  }, [clearAutoTimeout]);
+
+  /** Start recording. */
+  const startRecording = useCallback(async () => {
+    setState("requesting");
+
+    try {
+      const { status } = await Audio.requestPermissionsAsync();
+      if (status !== "granted") {
+        setState("error");
+        onErrorRef.current?.("not-allowed");
+        setTimeout(() => setState("idle"), 2000);
+        return;
+      }
+
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: true,
+        playsInSilentModeIOS: true,
+      });
+
+      const recording = new Audio.Recording();
+      await recording.prepareToRecordAsync(RECORDING_OPTIONS);
+      await recording.startAsync();
+
+      recordingRef.current = recording;
+      setState("listening");
+
+      // Auto-stop after MAX_RECORDING_MS
+      autoTimeoutRef.current = setTimeout(() => {
+        finishRecording();
+      }, MAX_RECORDING_MS);
+    } catch {
+      setState("error");
+      onErrorRef.current?.("audio-capture");
+      setTimeout(() => setState("idle"), 2000);
+    }
+  }, [finishRecording]);
+
+  /**
+   * Toggle: starts recording when idle/error, or stops and transcribes when listening.
+   * Cancels silently when in requesting/processing state.
+   */
+  const start = useCallback(async () => {
+    if (state === "listening") {
+      await finishRecording();
+    } else if (state === "idle" || state === "error") {
+      await startRecording();
+    }
+    // Ignore taps during requesting/processing/done
+  }, [state, finishRecording, startRecording]);
+
+  /** Hard cancel — discards the current recording without transcribing. */
+  const stop = useCallback(async () => {
+    clearAutoTimeout();
+    const rec = recordingRef.current;
+    recordingRef.current = null;
+
+    if (rec) {
+      try { await rec.stopAndUnloadAsync(); } catch {}
+      try { await Audio.setAudioModeAsync({ allowsRecordingIOS: false }); } catch {}
     }
 
-    const run = (targetLocale: string) => {
-      listenersRef.current.forEach((l) => l.remove());
-      listenersRef.current = [];
+    setState("idle");
+  }, [clearAutoTimeout]);
 
-      const startSub = ExpoSpeechRecognitionModule.addListener("start", () => {
-        setState("listening");
-      });
-      const resultSub = ExpoSpeechRecognitionModule.addListener("result", (event: any) => {
-        if (event.isFinal) {
-          pendingResult.current = event.results?.[0]?.transcript ?? "";
-        }
-      });
-      const endSub = ExpoSpeechRecognitionModule.addListener("end", () => {
-        if (pendingResult.current !== null) {
-          const text = pendingResult.current;
-          pendingResult.current = null;
-          setState("processing");
-          setTimeout(() => {
-            onResult(text);
-            setState("done");
-            setTimeout(() => setState("idle"), 1200);
-          }, 200);
-        } else {
-          setState((prev: SpeechState) => (prev === "listening" ? "idle" : prev));
-        }
-      });
-      const errorSub = ExpoSpeechRecognitionModule.addListener("error", (event: any) => {
-        if (event.error === "language-not-supported" && !retriedRef.current) {
-          retriedRef.current = true;
-          setState("requesting");
-          run("en-US");
-          return;
-        }
-        let code: SpeechErrorCode = "unknown";
-        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-          code = event.error as SpeechErrorCode;
-        } else if (event.error === "no-speech") {
-          code = "no-speech";
-        } else if (event.error === "network") {
-          code = "network";
-        } else if (event.error === "audio-capture") {
-          code = "audio-capture";
-        }
-        setState("error");
-        onError?.(code);
-        setTimeout(() => setState("idle"), 2000);
-      });
-
-      listenersRef.current = [startSub, resultSub, endSub, errorSub];
-
-      try {
-        ExpoSpeechRecognitionModule.start({ lang: targetLocale, continuous: false, interimResults: false });
-      } catch {
-        setState("error");
-        onError?.("unavailable");
-        setTimeout(() => setState("idle"), 2000);
-      }
-    };
-
-    run(locale);
-  }, [state, locale, onResult, onError, getModule]);
-
+  // Cleanup on unmount
   useEffect(() => {
     return () => {
-      listenersRef.current.forEach((l) => l.remove());
-      listenersRef.current = [];
-      getModule().then((mod) => {
-        if (mod) {
-          try { mod.ExpoSpeechRecognitionModule.stop(); } catch {}
-        }
-      });
+      clearAutoTimeout();
+      const rec = recordingRef.current;
+      recordingRef.current = null;
+      if (rec) {
+        rec.stopAndUnloadAsync().catch(() => {});
+        Audio.setAudioModeAsync({ allowsRecordingIOS: false }).catch(() => {});
+      }
     };
-  }, [getModule]);
+  }, [clearAutoTimeout]);
 
   return { state, isListening: state === "listening", start, stop };
 }

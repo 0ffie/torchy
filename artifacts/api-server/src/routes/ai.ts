@@ -1,8 +1,12 @@
 import { Router } from "express";
+import multer from "multer";
 import { openai } from "@workspace/integrations-openai-ai-server";
 import { z } from "zod";
+import { requireAuth } from "../middleware/requireAuth";
 
 const router = Router();
+
+// ── Chat completion (request analysis) ───────────────────────────────────────
 
 const AnalyzeRequestSchema = z.object({
   message: z.string().min(1),
@@ -66,6 +70,64 @@ Do not include any text outside the JSON object.`,
   } catch (err) {
     req.log.error({ err }, "AI analysis failed");
     res.status(500).json({ error: "AI analysis failed. Please try again." });
+  }
+});
+
+// ── Audio transcription (speech-to-text via Whisper) ─────────────────────────
+
+const audioUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024 }, // 25 MB — Whisper limit
+  fileFilter: (_req, file, cb) => {
+    // Accept any audio/* MIME type plus common container types
+    const ok =
+      file.mimetype.startsWith("audio/") ||
+      file.mimetype === "video/mp4" || // iOS sometimes reports m4a as video/mp4
+      file.mimetype === "application/octet-stream";
+    cb(null, ok);
+  },
+});
+
+router.post("/ai/transcribe", requireAuth, audioUpload.single("audio"), async (req, res) => {
+  if (!req.file) {
+    res.status(400).json({ error: "No audio file provided" });
+    return;
+  }
+
+  // Detect extension from MIME type; default to m4a (iOS/Android expo-av output)
+  const mimeType = req.file.mimetype || "audio/m4a";
+  let ext = "m4a";
+  if (mimeType.includes("wav"))  ext = "wav";
+  else if (mimeType.includes("mp3") || mimeType.includes("mpeg")) ext = "mp3";
+  else if (mimeType.includes("webm")) ext = "webm";
+  else if (mimeType.includes("ogg"))  ext = "ogg";
+
+  // Optional ISO-639-1 language hint (improves accuracy; omit to auto-detect)
+  const language = typeof req.query["language"] === "string" && req.query["language"].length === 2
+    ? req.query["language"]
+    : undefined;
+
+  try {
+    // Node.js 24+ has a global File class accepted by the OpenAI SDK.
+    // Slice to a plain ArrayBuffer to satisfy TypeScript's BlobPart type (Buffer has
+    // ArrayBufferLike which can be SharedArrayBuffer — slice returns ArrayBuffer).
+    const ab = req.file.buffer.buffer.slice(
+      req.file.buffer.byteOffset,
+      req.file.buffer.byteOffset + req.file.buffer.byteLength,
+    ) as ArrayBuffer;
+    const audioFile = new File([ab], `recording.${ext}`, { type: mimeType });
+
+    const result = await openai.audio.transcriptions.create({
+      file: audioFile as Parameters<typeof openai.audio.transcriptions.create>[0]["file"],
+      model: "gpt-4o-mini-transcribe",
+      ...(language ? { language } : {}),
+    });
+
+    req.log.info({ chars: result.text.length, language }, "Audio transcribed");
+    res.json({ transcript: result.text });
+  } catch (err) {
+    req.log.error({ err }, "Audio transcription failed");
+    res.status(500).json({ error: "Transcription failed. Please try again." });
   }
 });
 
