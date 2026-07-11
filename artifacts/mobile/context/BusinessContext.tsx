@@ -151,6 +151,7 @@ interface BusinessContextValue {
   newRequestCount: (allRequests: ServiceRequest[]) => number;
   refreshJobs: () => Promise<void>;
   refreshMatchingRequests: () => Promise<void>;
+  refreshBusiness: () => Promise<BusinessProfile | null>;
 }
 
 const BusinessContext = createContext<BusinessContextValue | null>(null);
@@ -303,6 +304,12 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
     if (accessTokenRef.current) await fetchMatchingRequests(accessTokenRef.current);
   }, [fetchMatchingRequests]);
 
+  const refreshBusiness = useCallback(async (): Promise<BusinessProfile | null> => {
+    const token = accessTokenRef.current;
+    if (!token) return null;
+    return fetchBusiness(token);
+  }, [fetchBusiness]);
+
   const save = useCallback(async (key: string, data: unknown) => {
     try {
       await AsyncStorage.setItem(key, JSON.stringify(data));
@@ -323,6 +330,11 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         serviceRadiusKm: data.serviceRadiusKm,
         lat: data.lat,
         lng: data.lng,
+        phone: data.phone,
+        email: data.email,
+        city: data.city,
+        country: data.country,
+        currency: data.currency ?? "USD",
       });
       setBusiness(created);
     },
@@ -549,6 +561,7 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         newRequestCount,
         refreshJobs,
         refreshMatchingRequests,
+        refreshBusiness,
       }}
     >
       {children}

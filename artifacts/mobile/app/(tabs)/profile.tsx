@@ -73,7 +73,7 @@ export default function ProfileScreen() {
   const { requests, clearMessages, clearConversations } = useTorchy();
   const { profile, settings, addresses } = useProfile();
   const { user, logout } = useAuth();
-  const { business } = useBusiness();
+  const { business, isLoading: bizLoading, refreshBusiness } = useBusiness();
   const { setAccountMode } = useAccountMode();
   const { t, language } = useI18n();
   const [showClearModal, setShowClearModal] = useState(false);
@@ -262,8 +262,10 @@ export default function ProfileScreen() {
               iconColor="#246BFD"
               iconBg="#EEF4FF"
               onPress={async () => {
+                if (bizLoading) return;
+                const freshBusiness = await refreshBusiness();
                 await setAccountMode("business");
-                if (business) {
+                if (freshBusiness) {
                   router.replace("/business/dashboard" as any);
                 } else {
                   router.replace("/business/create-business" as any);

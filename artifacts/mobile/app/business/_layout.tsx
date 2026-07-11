@@ -27,6 +27,11 @@ export default function BusinessLayout() {
       return;
     }
 
+    if (business && business.ownerId !== user.id.toString()) {
+      router.replace("/" as any);
+      return;
+    }
+
     if (!business && !bizLoading && !onCreatePage) {
       router.replace("/business/create-business" as any);
     }

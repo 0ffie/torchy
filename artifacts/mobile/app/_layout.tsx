@@ -55,7 +55,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     notificationStepCompleted,
     isLoaded: profileLoaded,
   } = useProfile();
-  const { accountMode, isLoaded: modeLoaded } = useAccountMode();
+  const { accountMode, isLoaded: modeLoaded, setAccountMode } = useAccountMode();
   const { business, isLoading: bizLoading } = useBusiness();
   const router = useRouter();
   const segments = useSegments();
@@ -81,6 +81,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         if (business) {
           router.replace("/business/dashboard" as any);
         } else {
+          void setAccountMode("customer");
           router.replace("/business/create-business" as any);
         }
       } else {
@@ -93,6 +94,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if (business) {
         router.replace("/business/dashboard" as any);
       } else {
+        void setAccountMode("customer");
         router.replace("/business/create-business" as any);
       }
     } else if (user && user.role === "customer" && inBusinessGroup) {

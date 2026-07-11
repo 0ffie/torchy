@@ -13,6 +13,11 @@ const CreateBusinessSchema = z.object({
   serviceRadiusKm: z.number().positive().default(10),
   lat: z.number().optional(),
   lng: z.number().optional(),
+  phone: z.string().optional(),
+  email: z.string().email().optional(),
+  city: z.string().optional(),
+  country: z.string().optional(),
+  currency: z.string().default("USD"),
 });
 
 const UpdateBusinessSchema = CreateBusinessSchema.partial();
@@ -40,6 +45,11 @@ function formatBusiness(b: typeof businesses.$inferSelect) {
     serviceRadiusKm: b.serviceRadiusKm,
     lat: b.lat,
     lng: b.lng,
+    phone: b.phone ?? undefined,
+    email: b.email ?? undefined,
+    city: b.city ?? undefined,
+    country: b.country ?? undefined,
+    currency: b.currency,
     createdAt: b.createdAt.toISOString(),
   };
 }
@@ -93,6 +103,11 @@ router.post("/businesses/me", requireAuth, requireRole("business"), async (req, 
         serviceRadiusKm: parsed.data.serviceRadiusKm,
         lat: parsed.data.lat ?? null,
         lng: parsed.data.lng ?? null,
+        phone: parsed.data.phone ?? null,
+        email: parsed.data.email ?? null,
+        city: parsed.data.city ?? null,
+        country: parsed.data.country ?? null,
+        currency: parsed.data.currency,
       })
       .returning();
 
@@ -129,6 +144,11 @@ router.patch("/businesses/me", requireAuth, requireRole("business"), async (req,
     if (parsed.data.serviceRadiusKm !== undefined) updates.serviceRadiusKm = parsed.data.serviceRadiusKm;
     if (parsed.data.lat !== undefined) updates.lat = parsed.data.lat;
     if (parsed.data.lng !== undefined) updates.lng = parsed.data.lng;
+    if (parsed.data.phone !== undefined) updates.phone = parsed.data.phone;
+    if (parsed.data.email !== undefined) updates.email = parsed.data.email;
+    if (parsed.data.city !== undefined) updates.city = parsed.data.city;
+    if (parsed.data.country !== undefined) updates.country = parsed.data.country;
+    if (parsed.data.currency !== undefined) updates.currency = parsed.data.currency;
 
     const [updated] = await db
       .update(businesses)
