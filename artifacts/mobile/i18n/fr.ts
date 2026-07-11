@@ -66,6 +66,8 @@ const fr: Translations = {
     resetPasswordButton: "Envoyer le lien de réinitialisation",
     resetEmailSent: "Si cet e-mail existe, un lien de réinitialisation a été envoyé.",
     backToLogin: "Retour à la connexion",
+    welcomeBack: "Bon retour",
+    signInSub: "Connectez-vous à votre compte",
     role: "Je suis",
     customer: "Client",
     business: "Entreprise",
@@ -79,6 +81,7 @@ const fr: Translations = {
       nameRequired: "Le nom est obligatoire",
       loginFailed: "E-mail ou mot de passe incorrect",
       registerFailed: "Échec de l'inscription. Réessayez.",
+      emptyFields: "Veuillez saisir votre e-mail et votre mot de passe.",
     },
   },
   profile: {
@@ -175,6 +178,16 @@ const fr: Translations = {
     empty: "Aucune notification pour l'instant",
     emptySub: "Vous verrez ici les mises à jour de vos demandes et offres.",
     markRead: "Tout marquer comme lu",
+  },
+  messages: {
+    title: "Messages",
+    newCount: (n: number) => `${n} nouveau`,
+    emptyTitle: "Aucun message pour l'instant",
+    emptyText: "Vos conversations avec les prestataires apparaîtront ici une fois qu'un travail sera accepté.",
+    createRequest: "Créer une demande",
+    startConversation: "Démarrer la conversation",
+    timeNow: "Maintenant",
+    timeYesterday: "Hier",
   },
   nav: {
     home: "Accueil",

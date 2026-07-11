@@ -12,6 +12,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
 import { useAuth } from "@/context/AuthContext";
+import { useI18n } from "@/context/I18nContext";
+import type { Translations } from "@/i18n/en";
 import { buildApiClient } from "@/lib/api";
 import Colors from "@/constants/colors";
 
@@ -29,27 +31,29 @@ interface ConversationItem {
   createdAt: string;
 }
 
-function relativeTime(isoString: string): string {
+function relativeTime(isoString: string, tNow: string, tYesterday: string): string {
   const now = Date.now();
   const then = new Date(isoString).getTime();
   const diffSec = Math.floor((now - then) / 1000);
-  if (diffSec < 60) return "Now";
+  if (diffSec < 60) return tNow;
   if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
   if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-  if (diffSec < 172800) return "Yesterday";
+  if (diffSec < 172800) return tYesterday;
   return new Date(isoString).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
 function ConversationRow({
   conv,
   onPress,
+  t,
 }: {
   conv: ConversationItem;
   onPress: () => void;
+  t: Translations;
 }) {
   const timeLabel = conv.lastMessageAt
-    ? relativeTime(conv.lastMessageAt)
-    : relativeTime(conv.createdAt);
+    ? relativeTime(conv.lastMessageAt, t.messages.timeNow, t.messages.timeYesterday)
+    : relativeTime(conv.createdAt, t.messages.timeNow, t.messages.timeYesterday);
 
   return (
     <Pressable
@@ -79,7 +83,7 @@ function ConversationRow({
           style={[styles.lastMessage, conv.unreadCount > 0 && styles.lastMessageUnread]}
           numberOfLines={1}
         >
-          {conv.lastMessage ?? "Start the conversation"}
+          {conv.lastMessage ?? t.messages.startConversation}
         </Text>
       </View>
 
@@ -95,6 +99,7 @@ function ConversationRow({
 export default function MessagesScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { t } = useI18n();
   const { accessToken } = useAuth();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const accessTokenRef = useRef(accessToken);
@@ -143,10 +148,10 @@ export default function MessagesScreen() {
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.header}>
-        <Text style={styles.title}>Messages</Text>
+        <Text style={styles.title}>{t.messages.title}</Text>
         {totalUnread > 0 && (
           <View style={styles.unreadBadge}>
-            <Text style={styles.unreadText}>{totalUnread} new</Text>
+            <Text style={styles.unreadText}>{t.messages.newCount(totalUnread)}</Text>
           </View>
         )}
       </View>
@@ -160,16 +165,14 @@ export default function MessagesScreen() {
           <View style={styles.emptyIcon}>
             <Feather name="message-circle" size={30} color={Colors.light.primary} />
           </View>
-          <Text style={styles.emptyTitle}>No messages yet</Text>
-          <Text style={styles.emptyText}>
-            Your conversations with service providers will appear here once a job is accepted.
-          </Text>
+          <Text style={styles.emptyTitle}>{t.messages.emptyTitle}</Text>
+          <Text style={styles.emptyText}>{t.messages.emptyText}</Text>
           <Pressable
             onPress={() => router.push("/" as any)}
             style={({ pressed }) => [styles.createBtn, { opacity: pressed ? 0.85 : 1 }]}
           >
             <Feather name="plus" size={16} color="#fff" />
-            <Text style={styles.createBtnText}>Create a Request</Text>
+            <Text style={styles.createBtnText}>{t.messages.createRequest}</Text>
           </Pressable>
         </View>
       ) : (
@@ -178,7 +181,7 @@ export default function MessagesScreen() {
           contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 100 }]}
         >
           {conversations.map((conv) => (
-            <ConversationRow key={conv.id} conv={conv} onPress={() => handleOpen(conv)} />
+            <ConversationRow key={conv.id} conv={conv} onPress={() => handleOpen(conv)} t={t} />
           ))}
         </ScrollView>
       )}

@@ -66,6 +66,8 @@ const es: Translations = {
     resetPasswordButton: "Enviar enlace de restablecimiento",
     resetEmailSent: "Si ese correo existe, se ha enviado un enlace de restablecimiento.",
     backToLogin: "Volver al inicio de sesión",
+    welcomeBack: "Bienvenido de nuevo",
+    signInSub: "Inicia sesión en tu cuenta",
     role: "Soy",
     customer: "Cliente",
     business: "Negocio",
@@ -79,6 +81,7 @@ const es: Translations = {
       nameRequired: "El nombre es obligatorio",
       loginFailed: "Correo o contraseña incorrectos",
       registerFailed: "Error al registrarse. Inténtalo de nuevo.",
+      emptyFields: "Por favor, introduce tu correo y contraseña.",
     },
   },
   profile: {
@@ -175,6 +178,16 @@ const es: Translations = {
     empty: "Sin notificaciones todavía",
     emptySub: "Aquí verás actualizaciones sobre tus solicitudes y ofertas.",
     markRead: "Marcar todo como leído",
+  },
+  messages: {
+    title: "Mensajes",
+    newCount: (n: number) => `${n} nuevos`,
+    emptyTitle: "Sin mensajes todavía",
+    emptyText: "Tus conversaciones con proveedores de servicios aparecerán aquí una vez que se acepte un trabajo.",
+    createRequest: "Crear una solicitud",
+    startConversation: "Inicia la conversación",
+    timeNow: "Ahora",
+    timeYesterday: "Ayer",
   },
   nav: {
     home: "Inicio",

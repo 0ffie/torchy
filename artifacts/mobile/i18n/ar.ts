@@ -66,6 +66,8 @@ const ar: Translations = {
     resetPasswordButton: "إرسال رابط الإعادة",
     resetEmailSent: "إذا كان البريد الإلكتروني موجوداً، سيتم إرسال رابط إعادة التعيين.",
     backToLogin: "العودة لتسجيل الدخول",
+    welcomeBack: "أهلاً بعودتك",
+    signInSub: "سجّل الدخول إلى حسابك",
     role: "أنا",
     customer: "عميل",
     business: "صاحب عمل",
@@ -79,6 +81,7 @@ const ar: Translations = {
       nameRequired: "الاسم مطلوب",
       loginFailed: "البريد الإلكتروني أو كلمة المرور غير صحيحة",
       registerFailed: "فشل التسجيل. حاول مجدداً.",
+      emptyFields: "الرجاء إدخال البريد الإلكتروني وكلمة المرور.",
     },
   },
   profile: {
@@ -175,6 +178,16 @@ const ar: Translations = {
     empty: "لا توجد إشعارات بعد",
     emptySub: "ستظهر تحديثات طلباتك وعروضك هنا.",
     markRead: "تحديد الكل كمقروء",
+  },
+  messages: {
+    title: "الرسائل",
+    newCount: (n: number) => `${n} جديد`,
+    emptyTitle: "لا توجد رسائل بعد",
+    emptyText: "ستظهر محادثاتك مع مزودي الخدمة هنا بمجرد قبول أحد الأعمال.",
+    createRequest: "إنشاء طلب",
+    startConversation: "ابدأ المحادثة",
+    timeNow: "الآن",
+    timeYesterday: "أمس",
   },
   nav: {
     home: "الرئيسية",

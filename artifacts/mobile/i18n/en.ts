@@ -64,6 +64,8 @@ const en = {
     resetPasswordButton: "Send Reset Link",
     resetEmailSent: "If that email exists, a reset link was sent.",
     backToLogin: "Back to Sign In",
+    welcomeBack: "Welcome back",
+    signInSub: "Sign in to your account",
     role: "I am a",
     customer: "Customer",
     business: "Business",
@@ -77,6 +79,7 @@ const en = {
       nameRequired: "Name is required",
       loginFailed: "Invalid email or password",
       registerFailed: "Registration failed. Please try again.",
+      emptyFields: "Please enter your email and password.",
     },
   },
   profile: {
@@ -174,6 +177,16 @@ const en = {
     empty: "No notifications yet",
     emptySub: "You'll see updates about your requests and offers here.",
     markRead: "Mark all as read",
+  },
+  messages: {
+    title: "Messages",
+    newCount: (n: number) => `${n} new`,
+    emptyTitle: "No messages yet",
+    emptyText: "Your conversations with service providers will appear here once a job is accepted.",
+    createRequest: "Create a Request",
+    startConversation: "Start the conversation",
+    timeNow: "Now",
+    timeYesterday: "Yesterday",
   },
   nav: {
     home: "Home",

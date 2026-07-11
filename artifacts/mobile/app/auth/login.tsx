@@ -15,12 +15,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
+import { useI18n } from "@/context/I18nContext";
 import Logo from "@/components/common/Logo";
 
 export default function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { login } = useAuth();
+  const { t } = useI18n();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -32,7 +34,7 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     if (!email.trim() || !password) {
-      setError("Please enter your email and password.");
+      setError(t.auth.errors.emptyFields);
       return;
     }
     setError(null);
@@ -40,7 +42,7 @@ export default function LoginScreen() {
     try {
       await login(email.trim(), password);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Login failed. Please try again.");
+      setError(e instanceof Error ? e.message : t.auth.errors.loginFailed);
     } finally {
       setLoading(false);
     }
@@ -61,8 +63,8 @@ export default function LoginScreen() {
             <Text style={[styles.brand, { color: C.text }]}>Torchy</Text>
           </View>
 
-          <Text style={[styles.heading, { color: C.text }]}>Welcome back</Text>
-          <Text style={[styles.sub, { color: C.mutedForeground }]}>Sign in to your account</Text>
+          <Text style={[styles.heading, { color: C.text }]}>{t.auth.welcomeBack}</Text>
+          <Text style={[styles.sub, { color: C.mutedForeground }]}>{t.auth.signInSub}</Text>
 
           {error ? (
             <View style={[styles.errorBox, { backgroundColor: C.card, borderColor: C.destructive }]}>
@@ -72,10 +74,10 @@ export default function LoginScreen() {
           ) : null}
 
           <View style={styles.form}>
-            <Text style={[styles.label, { color: C.mutedForeground }]}>Email</Text>
+            <Text style={[styles.label, { color: C.mutedForeground }]}>{t.auth.email}</Text>
             <TextInput
               style={[styles.input, { backgroundColor: C.input, color: C.text, borderColor: C.border }]}
-              placeholder="you@example.com"
+              placeholder={t.auth.emailPlaceholder}
               placeholderTextColor={C.mutedForeground}
               autoCapitalize="none"
               keyboardType="email-address"
@@ -84,7 +86,7 @@ export default function LoginScreen() {
               onChangeText={setEmail}
             />
 
-            <Text style={[styles.label, { color: C.mutedForeground }]}>Password</Text>
+            <Text style={[styles.label, { color: C.mutedForeground }]}>{t.auth.password}</Text>
             <View>
               <TextInput
                 style={[styles.input, { backgroundColor: C.input, color: C.text, borderColor: C.border, paddingRight: 48 }]}
@@ -101,7 +103,7 @@ export default function LoginScreen() {
             </View>
 
             <Pressable onPress={() => router.push("/auth/forgot-password" as any)}>
-              <Text style={[styles.forgotLink, { color: C.primary }]}>Forgot password?</Text>
+              <Text style={[styles.forgotLink, { color: C.primary }]}>{t.auth.forgotPasswordLink}</Text>
             </Pressable>
 
             <Pressable
@@ -112,15 +114,15 @@ export default function LoginScreen() {
               {loading ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.primaryBtnText}>Sign In</Text>
+                <Text style={styles.primaryBtnText}>{t.auth.loginButton}</Text>
               )}
             </Pressable>
           </View>
 
           <View style={styles.footer}>
-            <Text style={[styles.footerText, { color: C.mutedForeground }]}>Don't have an account? </Text>
+            <Text style={[styles.footerText, { color: C.mutedForeground }]}>{t.auth.noAccount} </Text>
             <Pressable onPress={() => router.replace("/auth/register" as any)}>
-              <Text style={[styles.footerLink, { color: C.primary }]}>Sign Up</Text>
+              <Text style={[styles.footerLink, { color: C.primary }]}>{t.auth.signUp}</Text>
             </Pressable>
           </View>
         </ScrollView>

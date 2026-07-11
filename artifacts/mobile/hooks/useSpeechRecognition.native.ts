@@ -9,9 +9,6 @@ interface Options {
   onError?: (msg: string) => void;
 }
 
-// Lazy-load the module so we can catch "native module not found" at runtime
-// instead of crashing on import. This is needed in Expo Go where the custom
-// native module may not be included in the host app.
 async function loadModule() {
   try {
     return await import("expo-speech-recognition");
@@ -26,6 +23,7 @@ export function useSpeechRecognition({ language, onResult, onError }: Options) {
   const pendingResult = useRef<string | null>(null);
   const moduleRef = useRef<Awaited<ReturnType<typeof loadModule>> | null | "unloaded">("unloaded");
   const listenersRef = useRef<Array<{ remove: () => void }>>([]);
+  const retriedRef = useRef(false);
 
   const getModule = useCallback(async () => {
     if (moduleRef.current !== "unloaded") return moduleRef.current;
@@ -44,6 +42,7 @@ export function useSpeechRecognition({ language, onResult, onError }: Options) {
 
   const start = useCallback(async () => {
     if (state !== "idle" && state !== "error") return;
+    retriedRef.current = false;
     setState("requesting");
 
     const mod = await getModule();
@@ -71,57 +70,68 @@ export function useSpeechRecognition({ language, onResult, onError }: Options) {
       return;
     }
 
-    // Remove any existing listeners
-    listenersRef.current.forEach((l) => l.remove());
-    listenersRef.current = [];
+    // Inner function: attach listeners and start for a given locale.
+    // Called once with the user's locale; retried once with en-US on language-not-supported.
+    const run = (targetLocale: string) => {
+      listenersRef.current.forEach((l) => l.remove());
+      listenersRef.current = [];
 
-    const startSub = ExpoSpeechRecognitionModule.addListener("start", () => {
-      setState("listening");
-    });
-    const resultSub = ExpoSpeechRecognitionModule.addListener("result", (event: any) => {
-      if (event.isFinal) {
-        pendingResult.current = event.results?.[0]?.transcript ?? "";
-      }
-    });
-    const endSub = ExpoSpeechRecognitionModule.addListener("end", () => {
-      if (pendingResult.current !== null) {
-        const text = pendingResult.current;
-        pendingResult.current = null;
-        setState("processing");
-        setTimeout(() => {
-          onResult(text);
-          setState("done");
-          setTimeout(() => setState("idle"), 1200);
-        }, 200);
-      } else {
-        setState((prev: SpeechState) => (prev === "listening" ? "idle" : prev));
-      }
-    });
-    const errorSub = ExpoSpeechRecognitionModule.addListener("error", (event: any) => {
-      let msg = "Could not recognize speech. Please try again.";
-      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-        msg = "Microphone permission denied. Please enable it in Settings.";
-      } else if (event.error === "no-speech") {
-        msg = "No speech detected. Please try again.";
-      } else if (event.error === "network") {
-        msg = "Network error. Please check your connection.";
-      } else if (event.error === "audio-capture") {
-        msg = "Microphone is unavailable. Please check your device.";
-      }
-      setState("error");
-      onError?.(msg);
-      setTimeout(() => setState("idle"), 2000);
-    });
+      const startSub = ExpoSpeechRecognitionModule.addListener("start", () => {
+        setState("listening");
+      });
+      const resultSub = ExpoSpeechRecognitionModule.addListener("result", (event: any) => {
+        if (event.isFinal) {
+          pendingResult.current = event.results?.[0]?.transcript ?? "";
+        }
+      });
+      const endSub = ExpoSpeechRecognitionModule.addListener("end", () => {
+        if (pendingResult.current !== null) {
+          const text = pendingResult.current;
+          pendingResult.current = null;
+          setState("processing");
+          setTimeout(() => {
+            onResult(text);
+            setState("done");
+            setTimeout(() => setState("idle"), 1200);
+          }, 200);
+        } else {
+          setState((prev: SpeechState) => (prev === "listening" ? "idle" : prev));
+        }
+      });
+      const errorSub = ExpoSpeechRecognitionModule.addListener("error", (event: any) => {
+        if (event.error === "language-not-supported" && !retriedRef.current) {
+          retriedRef.current = true;
+          setState("requesting");
+          run("en-US");
+          return;
+        }
+        let msg = "Could not recognize speech. Please try again.";
+        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+          msg = "Microphone permission denied. Please enable it in Settings.";
+        } else if (event.error === "no-speech") {
+          msg = "No speech detected. Please try again.";
+        } else if (event.error === "network") {
+          msg = "Network error. Please check your connection.";
+        } else if (event.error === "audio-capture") {
+          msg = "Microphone is unavailable. Please check your device.";
+        }
+        setState("error");
+        onError?.(msg);
+        setTimeout(() => setState("idle"), 2000);
+      });
 
-    listenersRef.current = [startSub, resultSub, endSub, errorSub];
+      listenersRef.current = [startSub, resultSub, endSub, errorSub];
 
-    try {
-      ExpoSpeechRecognitionModule.start({ lang: locale, continuous: false, interimResults: false });
-    } catch {
-      setState("error");
-      onError?.("Speech recognition is not available on this device.");
-      setTimeout(() => setState("idle"), 2000);
-    }
+      try {
+        ExpoSpeechRecognitionModule.start({ lang: targetLocale, continuous: false, interimResults: false });
+      } catch {
+        setState("error");
+        onError?.("Speech recognition is not available on this device.");
+        setTimeout(() => setState("idle"), 2000);
+      }
+    };
+
+    run(locale);
   }, [state, locale, onResult, onError, getModule]);
 
   useEffect(() => {

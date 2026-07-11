@@ -114,8 +114,27 @@ export default function HomeScreen() {
   }, [micState, pulseAnim]);
 
   const isMicActive = micState === "listening" || micState === "requesting";
-  const micColor = isMicActive ? Colors.light.primary : Colors.light.mutedForeground;
-  const micBg = isMicActive ? Colors.light.primary + "18" : Colors.light.input;
+  const micIcon =
+    micState === "processing" ? "loader" :
+    micState === "done" ? "check" :
+    micState === "error" ? "x-circle" :
+    "mic";
+  const micColor =
+    micState === "done" ? "#22c55e" :
+    micState === "error" ? "#ef4444" :
+    isMicActive ? Colors.light.primary :
+    Colors.light.mutedForeground;
+  const micBg =
+    micState === "done" ? "#22c55e18" :
+    micState === "error" ? "#ef444418" :
+    isMicActive ? Colors.light.primary + "18" :
+    Colors.light.input;
+  const micLabelText =
+    micState === "processing" ? t.home.micProcessing :
+    micState === "done" ? t.common.done :
+    micState === "error" ? t.common.error :
+    isMicActive ? t.home.micStop :
+    null;
 
   const greeting = profile.firstName
     ? t.home.greetingName(profile.firstName)
@@ -206,14 +225,14 @@ export default function HomeScreen() {
                 ]}
               >
                 <Feather
-                  name={micState === "processing" ? "loader" : "mic"}
+                  name={micIcon}
                   size={18}
                   color={micColor}
                 />
               </Animated.View>
-              {isMicActive && (
-                <Text style={styles.micLabel}>{t.home.micStop}</Text>
-              )}
+              {micLabelText ? (
+                <Text style={styles.micLabel}>{micLabelText}</Text>
+              ) : null}
             </Pressable>
           )}
         </View>
@@ -269,7 +288,11 @@ export default function HomeScreen() {
           </Pressable>
           <Pressable
             style={({ pressed }) => [styles.modalDenyBtn, { opacity: pressed ? 0.7 : 1 }]}
-            onPress={() => setShowMicModal(false)}
+            onPress={async () => {
+              setShowMicModal(false);
+              await AsyncStorage.setItem("torchy_mic_permission_asked", "true");
+              setMicPermissionAsked(true);
+            }}
           >
             <Text style={styles.modalDenyText}>{t.home.micPermissionDeny}</Text>
           </Pressable>
