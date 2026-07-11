@@ -5,6 +5,7 @@ import React, {
   useEffect,
   useState,
 } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as storage from "@/lib/secureStorage";
 
 const BASE_URL = process.env.EXPO_PUBLIC_DOMAIN
@@ -13,6 +14,7 @@ const BASE_URL = process.env.EXPO_PUBLIC_DOMAIN
 
 const ACCESS_TOKEN_KEY = "torchy_access_token";
 const REFRESH_TOKEN_KEY = "torchy_refresh_token";
+export const PUSH_TOKEN_KEY = "torchy_push_token";
 
 export interface AuthUser {
   id: number;
@@ -119,10 +121,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const stored = await storage.getItem(REFRESH_TOKEN_KEY);
       if (stored) await apiPost("/auth/logout", { refreshToken: stored });
     } catch {}
+    try {
+      const pushToken = await AsyncStorage.getItem(PUSH_TOKEN_KEY);
+      if (pushToken && accessToken) {
+        await fetch(`${BASE_URL}/api/devices/${encodeURIComponent(pushToken)}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        await AsyncStorage.removeItem(PUSH_TOKEN_KEY);
+      }
+    } catch {}
     await clearTokens();
     setAccessToken(null);
     setUser(null);
-  }, []);
+  }, [accessToken]);
 
   return (
     <AuthContext.Provider value={{ user, accessToken, isLoading, login, register, logout, refreshAuth }}>

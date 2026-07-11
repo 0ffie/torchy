@@ -34,9 +34,26 @@ SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
 
+function firstIncompleteStep(
+  personalInfoCompleted: boolean | null,
+  locationStepCompleted: boolean | null,
+  notificationStepCompleted: boolean | null
+): string {
+  if (!personalInfoCompleted) return "/onboarding/personal-information";
+  if (!locationStepCompleted) return "/onboarding/location";
+  if (!notificationStepCompleted) return "/onboarding/notifications";
+  return "/onboarding/personal-information";
+}
+
 function AuthGate({ children }: { children: React.ReactNode }) {
   const { user, isLoading: authLoading } = useAuth();
-  const { onboardingCompleted, isLoaded: profileLoaded } = useProfile();
+  const {
+    onboardingCompleted,
+    personalInfoCompleted,
+    locationStepCompleted,
+    notificationStepCompleted,
+    isLoaded: profileLoaded,
+  } = useProfile();
   const router = useRouter();
   const segments = useSegments();
 
@@ -53,20 +70,22 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       router.replace("/auth/login" as any);
     } else if (user && inAuthGroup) {
       if (!onboardingCompleted) {
-        router.replace("/onboarding/personal-information" as any);
+        const step = firstIncompleteStep(personalInfoCompleted, locationStepCompleted, notificationStepCompleted);
+        router.replace(step as any);
       } else if (user.role === "business") {
         router.replace("/business/dashboard" as any);
       } else {
         router.replace("/" as any);
       }
     } else if (user && !onboardingCompleted && !inOnboarding) {
-      router.replace("/onboarding/personal-information" as any);
+      const step = firstIncompleteStep(personalInfoCompleted, locationStepCompleted, notificationStepCompleted);
+      router.replace(step as any);
     } else if (user && user.role === "business" && inConsumerTabs && onboardingCompleted) {
       router.replace("/business/dashboard" as any);
     } else if (user && user.role === "customer" && inBusinessGroup) {
       router.replace("/" as any);
     }
-  }, [user, authLoading, profileLoaded, onboardingCompleted, segments]);
+  }, [user, authLoading, profileLoaded, onboardingCompleted, personalInfoCompleted, locationStepCompleted, notificationStepCompleted, segments]);
 
   return <>{children}</>;
 }

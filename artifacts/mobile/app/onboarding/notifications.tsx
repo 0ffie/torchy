@@ -12,11 +12,14 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import { useProfile } from "@/context/ProfileContext";
 import { useAuth } from "@/context/AuthContext";
 import { buildApiClient } from "@/lib/api";
 import Colors from "@/constants/colors";
+
+export const PUSH_TOKEN_KEY = "torchy_push_token";
 
 export default function OnboardingNotificationsScreen() {
   const router = useRouter();
@@ -67,6 +70,7 @@ export default function OnboardingNotificationsScreen() {
 
         if (projectId && accessToken) {
           const tokenData = await Notifications.getExpoPushTokenAsync({ projectId });
+          await AsyncStorage.setItem(PUSH_TOKEN_KEY, tokenData.data);
           const api = buildApiClient(accessToken);
           await api.post("/devices", {
             pushToken: tokenData.data,
@@ -109,8 +113,11 @@ export default function OnboardingNotificationsScreen() {
           { icon: "tag", text: "New offer received" },
           { icon: "message-circle", text: "Provider sent a message" },
           { icon: "check-circle", text: "Your service is complete" },
-        ].map((item) => (
-          <View key={item.icon} style={styles.exampleRow}>
+        ].map((item, i) => (
+          <View
+            key={item.icon}
+            style={[styles.exampleRow, i < 2 && styles.exampleRowBorder]}
+          >
             <View style={styles.exampleIcon}>
               <Feather name={item.icon as any} size={16} color={Colors.light.primary} />
             </View>
@@ -222,6 +229,8 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
     paddingVertical: 13,
+  },
+  exampleRowBorder: {
     borderBottomWidth: 1,
     borderBottomColor: Colors.light.border + "80",
   },

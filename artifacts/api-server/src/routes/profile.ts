@@ -20,6 +20,13 @@ const UpdateProfileSchema = z.object({
   locationCountry: z.string().optional(),
   locationAddress: z.string().optional(),
   locationSource: z.enum(["device", "manual", "saved_address"]).optional(),
+  // Notification preferences
+  notificationsEnabled: z.boolean().optional(),
+  notifNewOffers: z.boolean().optional(),
+  notifProviderMessages: z.boolean().optional(),
+  notifJobUpdates: z.boolean().optional(),
+  notifPromotions: z.boolean().optional(),
+  // Onboarding flags
   personalInfoCompleted: z.boolean().optional(),
   locationStepCompleted: z.boolean().optional(),
   notificationStepCompleted: z.boolean().optional(),
@@ -45,6 +52,11 @@ function formatProfile(user: typeof users.$inferSelect) {
     locationAddress: user.locationAddress ?? null,
     locationSource: user.locationSource ?? null,
     locationUpdatedAt: user.locationUpdatedAt?.toISOString() ?? null,
+    notificationsEnabled: user.notificationsEnabled,
+    notifNewOffers: user.notifNewOffers,
+    notifProviderMessages: user.notifProviderMessages,
+    notifJobUpdates: user.notifJobUpdates,
+    notifPromotions: user.notifPromotions,
     onboardingCompleted: user.onboardingCompleted,
     personalInfoCompleted: user.personalInfoCompleted,
     locationStepCompleted: user.locationStepCompleted,
@@ -96,6 +108,11 @@ router.patch("/profile", requireAuth, async (req, res) => {
   if (data.locationCountry !== undefined) updateData.locationCountry = data.locationCountry;
   if (data.locationAddress !== undefined) updateData.locationAddress = data.locationAddress;
   if (data.locationSource !== undefined) updateData.locationSource = data.locationSource;
+  if (data.notificationsEnabled !== undefined) updateData.notificationsEnabled = data.notificationsEnabled;
+  if (data.notifNewOffers !== undefined) updateData.notifNewOffers = data.notifNewOffers;
+  if (data.notifProviderMessages !== undefined) updateData.notifProviderMessages = data.notifProviderMessages;
+  if (data.notifJobUpdates !== undefined) updateData.notifJobUpdates = data.notifJobUpdates;
+  if (data.notifPromotions !== undefined) updateData.notifPromotions = data.notifPromotions;
   if (data.personalInfoCompleted !== undefined) updateData.personalInfoCompleted = data.personalInfoCompleted;
   if (data.locationStepCompleted !== undefined) updateData.locationStepCompleted = data.locationStepCompleted;
   if (data.notificationStepCompleted !== undefined) updateData.notificationStepCompleted = data.notificationStepCompleted;
