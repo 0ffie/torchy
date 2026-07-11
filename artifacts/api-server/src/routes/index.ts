@@ -8,6 +8,8 @@ import jobsRouter from "./jobs";
 import businessesRouter from "./businesses";
 import messagesRouter from "./messages";
 import notificationsRouter from "./notificationsRouter";
+import profileRouter from "./profile";
+import devicesRouter from "./devices";
 
 const router: IRouter = Router();
 
@@ -20,5 +22,7 @@ router.use(jobsRouter);
 router.use(businessesRouter);
 router.use(messagesRouter);
 router.use(notificationsRouter);
+router.use(profileRouter);
+router.use(devicesRouter);
 
 export default router;

@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -27,14 +28,35 @@ const TOGGLES: ToggleRow[] = [
   { key: "promotionsEnabled", label: "Promotions & tips", sub: "Occasional offers and service tips" },
 ];
 
+type OsPermission = "granted" | "denied" | "undetermined" | "unavailable";
+
 export default function NotificationsSettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { settings, updateSettings } = useProfile();
+  const [osPermission, setOsPermission] = useState<OsPermission>("undetermined");
+
+  useEffect(() => {
+    (async () => {
+      if (Platform.OS === "web") {
+        setOsPermission("unavailable");
+        return;
+      }
+      try {
+        const Notifications = await import("expo-notifications");
+        const { status } = await Notifications.getPermissionsAsync();
+        setOsPermission(status as OsPermission);
+      } catch (_) {
+        setOsPermission("unavailable");
+      }
+    })();
+  }, []);
 
   const toggle = (key: keyof import("@/context/ProfileContext").AppSettings) => {
     updateSettings({ [key]: !settings[key] } as any);
   };
+
+  const isOsDenied = osPermission === "denied";
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -49,6 +71,26 @@ export default function NotificationsSettingsScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 40 }]}
       >
+        {isOsDenied && (
+          <View style={styles.warningCard}>
+            <View style={styles.warningIcon}>
+              <Feather name="alert-circle" size={20} color="#F59E0B" />
+            </View>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={styles.warningTitle}>Notifications are disabled</Text>
+              <Text style={styles.warningSub}>
+                Push notifications are turned off in your device settings. Torchy can't alert you when you receive offers or messages.
+              </Text>
+              <Pressable
+                onPress={() => Linking.openSettings()}
+                style={({ pressed }) => [styles.openSettingsBtn, { opacity: pressed ? 0.8 : 1 }]}
+              >
+                <Text style={styles.openSettingsBtnText}>Open Settings</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
         <View style={styles.sectionGroup}>
           <Text style={styles.sectionLabel}>MASTER TOGGLE</Text>
           <View style={styles.card}>
@@ -61,8 +103,9 @@ export default function NotificationsSettingsScreen() {
                 <Text style={styles.rowSub}>Enable or disable all push notifications</Text>
               </View>
               <Switch
-                value={settings.notificationsEnabled}
+                value={settings.notificationsEnabled && !isOsDenied}
                 onValueChange={() => toggle("notificationsEnabled")}
+                disabled={isOsDenied}
                 trackColor={{ true: Colors.light.primary, false: Colors.light.border }}
                 thumbColor="#fff"
               />
@@ -76,13 +119,13 @@ export default function NotificationsSettingsScreen() {
             {TOGGLES.map((t, i) => (
               <View key={t.key} style={[styles.row, i < TOGGLES.length - 1 && styles.rowBorder]}>
                 <View style={styles.rowContent}>
-                  <Text style={[styles.rowLabel, !settings.notificationsEnabled && styles.dimmed]}>{t.label}</Text>
+                  <Text style={[styles.rowLabel, (!settings.notificationsEnabled || isOsDenied) && styles.dimmed]}>{t.label}</Text>
                   {t.sub && <Text style={styles.rowSub}>{t.sub}</Text>}
                 </View>
                 <Switch
-                  value={settings.notificationsEnabled && (settings[t.key] as boolean)}
+                  value={settings.notificationsEnabled && !isOsDenied && (settings[t.key] as boolean)}
                   onValueChange={() => toggle(t.key)}
-                  disabled={!settings.notificationsEnabled}
+                  disabled={!settings.notificationsEnabled || isOsDenied}
                   trackColor={{ true: Colors.light.primary, false: Colors.light.border }}
                   thumbColor="#fff"
                 />
@@ -119,6 +162,41 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.light.navy },
   scroll: { padding: 20, gap: 8 },
+  warningCard: {
+    flexDirection: "row",
+    gap: 12,
+    backgroundColor: "#FEF3C7",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#F59E0B40",
+    padding: 14,
+    marginBottom: 8,
+    alignItems: "flex-start",
+  },
+  warningIcon: {
+    marginTop: 2,
+  },
+  warningTitle: {
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+    color: "#92400E",
+  },
+  warningSub: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    color: "#92400E",
+    lineHeight: 18,
+  },
+  openSettingsBtn: {
+    marginTop: 8,
+    alignSelf: "flex-start",
+  },
+  openSettingsBtnText: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+    color: "#D97706",
+    textDecorationLine: "underline",
+  },
   sectionGroup: { gap: 8 },
   sectionLabel: {
     fontSize: 11,

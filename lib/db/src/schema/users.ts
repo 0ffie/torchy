@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 
 export const users = pgTable("users", {
@@ -7,15 +7,37 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   role: text("role", { enum: ["customer", "business"] }).notNull().default("customer"),
   name: text("name").notNull(),
+  // Profile fields
+  firstName: text("first_name"),
+  lastName: text("last_name"),
   phone: text("phone"),
+  city: text("city"),
+  country: text("country"),
+  // Location
+  latitude: doublePrecision("latitude"),
+  longitude: doublePrecision("longitude"),
+  locationCity: text("location_city"),
+  locationRegion: text("location_region"),
+  locationCountry: text("location_country"),
+  locationAddress: text("location_address"),
+  locationSource: text("location_source", { enum: ["device", "manual", "saved_address"] }),
+  locationUpdatedAt: timestamp("location_updated_at", { withTimezone: true }),
+  // Onboarding flags
+  onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
+  personalInfoCompleted: boolean("personal_info_completed").notNull().default(false),
+  locationStepCompleted: boolean("location_step_completed").notNull().default(false),
+  notificationStepCompleted: boolean("notification_step_completed").notNull().default(false),
+  // Reset
   resetTokenHash: text("reset_token_hash"),
   resetTokenExpiresAt: timestamp("reset_token_expires_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
+  updatedAt: true,
 });
 
 export type User = typeof users.$inferSelect;

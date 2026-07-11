@@ -6,6 +6,8 @@ import React, {
   useEffect,
   useState,
 } from "react";
+import { useAuth } from "@/context/AuthContext";
+import { buildApiClient } from "@/lib/api";
 
 export interface UserProfile {
   firstName: string;
@@ -46,6 +48,36 @@ export interface PaymentMethod {
   isDefault: boolean;
 }
 
+export interface ProfileUpdate extends Partial<UserProfile> {
+  personalInfoCompleted?: boolean;
+  locationStepCompleted?: boolean;
+  notificationStepCompleted?: boolean;
+  onboardingCompleted?: boolean;
+  latitude?: number;
+  longitude?: number;
+  locationCity?: string;
+  locationRegion?: string;
+  locationCountry?: string;
+  locationAddress?: string;
+  locationSource?: "device" | "manual" | "saved_address";
+}
+
+interface ApiProfile {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  city: string;
+  country: string;
+  onboardingCompleted: boolean;
+  personalInfoCompleted: boolean;
+  locationStepCompleted: boolean;
+  notificationStepCompleted: boolean;
+}
+
 const DEFAULT_PROFILE: UserProfile = {
   firstName: "",
   lastName: "",
@@ -65,7 +97,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   themePreference: "system",
 };
 
-const PROFILE_KEY = "torchy_profile_guest";
 const SETTINGS_KEY = "torchy_settings_guest";
 const ADDRESSES_KEY = "torchy_addresses_guest";
 const PAYMENT_KEY = "torchy_payment_methods_guest";
@@ -80,7 +111,8 @@ interface ProfileContextValue {
   addresses: SavedAddress[];
   paymentMethods: PaymentMethod[];
   isLoaded: boolean;
-  updateProfile: (partial: Partial<UserProfile>) => Promise<void>;
+  onboardingCompleted: boolean | null;
+  updateProfile: (partial: ProfileUpdate) => Promise<void>;
   updateSettings: (partial: Partial<AppSettings>) => Promise<void>;
   addAddress: (addr: Omit<SavedAddress, "id" | "createdAt">) => Promise<void>;
   updateAddress: (id: string, partial: Partial<Omit<SavedAddress, "id" | "createdAt">>) => Promise<void>;
@@ -94,8 +126,21 @@ interface ProfileContextValue {
 
 const ProfileContext = createContext<ProfileContextValue | null>(null);
 
+function apiProfileToLocal(data: ApiProfile): UserProfile {
+  return {
+    firstName: data.firstName ?? "",
+    lastName: data.lastName ?? "",
+    email: data.email ?? "",
+    phone: data.phone ?? "",
+    city: data.city ?? "",
+    country: data.country ?? "",
+  };
+}
+
 export function ProfileProvider({ children }: { children: React.ReactNode }) {
+  const { accessToken, isLoading: authLoading } = useAuth();
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
+  const [onboardingCompleted, setOnboardingCompleted] = useState<boolean | null>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
@@ -104,28 +149,58 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const [p, s, a, pm] = await Promise.all([
-          AsyncStorage.getItem(PROFILE_KEY),
+        const [s, a, pm] = await Promise.all([
           AsyncStorage.getItem(SETTINGS_KEY),
           AsyncStorage.getItem(ADDRESSES_KEY),
           AsyncStorage.getItem(PAYMENT_KEY),
         ]);
-        if (p) setProfile({ ...DEFAULT_PROFILE, ...JSON.parse(p) });
         if (s) setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(s) });
         if (a) setAddresses(JSON.parse(a));
         if (pm) setPaymentMethods(JSON.parse(pm));
       } catch (_) {}
-      setIsLoaded(true);
     })();
   }, []);
 
-  const updateProfile = useCallback(async (partial: Partial<UserProfile>) => {
-    setProfile((prev) => {
-      const next = { ...prev, ...partial };
-      AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(next)).catch(() => {});
-      return next;
-    });
-  }, []);
+  useEffect(() => {
+    if (authLoading) return;
+
+    if (!accessToken) {
+      setProfile(DEFAULT_PROFILE);
+      setOnboardingCompleted(null);
+      setIsLoaded(true);
+      return;
+    }
+
+    const api = buildApiClient(accessToken);
+    api
+      .get<ApiProfile>("/profile")
+      .then((data) => {
+        setProfile(apiProfileToLocal(data));
+        setOnboardingCompleted(data.onboardingCompleted);
+      })
+      .catch(() => {
+        setOnboardingCompleted(false);
+      })
+      .finally(() => {
+        setIsLoaded(true);
+      });
+  }, [accessToken, authLoading]);
+
+  const updateProfile = useCallback(
+    async (partial: ProfileUpdate) => {
+      if (!accessToken) {
+        const { personalInfoCompleted: _p, locationStepCompleted: _l, notificationStepCompleted: _n, onboardingCompleted: _o, latitude: _lat, longitude: _lng, locationCity: _lc, locationRegion: _lr, locationCountry: _lco, locationAddress: _la, locationSource: _ls, ...profileFields } = partial;
+        setProfile((prev) => ({ ...prev, ...profileFields }));
+        return;
+      }
+
+      const api = buildApiClient(accessToken);
+      const updated = await api.patch<ApiProfile>("/profile", partial);
+      setProfile(apiProfileToLocal(updated));
+      setOnboardingCompleted(updated.onboardingCompleted);
+    },
+    [accessToken]
+  );
 
   const updateSettings = useCallback(async (partial: Partial<AppSettings>) => {
     setSettings((prev) => {
@@ -202,8 +277,8 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     setSettings(DEFAULT_SETTINGS);
     setAddresses([]);
     setPaymentMethods([]);
+    setOnboardingCompleted(null);
     await Promise.all([
-      AsyncStorage.removeItem(PROFILE_KEY),
       AsyncStorage.removeItem(SETTINGS_KEY),
       AsyncStorage.removeItem(ADDRESSES_KEY),
       AsyncStorage.removeItem(PAYMENT_KEY),
@@ -218,6 +293,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         addresses,
         paymentMethods,
         isLoaded,
+        onboardingCompleted,
         updateProfile,
         updateSettings,
         addAddress,

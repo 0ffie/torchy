@@ -17,7 +17,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { TorchyProvider } from "@/context/TorchyContext";
-import { ProfileProvider } from "@/context/ProfileContext";
+import { ProfileProvider, useProfile } from "@/context/ProfileContext";
 import { BusinessProvider } from "@/context/BusinessContext";
 import { LocationProvider } from "@/context/LocationContext";
 import { NotificationProvider } from "@/context/NotificationContext";
@@ -35,31 +35,38 @@ SplashScreen.preventAutoHideAsync();
 const queryClient = new QueryClient();
 
 function AuthGate({ children }: { children: React.ReactNode }) {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
+  const { onboardingCompleted, isLoaded: profileLoaded } = useProfile();
   const router = useRouter();
   const segments = useSegments();
 
   useEffect(() => {
-    if (isLoading) return;
+    if (authLoading) return;
+    if (user && !profileLoaded) return;
 
     const inAuthGroup = segments[0] === "auth";
+    const inOnboarding = segments[0] === "onboarding";
     const inConsumerTabs = segments[0] === "(tabs)";
     const inBusinessGroup = segments[0] === "business";
 
-    if (!user && !inAuthGroup) {
+    if (!user && !inAuthGroup && !inOnboarding) {
       router.replace("/auth/login" as any);
     } else if (user && inAuthGroup) {
-      if (user.role === "business") {
+      if (!onboardingCompleted) {
+        router.replace("/onboarding/personal-information" as any);
+      } else if (user.role === "business") {
         router.replace("/business/dashboard" as any);
       } else {
         router.replace("/" as any);
       }
-    } else if (user && user.role === "business" && inConsumerTabs) {
+    } else if (user && !onboardingCompleted && !inOnboarding) {
+      router.replace("/onboarding/personal-information" as any);
+    } else if (user && user.role === "business" && inConsumerTabs && onboardingCompleted) {
       router.replace("/business/dashboard" as any);
     } else if (user && user.role === "customer" && inBusinessGroup) {
       router.replace("/" as any);
     }
-  }, [user, isLoading, segments]);
+  }, [user, authLoading, profileLoaded, onboardingCompleted, segments]);
 
   return <>{children}</>;
 }
@@ -85,15 +92,23 @@ function RootLayoutNav({ onboarded }: { onboarded: boolean }) {
         <Stack.Screen name="auth/register" options={{ headerShown: false, animation: "fade" }} />
         <Stack.Screen name="auth/forgot-password" options={{ headerShown: false, animation: "slide_from_right" }} />
 
+        {/* App intro onboarding */}
+        <Stack.Screen name="onboarding" options={{ headerShown: false, animation: "fade" }} />
+
+        {/* Profile setup onboarding */}
+        <Stack.Screen name="onboarding/personal-information" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="onboarding/location" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="onboarding/notifications" options={{ headerShown: false, animation: "slide_from_right" }} />
+
         {/* Consumer */}
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="onboarding" options={{ headerShown: false, animation: "fade" }} />
         <Stack.Screen name="analysis" options={{ headerShown: false, animation: "slide_from_right" }} />
         <Stack.Screen name="offers" options={{ headerShown: false }} />
         <Stack.Screen name="offer-details" options={{ headerShown: false }} />
         <Stack.Screen name="tracking" options={{ headerShown: false }} />
         <Stack.Screen name="review" options={{ headerShown: false }} />
         <Stack.Screen name="notifications" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="chat" options={{ headerShown: false, animation: "slide_from_right" }} />
 
         {/* Business */}
         <Stack.Screen name="business/dashboard" options={{ headerShown: false, animation: "slide_from_bottom" }} />
@@ -103,7 +118,6 @@ function RootLayoutNav({ onboarded }: { onboarded: boolean }) {
         <Stack.Screen name="business/business-profile" options={{ headerShown: false, animation: "slide_from_right" }} />
         <Stack.Screen name="business/notifications" options={{ headerShown: false, animation: "slide_from_right" }} />
         <Stack.Screen name="business/messages" options={{ headerShown: false, animation: "slide_from_right" }} />
-        <Stack.Screen name="chat" options={{ headerShown: false, animation: "slide_from_right" }} />
         <Stack.Screen name="business/requests" options={{ headerShown: false, animation: "slide_from_right" }} />
         <Stack.Screen name="business/request-detail" options={{ headerShown: false, animation: "slide_from_right" }} />
 
