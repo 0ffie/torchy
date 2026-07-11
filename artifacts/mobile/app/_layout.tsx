@@ -82,7 +82,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
           router.replace("/business/dashboard" as any);
         } else {
           void setAccountMode("customer");
-          router.replace("/business/create-business" as any);
+          router.replace("/" as any);
         }
       } else {
         router.replace("/" as any);
@@ -95,7 +95,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         router.replace("/business/dashboard" as any);
       } else {
         void setAccountMode("customer");
-        router.replace("/business/create-business" as any);
+        router.replace("/" as any);
       }
     } else if (user && user.role === "customer" && inBusinessGroup) {
       router.replace("/" as any);

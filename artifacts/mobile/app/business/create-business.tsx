@@ -70,7 +70,7 @@ export default function CreateBusinessScreen() {
         name: name.trim(),
         description: description.trim(),
         phone: phone.trim(),
-        email: email.trim(),
+        email: email.trim() || undefined,
         city: city.trim(),
         country: country.trim(),
         currency,
