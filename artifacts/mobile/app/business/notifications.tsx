@@ -5,6 +5,7 @@ import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useNotifications, type AppNotification } from "@/context/NotificationContext";
 import { useI18n } from "@/context/I18nContext";
+import type { Translations } from "@/i18n/en";
 
 const DARK = {
   bg: "#0B132B",
@@ -18,27 +19,28 @@ const DARK = {
   blue: "#246BFD",
 };
 
-const TYPE_CONFIG: Record<
-  AppNotification["type"],
-  { icon: any; color: string; label: string }
-> = {
-  new_offer: { icon: "tag", color: DARK.primary, label: "New Offer" },
-  offer_accepted: { icon: "check-circle", color: DARK.success, label: "Offer Accepted" },
-  new_message: { icon: "message-circle", color: DARK.blue, label: "New Message" },
-  provider_arriving: { icon: "navigation", color: DARK.blue, label: "Arriving" },
-  job_completed: { icon: "award", color: DARK.success, label: "Job Completed" },
-  payment_received: { icon: "dollar-sign", color: DARK.success, label: "Payment Received" },
-  job_update: { icon: "briefcase", color: DARK.amber, label: "Job Update" },
-};
+type TypeConfig = Record<AppNotification["type"], { icon: any; color: string; label: string }>;
 
-function timeAgo(iso: string): string {
+function buildTypeConfig(tb: Translations["business"]): TypeConfig {
+  return {
+    new_offer: { icon: "tag", color: DARK.primary, label: tb.notifTypeNewOffer },
+    offer_accepted: { icon: "check-circle", color: DARK.success, label: tb.notifTypeOfferAccepted },
+    new_message: { icon: "message-circle", color: DARK.blue, label: tb.notifTypeNewMessage },
+    provider_arriving: { icon: "navigation", color: DARK.blue, label: tb.notifTypeProviderArriving },
+    job_completed: { icon: "award", color: DARK.success, label: tb.notifTypeJobCompleted },
+    payment_received: { icon: "dollar-sign", color: DARK.success, label: tb.notifTypePaymentReceived },
+    job_update: { icon: "briefcase", color: DARK.amber, label: tb.notifTypeJobUpdate },
+  };
+}
+
+function timeAgo(iso: string, nt: Translations["notifications"]): string {
   const diff = Date.now() - new Date(iso).getTime();
   const m = Math.floor(diff / 60000);
-  if (m < 1) return "just now";
-  if (m < 60) return `${m}m ago`;
+  if (m < 1) return nt.timeJustNow;
+  if (m < 60) return nt.timeAgoMin(m);
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
+  if (h < 24) return nt.timeAgoHour(h);
+  return nt.timeAgoDay(Math.floor(h / 24));
 }
 
 export default function NotificationsScreen() {
@@ -46,6 +48,7 @@ export default function NotificationsScreen() {
   const insets = useSafeAreaInsets();
   const { notifications, unreadCount, isLoading, markRead, markAllRead } = useNotifications();
   const { t, isRTL } = useI18n();
+  const typeConfig = buildTypeConfig(t.business);
 
   const sorted = [...notifications].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -92,7 +95,7 @@ export default function NotificationsScreen() {
           </View>
         ) : (
           sorted.map((n) => {
-            const cfg = TYPE_CONFIG[n.type] ?? TYPE_CONFIG.job_update;
+            const cfg = typeConfig[n.type] ?? typeConfig.job_update;
             return (
               <Pressable
                 key={n.id}
@@ -105,7 +108,7 @@ export default function NotificationsScreen() {
                 <View style={styles.notifContent}>
                   <View style={styles.notifTopRow}>
                     <Text style={styles.notifType}>{cfg.label}</Text>
-                    <Text style={styles.notifTime}>{timeAgo(n.createdAt)}</Text>
+                    <Text style={styles.notifTime}>{timeAgo(n.createdAt, t.notifications)}</Text>
                   </View>
                   <Text style={styles.notifTitle}>{n.title}</Text>
                   <Text style={styles.notifBody} numberOfLines={2}>{n.body}</Text>

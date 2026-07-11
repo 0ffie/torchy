@@ -14,6 +14,8 @@ import { useAuth } from "@/context/AuthContext";
 import { buildApiClient } from "@/lib/api";
 import BusinessBottomNav from "@/components/business/BusinessBottomNav";
 import { useI18n } from "@/context/I18nContext";
+import { LOCALE_CODES } from "@/i18n";
+import type { Translations } from "@/i18n/en";
 
 const DARK = {
   bg: "#0B132B",
@@ -39,15 +41,19 @@ interface ConversationItem {
   createdAt: string;
 }
 
-function relativeTime(isoString: string): string {
+function relativeTime(
+  isoString: string,
+  mt: Translations["messages"],
+  locale: string
+): string {
   const now = Date.now();
   const then = new Date(isoString).getTime();
   const diffSec = Math.floor((now - then) / 1000);
-  if (diffSec < 60) return "Now";
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-  if (diffSec < 172800) return "Yesterday";
-  return new Date(isoString).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  if (diffSec < 60) return mt.timeNow;
+  if (diffSec < 3600) return mt.timeAgoMin(Math.floor(diffSec / 60));
+  if (diffSec < 86400) return mt.timeAgoHour(Math.floor(diffSec / 3600));
+  if (diffSec < 172800) return mt.timeYesterday;
+  return new Date(isoString).toLocaleDateString(locale, { day: "numeric", month: "short" });
 }
 
 function ConversationRow({
@@ -57,10 +63,11 @@ function ConversationRow({
   conv: ConversationItem;
   onPress: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const locale = LOCALE_CODES[language];
   const timeLabel = conv.lastMessageAt
-    ? relativeTime(conv.lastMessageAt)
-    : relativeTime(conv.createdAt);
+    ? relativeTime(conv.lastMessageAt, t.messages, locale)
+    : relativeTime(conv.createdAt, t.messages, locale);
 
   return (
     <Pressable
