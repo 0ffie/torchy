@@ -22,6 +22,7 @@ import { BusinessProvider } from "@/context/BusinessContext";
 import { LocationProvider } from "@/context/LocationContext";
 import { NotificationProvider } from "@/context/NotificationContext";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { I18nProvider } from "@/context/I18nContext";
 import { ONBOARDING_KEY } from "@/app/onboarding";
 import { LocationIntroModal } from "@/components/LocationIntroModal";
 
@@ -149,27 +150,29 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ErrorBoundary>
-        <QueryClientProvider client={queryClient}>
-          <AuthProvider>
-            <ProfileProvider>
-              <LocationProvider>
-                <TorchyProvider>
-                  <NotificationProvider>
-                    <BusinessProvider>
-                      <GestureHandlerRootView style={{ flex: 1 }}>
-                        <KeyboardProvider>
-                          <AuthGate>
-                            <RootLayoutNav onboarded={onboarded ?? false} />
-                          </AuthGate>
-                        </KeyboardProvider>
-                      </GestureHandlerRootView>
-                    </BusinessProvider>
-                  </NotificationProvider>
-                </TorchyProvider>
-              </LocationProvider>
-            </ProfileProvider>
-          </AuthProvider>
-        </QueryClientProvider>
+        <I18nProvider>
+          <QueryClientProvider client={queryClient}>
+            <AuthProvider>
+              <ProfileProvider>
+                <LocationProvider>
+                  <TorchyProvider>
+                    <NotificationProvider>
+                      <BusinessProvider>
+                        <GestureHandlerRootView style={{ flex: 1 }}>
+                          <KeyboardProvider>
+                            <AuthGate>
+                              <RootLayoutNav onboarded={onboarded ?? false} />
+                            </AuthGate>
+                          </KeyboardProvider>
+                        </GestureHandlerRootView>
+                      </BusinessProvider>
+                    </NotificationProvider>
+                  </TorchyProvider>
+                </LocationProvider>
+              </ProfileProvider>
+            </AuthProvider>
+          </QueryClientProvider>
+        </I18nProvider>
       </ErrorBoundary>
     </SafeAreaProvider>
   );

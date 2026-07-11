@@ -4,20 +4,28 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useProfile } from "@/context/ProfileContext";
+import { useI18n } from "@/context/I18nContext";
 import Colors from "@/constants/colors";
+import type { Language } from "@/i18n";
 
-const LANGUAGES: { code: "en" | "ar"; label: string; native: string; flag: string }[] = [
+const LANGUAGES: { code: Language; label: string; native: string; flag: string }[] = [
   { code: "en", label: "English", native: "English", flag: "🇬🇧" },
   { code: "ar", label: "Arabic", native: "العربية", flag: "🇸🇦" },
+  { code: "es", label: "Spanish", native: "Español", flag: "🇪🇸" },
+  { code: "fr", label: "French", native: "Français", flag: "🇫🇷" },
 ];
 
 export default function LanguageSettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { settings, updateSettings } = useProfile();
+  const { setLanguage, t } = useI18n();
 
-  const select = async (code: "en" | "ar") => {
-    await updateSettings({ language: code });
+  const select = async (code: Language) => {
+    await Promise.all([
+      updateSettings({ language: code }),
+      setLanguage(code),
+    ]);
   };
 
   return (
@@ -26,13 +34,15 @@ export default function LanguageSettingsScreen() {
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
           <Feather name="arrow-left" size={22} color={Colors.light.navy} />
         </Pressable>
-        <Text style={styles.headerTitle}>Language</Text>
+        <Text style={styles.headerTitle}>{t.profile.language_screen.title}</Text>
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 40 }]}
       >
+        <Text style={styles.subtitle}>{t.profile.language_screen.subtitle}</Text>
+
         <View style={styles.card}>
           {LANGUAGES.map((lang, i) => {
             const isSelected = settings.language === lang.code;
@@ -48,8 +58,8 @@ export default function LanguageSettingsScreen() {
               >
                 <Text style={styles.flag}>{lang.flag}</Text>
                 <View style={styles.langContent}>
-                  <Text style={styles.langLabel}>{lang.label}</Text>
-                  <Text style={styles.langNative}>{lang.native}</Text>
+                  <Text style={styles.langLabel}>{lang.native}</Text>
+                  <Text style={styles.langNative}>{lang.label}</Text>
                 </View>
                 {isSelected && (
                   <View style={styles.checkCircle}>
@@ -60,10 +70,6 @@ export default function LanguageSettingsScreen() {
             );
           })}
         </View>
-
-        <Text style={styles.note}>
-          More languages will be added in future updates.
-        </Text>
       </ScrollView>
     </View>
   );
@@ -87,6 +93,10 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: Colors.light.border,
   },
   headerTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: Colors.light.navy },
+  subtitle: {
+    fontSize: 13, fontFamily: "Inter_400Regular",
+    color: Colors.light.mutedForeground, marginBottom: 8,
+  },
   scroll: { padding: 20, gap: 16 },
   card: {
     backgroundColor: Colors.light.card, borderRadius: 16,
@@ -104,9 +114,5 @@ const styles = StyleSheet.create({
   checkCircle: {
     width: 24, height: 24, borderRadius: 12,
     backgroundColor: Colors.light.primary, alignItems: "center", justifyContent: "center",
-  },
-  note: {
-    fontSize: 12, fontFamily: "Inter_400Regular",
-    color: Colors.light.mutedForeground, textAlign: "center",
   },
 });

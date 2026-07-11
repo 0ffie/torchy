@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useTorchy, ServiceRequest, BusinessOffer as TorchyOffer } from "./TorchyContext";
+import { useAuth } from "./AuthContext";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -158,14 +159,32 @@ function getWeekBounds(weeksAgo = 0): { start: Date; end: Date } {
 
 export function BusinessProvider({ children }: { children: React.ReactNode }) {
   const { requests, addOfferToRequest } = useTorchy();
+  const { accessToken } = useAuth();
+  const tokenRef = useRef(accessToken);
+  useEffect(() => { tokenRef.current = accessToken; }, [accessToken]);
 
   const [ownerId, setOwnerId] = useState<string | null>(null);
   const [business, setBusiness] = useState<BusinessProfile | null>(null);
+  const [dbBusinessId, setDbBusinessId] = useState<number | null>(null);
   const [jobs, setJobs] = useState<BusinessJob[]>([]);
   const [sentOffers, setSentOffers] = useState<SentOffer[]>([]);
   const [declinedIds, setDeclinedIds] = useState<Set<string>>(new Set());
   const [notifications, setNotifications] = useState<BusinessNotification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+
+  const apiCall = useCallback(async (path: string, options?: RequestInit) => {
+    const token = tokenRef.current;
+    const res = await fetch(`/api${path}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(options?.headers ?? {}),
+      },
+    });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  }, []);
 
   // ── Bootstrap ──
   useEffect(() => {
@@ -191,10 +210,41 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         if (offersRaw) setSentOffers(JSON.parse(offersRaw));
         if (decRaw) setDeclinedIds(new Set(JSON.parse(decRaw)));
         if (notifRaw) setNotifications(JSON.parse(notifRaw));
+
+        // Try loading from DB (may fail if not authenticated yet)
+        if (tokenRef.current) {
+          try {
+            const { business: dbBiz } = await apiCall("/businesses/mine");
+            if (dbBiz) {
+              setDbBusinessId(dbBiz.id);
+              const ci = (dbBiz.contactInfo ?? {}) as Record<string, string>;
+              const mapped: BusinessProfile = {
+                id: String(dbBiz.id),
+                ownerId: String(dbBiz.ownerId),
+                name: dbBiz.name,
+                description: dbBiz.description ?? "",
+                phone: ci.phone ?? "",
+                email: ci.email ?? "",
+                categories: (dbBiz.categories ?? []) as string[],
+                serviceRadiusKm: dbBiz.serviceRadiusKm ?? 10,
+                city: ci.city ?? "",
+                country: ci.country ?? "",
+                currency: ci.currency ?? "USD",
+                isAvailable: true,
+                verificationStatus: "unverified",
+                rating: 0,
+                reviewCount: 0,
+                createdAt: dbBiz.createdAt,
+              };
+              setBusiness(mapped);
+              await AsyncStorage.setItem(PROFILE_KEY(id), JSON.stringify(mapped));
+            }
+          } catch {}
+        }
       } catch (_) {}
       setIsLoading(false);
     })();
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Sync: accepted offers → jobs ──
   useEffect(() => {
@@ -266,9 +316,33 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
   const createBusiness = useCallback(
     async (data: Omit<BusinessProfile, "id" | "ownerId" | "verificationStatus" | "rating" | "reviewCount" | "createdAt">) => {
       if (!ownerId) return;
+
+      // Try to persist to DB first
+      let dbId: number | null = null;
+      try {
+        const { business: dbBiz } = await apiCall("/businesses", {
+          method: "POST",
+          body: JSON.stringify({
+            name: data.name,
+            description: data.description,
+            phone: data.phone,
+            email: data.email,
+            categories: data.categories,
+            serviceRadiusKm: data.serviceRadiusKm,
+            city: data.city,
+            country: data.country,
+            currency: data.currency,
+          }),
+        });
+        if (dbBiz?.id) {
+          dbId = dbBiz.id;
+          setDbBusinessId(dbId);
+        }
+      } catch {}
+
       const profile: BusinessProfile = {
         ...data,
-        id: genId(),
+        id: dbId ? String(dbId) : genId(),
         ownerId,
         verificationStatus: "unverified",
         rating: 0,
@@ -278,7 +352,7 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
       setBusiness(profile);
       await save(PROFILE_KEY(ownerId), profile);
     },
-    [ownerId, save]
+    [ownerId, save, apiCall]
   );
 
   const updateBusiness = useCallback(
@@ -347,6 +421,18 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
   const updateJobStatus = useCallback(
     async (jobId: string, status: JobStatus) => {
       if (!ownerId) return;
+
+      // Attempt to sync to DB if the jobId is numeric (DB-backed job)
+      const numericId = parseInt(jobId);
+      if (!isNaN(numericId)) {
+        try {
+          await apiCall(`/jobs/${numericId}/status`, {
+            method: "PATCH",
+            body: JSON.stringify({ status }),
+          });
+        } catch {}
+      }
+
       const updated = jobs.map((j) => {
         if (j.id !== jobId) return j;
         const extra: Partial<BusinessJob> = {};
@@ -356,7 +442,7 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
       setJobs(updated);
       await save(JOBS_KEY(ownerId), updated);
     },
-    [ownerId, jobs, save]
+    [ownerId, jobs, save, apiCall]
   );
 
   const markJobPaid = useCallback(

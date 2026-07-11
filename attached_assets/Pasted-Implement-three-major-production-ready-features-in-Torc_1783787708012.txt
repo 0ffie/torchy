@@ -1,0 +1,302 @@
+Implement three major production-ready features in Torchy without redesigning the existing UI. Keep the current Torchy branding, colors, typography, spacing, cards, and navigation exactly as they are. Only add functionality.
+
+=========================
+1. MAKE THE MICROPHONE BUTTON WORK
+=========================
+
+The microphone button on the Home screen currently does nothing.
+
+Implement real speech-to-text functionality.
+
+Requirements:
+
+- Request microphone permission the first time the user taps the microphone.
+- Explain why permission is needed before showing the system permission dialog.
+- If permission is granted, start listening immediately.
+- Convert speech into text.
+- Insert the recognized speech into the existing request text field.
+- Do NOT automatically submit the request.
+- If text already exists, append the recognized speech naturally.
+- Show visual states:
+  • Idle
+  • Listening
+  • Processing
+  • Finished
+- Add a subtle pulse animation while listening.
+- Allow the user to manually stop listening.
+
+Handle all errors gracefully:
+
+- Permission denied
+- No speech detected
+- Recognition unavailable
+- Network failure
+- Timeout
+- User cancellation
+
+Show friendly error messages instead of crashing.
+
+Store permission status so the app doesn't repeatedly ask.
+
+Use the currently selected app language for speech recognition.
+
+Examples:
+
+English → en-US
+
+Arabic → ar
+
+Spanish → es-ES
+
+French → fr-FR
+
+The microphone should work throughout the app and be production-ready.
+
+=========================
+2. ADD MULTI-LANGUAGE SUPPORT
+=========================
+
+Support four primary languages:
+
+• English
+• العربية (Arabic)
+• Español (Spanish)
+• Français (French)
+
+Create a proper localization system.
+
+Do NOT hardcode translations inside screens.
+
+Create translation files for each language.
+
+Translate the entire application including:
+
+- Authentication
+- Home
+- AI request flow
+- Offers
+- Jobs
+- Messages
+- Notifications
+- Profile
+- Business Dashboard
+- Business Requests
+- Business Jobs
+- Business Earnings
+- Settings
+- Empty states
+- Loading states
+- Error messages
+- Dialogs
+- Permission explanations
+
+The existing Language button in Profile must become functional.
+
+When tapped:
+
+Open a language selection page showing:
+
+✓ English
+
+✓ العربية
+
+✓ Español
+
+✓ Français
+
+Selecting a language should:
+
+- Instantly change the entire app.
+- Save the selection.
+- Persist after restart.
+- Not require logging in again.
+- Not require reinstalling the app.
+
+Default behavior:
+
+On first launch:
+
+Use the device language if supported.
+
+Otherwise use English.
+
+If the user manually changes the language, never override their choice again.
+
+Arabic requirements:
+
+- Proper Right-to-Left layout.
+- RTL navigation.
+- RTL text alignment.
+- Correct Arabic translations.
+- Proper Arabic input support.
+- Keep numbers, prices and emails readable.
+- Preserve the existing UI layout.
+
+If a translation key is missing:
+
+Fallback to English.
+
+Never display raw translation keys.
+
+=========================
+3. MAKE BUSINESS MODE FULLY FUNCTIONAL
+=========================
+
+The "Switch to Business Mode" button currently does nothing.
+
+Make it fully functional.
+
+When tapped:
+
+If the user already owns a business profile:
+
+- Switch account mode to Business.
+- Open the Business Dashboard immediately.
+
+If the user has no business profile:
+
+Open a Create Business Profile flow.
+
+Business profile should collect:
+
+- Business name
+- Logo
+- Description
+- Phone
+- Email
+- Categories
+- Service radius
+- City
+- Country
+- Working hours
+- Availability
+
+Save the business profile.
+
+Then:
+
+- Switch account mode to Business.
+- Open the real Business Dashboard.
+
+The dashboard must use only real data.
+
+No fake requests.
+
+No fake earnings.
+
+No fake jobs.
+
+No fake messages.
+
+Everything starts at zero for new businesses.
+
+Create an account mode system:
+
+Customer Mode
+
+Business Mode
+
+Persist the selected mode after restart.
+
+Add a "Switch to Customer Mode" button inside Business Mode.
+
+When tapped:
+
+- Switch back to Customer Mode.
+- Open the customer Home screen.
+- Preserve all business information.
+
+Business routes must be protected.
+
+Only authenticated users with a real business profile may access Business Dashboard.
+
+If the user isn't logged in:
+
+Redirect to Login.
+
+If the user has no business profile:
+
+Redirect to Business Setup.
+
+=========================
+GENERAL REQUIREMENTS
+=========================
+
+Every button involved must work.
+
+No frozen pages.
+
+No placeholder functionality.
+
+No demo functionality.
+
+No fake data.
+
+Continue following the production-data architecture already implemented.
+
+Keep using:
+
+- Real authenticated users.
+- Real backend data.
+- Real saved user settings.
+- Honest empty states.
+
+If no data exists, show proper empty states instead of sample data.
+
+Do not redesign the UI.
+
+Keep:
+
+- Current Home screen
+- Current Business Dashboard design
+- Current Profile layout
+- Current colors
+- Current typography
+- Current navigation
+- Current rounded cards
+- Current Torchy branding
+
+=========================
+TEST EVERYTHING
+=========================
+
+Microphone:
+
+- Permission request works.
+- Listening starts.
+- Speech converts into text.
+- Text appears inside the request field.
+- Existing text is preserved.
+- Stop recording works.
+- Error handling works.
+
+Languages:
+
+- English works.
+- Arabic works with RTL.
+- Spanish works.
+- French works.
+- Language persists after restart.
+- Entire app updates correctly.
+
+Business Mode:
+
+- Existing businesses open Dashboard.
+- New users open Business Setup.
+- Business profile saves correctly.
+- Dashboard opens after creation.
+- Switching back to Customer Mode works.
+- Mode persists after restart.
+- Business routes are protected.
+- Customer data and business data remain separate.
+
+Final goal:
+
+Torchy should behave like a production-ready marketplace app where:
+
+- The microphone converts speech into editable text.
+- The app fully supports English, Arabic, Spanish and French.
+- Arabic uses proper RTL layout.
+- Business Mode works exactly like a real two-sided marketplace.
+- Every button performs its intended function.
+- No placeholder, hardcoded or mock functionality remains anywhere in the production app.

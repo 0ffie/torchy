@@ -17,7 +17,7 @@ export interface UserProfile {
 }
 
 export interface AppSettings {
-  language: "en" | "ar";
+  language: "en" | "ar" | "es" | "fr";
   notificationsEnabled: boolean;
   newOffersEnabled: boolean;
   providerMessagesEnabled: boolean;

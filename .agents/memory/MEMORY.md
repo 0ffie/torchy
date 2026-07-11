@@ -3,3 +3,6 @@
 - [Feather icon names](feather-icons.md) — "droplet" not "droplets"; always verify feather icon names before using
 - [Business context architecture](business-context.md) — BusinessProvider must be inside TorchyProvider; uses stable ownerId UUID for per-device data isolation.
 - [Expo Router typed routes](expo-router-typed-routes.md) — Tab routes like "/(tabs)/index" fail TS; use `"/" as any` to navigate to consumer root from business screens.
+- [i18n architecture](i18n-architecture.md) — I18nProvider wraps the whole tree (outermost in _layout.tsx); useI18n() returns {t, language, isRTL, setLanguage}; RTL via I18nManager.forceRTL; AsyncStorage-persisted.
+- [Speech recognition platform split](speech-recognition.md) — useSpeechRecognition.native.ts lazy-loads expo-speech-recognition with dynamic import (graceful Expo Go fallback); .ts uses window.SpeechRecognition for web preview.
+- [Business API routes](business-api.md) — Business/requests/offers/jobs routes live in artifacts/api-server/src/routes/; use requireAuth middleware; all DB IDs are integers matching Drizzle schema; zod/v4 path breaks esbuild — use `import { z } from "zod"`.

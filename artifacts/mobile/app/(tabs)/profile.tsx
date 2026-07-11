@@ -16,6 +16,7 @@ import Constants from "expo-constants";
 import { useTorchy } from "@/context/TorchyContext";
 import { useProfile } from "@/context/ProfileContext";
 import { useAuth } from "@/context/AuthContext";
+import { useI18n } from "@/context/I18nContext";
 import Logo from "@/components/common/Logo";
 import Colors from "@/constants/colors";
 
@@ -70,6 +71,7 @@ export default function ProfileScreen() {
   const { requests, clearMessages, clearConversations } = useTorchy();
   const { profile, settings, addresses } = useProfile();
   const { user, logout } = useAuth();
+  const { t, language } = useI18n();
   const [showClearModal, setShowClearModal] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -106,14 +108,14 @@ export default function ProfileScreen() {
       ? [profile.city, profile.country].filter(Boolean).join(", ")
       : null;
 
-  const notifLabel = settings.notificationsEnabled ? "On" : "Off";
-  const langLabel = settings.language === "ar" ? "Arabic" : "English";
+  const notifLabel = settings.notificationsEnabled ? t.settings.on : t.settings.off;
+  const langLabel = t.settings.language_names[settings.language] ?? settings.language;
   const themeLabel =
     settings.themePreference === "system"
-      ? "System"
+      ? t.settings.system
       : settings.themePreference === "dark"
-      ? "On"
-      : "Off";
+      ? t.settings.on
+      : t.settings.off;
 
   const handleClearHistory = () => {
     clearMessages();
@@ -130,7 +132,7 @@ export default function ProfileScreen() {
       >
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>Profile</Text>
+          <Text style={styles.title}>{t.profile.title}</Text>
         </View>
 
         {/* Profile card */}
@@ -167,45 +169,41 @@ export default function ProfileScreen() {
         <View style={styles.statsRow}>
           <View style={styles.statCard}>
             <Text style={styles.statValue}>{requests.length}</Text>
-            <Text style={styles.statLabel}>Requests</Text>
+            <Text style={styles.statLabel}>{t.profile.stats.requests}</Text>
           </View>
           <View style={styles.statCard}>
             <Text style={styles.statValue}>{completedCount}</Text>
-            <Text style={styles.statLabel}>Completed</Text>
+            <Text style={styles.statLabel}>{t.profile.stats.completed}</Text>
           </View>
           <View style={styles.statCard}>
             <Text style={styles.statValue}>{addresses.length}</Text>
-            <Text style={styles.statLabel}>Saved</Text>
+            <Text style={styles.statLabel}>{t.profile.stats.saved}</Text>
           </View>
         </View>
 
         {/* ACCOUNT */}
         <View style={styles.sectionGroup}>
-          <Text style={styles.sectionTitle}>ACCOUNT</Text>
+          <Text style={styles.sectionTitle}>{t.profile.account}</Text>
           <View style={styles.sectionCard}>
             <SettingRow
               icon="user"
-              label="Personal information"
+              label={t.profile.personalInfo}
               onPress={() => router.push("/profile/personal-info")}
             />
             <SettingRow
               icon="map-pin"
-              label="Saved addresses"
-              value={
-                addresses.length === 0
-                  ? "None"
-                  : `${addresses.length} saved`
-              }
+              label={t.profile.savedAddresses}
+              value={addresses.length === 0 ? undefined : `${addresses.length}`}
               onPress={() => router.push("/profile/saved-addresses")}
             />
             <SettingRow
               icon="credit-card"
-              label="Payment methods"
+              label={t.profile.paymentMethods}
               onPress={() => router.push("/profile/payment-methods")}
             />
             <SettingRow
               icon="bell"
-              label="Notifications"
+              label={t.profile.notifications}
               value={notifLabel}
               onPress={() => router.push("/profile/notifications-settings")}
               isLast
@@ -215,17 +213,17 @@ export default function ProfileScreen() {
 
         {/* PREFERENCES */}
         <View style={styles.sectionGroup}>
-          <Text style={styles.sectionTitle}>PREFERENCES</Text>
+          <Text style={styles.sectionTitle}>{t.profile.preferences}</Text>
           <View style={styles.sectionCard}>
             <SettingRow
               icon="globe"
-              label="Language"
+              label={t.profile.language}
               value={langLabel}
               onPress={() => router.push("/profile/language-settings")}
             />
             <SettingRow
               icon="moon"
-              label="Dark mode"
+              label={t.profile.darkMode}
               value={themeLabel}
               onPress={() => router.push("/profile/appearance")}
               isLast
@@ -235,16 +233,16 @@ export default function ProfileScreen() {
 
         {/* SUPPORT */}
         <View style={styles.sectionGroup}>
-          <Text style={styles.sectionTitle}>SUPPORT</Text>
+          <Text style={styles.sectionTitle}>{t.profile.support}</Text>
           <View style={styles.sectionCard}>
             <SettingRow
               icon="help-circle"
-              label="Help and support"
+              label={t.profile.helpSupport}
               onPress={() => router.push("/profile/help-support")}
             />
             <SettingRow
               icon="shield"
-              label="Privacy and security"
+              label={t.profile.privacyPolicy}
               onPress={() => router.push("/profile/privacy-security")}
               isLast
             />
@@ -255,14 +253,14 @@ export default function ProfileScreen() {
           <View style={styles.sectionCard}>
             <SettingRow
               icon="briefcase"
-              label="Switch to Business Mode"
+              label={t.profile.switchBusiness}
               iconColor="#246BFD"
               iconBg="#EEF4FF"
               onPress={() => router.push("/business/dashboard")}
             />
             <SettingRow
               icon="trash-2"
-              label="Clear chat history"
+              label={t.profile.clearHistory}
               iconColor="#EF4444"
               iconBg="#EF444415"
               onPress={() => setShowClearModal(true)}
@@ -282,7 +280,7 @@ export default function ProfileScreen() {
                   <Feather name="log-out" size={16} color="#EF4444" />
                 )}
               </View>
-              <Text style={[styles.settingLabel, { color: "#EF4444" }]}>Sign Out</Text>
+              <Text style={[styles.settingLabel, { color: "#EF4444" }]}>{t.profile.signOut}</Text>
             </Pressable>
           </View>
         </View>
@@ -305,21 +303,19 @@ export default function ProfileScreen() {
             <View style={styles.modalIconWrap}>
               <Feather name="message-square" size={26} color="#EF4444" />
             </View>
-            <Text style={styles.modalTitle}>Clear chat history?</Text>
-            <Text style={styles.modalBody}>
-              This removes all local conversation history and messages for your account. Your requests and profile data are not affected.
-            </Text>
+            <Text style={styles.modalTitle}>{t.profile.clearHistoryTitle}</Text>
+            <Text style={styles.modalBody}>{t.profile.clearHistoryBody}</Text>
             <Pressable
               onPress={handleClearHistory}
               style={({ pressed }) => [styles.clearBtn, { opacity: pressed ? 0.85 : 1 }]}
             >
-              <Text style={styles.clearBtnText}>Clear history</Text>
+              <Text style={styles.clearBtnText}>{t.profile.clearHistoryBtn}</Text>
             </Pressable>
             <Pressable
               onPress={() => setShowClearModal(false)}
               style={({ pressed }) => [styles.cancelBtn, { opacity: pressed ? 0.8 : 1 }]}
             >
-              <Text style={styles.cancelBtnText}>Cancel</Text>
+              <Text style={styles.cancelBtnText}>{t.common.cancel}</Text>
             </Pressable>
           </View>
         </View>

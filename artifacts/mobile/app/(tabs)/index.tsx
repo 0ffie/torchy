@@ -1,5 +1,8 @@
 import React, { useState } from "react";
 import {
+  Alert,
+  Animated,
+  Easing,
   Image,
   Platform,
   Pressable,
@@ -18,6 +21,8 @@ import * as Haptics from "expo-haptics";
 import { useTorchy } from "@/context/TorchyContext";
 import { useProfile } from "@/context/ProfileContext";
 import { useNotifications } from "@/context/NotificationContext";
+import { useI18n } from "@/context/I18nContext";
+import { useSpeechRecognition } from "@/hooks/useSpeechRecognition";
 import { SUGGESTION_CHIPS } from "@/data/services";
 import Colors from "@/constants/colors";
 
@@ -29,7 +34,9 @@ export default function HomeScreen() {
   const { sendRequest, isAnalyzing } = useTorchy();
   const { profile } = useProfile();
   const { unreadCount } = useNotifications();
+  const { t, language } = useI18n();
   const [inputText, setInputText] = useState("");
+  const pulseAnim = React.useRef(new Animated.Value(1)).current;
 
   const topPad = Platform.OS === "web" ? 60 : insets.top;
 
@@ -41,6 +48,57 @@ export default function HomeScreen() {
     setInputText("");
     router.push({ pathname: "/analysis", params: { requestId: rid ?? "" } });
   };
+
+  const { state: micState, start: startMic, stop: stopMic } = useSpeechRecognition({
+    language,
+    onResult: (text) => {
+      setInputText((prev) => (prev.trim() ? prev + " " + text : text));
+    },
+    onError: (msg) => {
+      Alert.alert(t.home.micPermissionTitle, msg, [
+        { text: t.common.close, style: "cancel" },
+      ]);
+    },
+  });
+
+  // Pulse animation while listening
+  React.useEffect(() => {
+    if (micState === "listening") {
+      const loop = Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, {
+            toValue: 1.22,
+            duration: 500,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseAnim, {
+            toValue: 1,
+            duration: 500,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+        ])
+      );
+      loop.start();
+      return () => loop.stop();
+    } else {
+      Animated.timing(pulseAnim, {
+        toValue: 1,
+        duration: 150,
+        useNativeDriver: true,
+      }).start();
+      return undefined;
+    }
+  }, [micState, pulseAnim]);
+
+  const isMicActive = micState === "listening" || micState === "requesting";
+  const micColor = isMicActive ? Colors.light.primary : Colors.light.mutedForeground;
+  const micBg = isMicActive ? Colors.light.primary + "18" : Colors.light.input;
+
+  const greeting = profile.firstName
+    ? t.home.greetingName(profile.firstName)
+    : t.home.greeting;
 
   return (
     <ScrollView
@@ -55,9 +113,7 @@ export default function HomeScreen() {
           <View style={styles.logoWrap}>
             <Image source={LOGO} style={styles.logoImg} resizeMode="contain" />
           </View>
-          <Text style={styles.greeting}>
-            {profile.firstName ? `Hi, ${profile.firstName} 👋` : "Hi there 👋"}
-          </Text>
+          <Text style={styles.greeting}>{greeting}</Text>
         </View>
         <Pressable
           style={styles.bellBtn}
@@ -70,10 +126,8 @@ export default function HomeScreen() {
 
       {/* Headline */}
       <View style={styles.headlineSection}>
-        <Text style={styles.headline}>What can we help{"\n"}you with today?</Text>
-        <Text style={styles.headlineSub}>
-          Describe your problem in natural language{"\n"}and we'll take care of the rest.
-        </Text>
+        <Text style={styles.headline}>{t.home.headline}</Text>
+        <Text style={styles.headlineSub}>{t.home.headlineSub}</Text>
       </View>
 
       {/* AI request card */}
@@ -82,8 +136,16 @@ export default function HomeScreen() {
           style={styles.requestInput}
           value={inputText}
           onChangeText={setInputText}
-          placeholder="Describe what happened…"
-          placeholderTextColor={Colors.light.mutedForeground}
+          placeholder={
+            micState === "listening"
+              ? t.home.micListening
+              : micState === "processing"
+              ? t.home.micProcessing
+              : t.home.placeholder
+          }
+          placeholderTextColor={
+            isMicActive ? Colors.light.primary : Colors.light.mutedForeground
+          }
           multiline
           maxLength={500}
           onSubmitEditing={() => handleSubmit(inputText)}
@@ -102,8 +164,32 @@ export default function HomeScreen() {
               )}
             </Pressable>
           ) : (
-            <Pressable style={styles.micBtn}>
-              <Feather name="mic" size={18} color={Colors.light.mutedForeground} />
+            <Pressable
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                if (isMicActive) {
+                  stopMic();
+                } else {
+                  startMic();
+                }
+              }}
+              style={styles.micBtnWrap}
+            >
+              <Animated.View
+                style={[
+                  styles.micBtn,
+                  { backgroundColor: micBg, transform: [{ scale: pulseAnim }] },
+                ]}
+              >
+                <Feather
+                  name={micState === "processing" ? "loader" : "mic"}
+                  size={18}
+                  color={micColor}
+                />
+              </Animated.View>
+              {isMicActive && (
+                <Text style={styles.micLabel}>{t.home.micStop}</Text>
+              )}
             </Pressable>
           )}
         </View>
@@ -111,7 +197,7 @@ export default function HomeScreen() {
 
       {/* Try these examples */}
       <View style={styles.examplesSection}>
-        <Text style={styles.examplesLabel}>Try these examples</Text>
+        <Text style={styles.examplesLabel}>{t.home.examplesLabel}</Text>
         <View style={styles.examplesList}>
           {SUGGESTION_CHIPS.map((chip, i) => (
             <Pressable
@@ -235,13 +321,21 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     marginTop: 8,
   },
+  micBtnWrap: {
+    alignItems: "center",
+    gap: 4,
+  },
   micBtn: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: Colors.light.input,
     alignItems: "center",
     justifyContent: "center",
+  },
+  micLabel: {
+    fontSize: 10,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.primary,
   },
   sendBtn: {
     width: 36,
