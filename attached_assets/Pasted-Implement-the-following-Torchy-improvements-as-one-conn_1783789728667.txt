@@ -1,0 +1,754 @@
+Implement the following Torchy improvements as one connected production workflow. Do not redesign the app. Keep the current Torchy colors, typography, rounded cards, orange accents, navigation, customer UI, and business dashboard style.
+
+The goal is to fix onboarding, permissions, multilingual voice input, business-mode routing, push notifications, and future chat attachments.
+
+==================================================
+1. REQUIRE PROFILE SETUP AFTER FIRST LOGIN
+==================================================
+
+After a user signs up or logs in for the first time, check whether their personal profile is complete.
+
+Required profile fields:
+
+- First name
+- Last name
+- Email
+- Phone number
+- City
+- Country
+
+Use a profile structure similar to:
+
+```ts
+interface UserProfile {
+  id: string;
+  userId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phoneNumber: string;
+  city: string;
+  country: string;
+  onboardingCompleted: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+If any required field is missing or onboardingCompleted is false, redirect the user to the Personal Information screen before allowing normal app use.
+
+The screen should use the existing Personal Information design.
+
+Requirements:
+
+Pre-fill email from the authenticated account when available.
+Do not use fake values or sample data.
+Validate all fields.
+Save data to the real backend.
+Show loading, success, and error states.
+Prevent duplicate profiles.
+After saving successfully, set:
+onboardingCompleted: true
+Immediately update the Profile screen and Home greeting.
+Do not require the user to enter these details again after they are saved.
+The existing Save Changes button must continue working for later edits.
+
+Use logic similar to:
+
+if (
+  !profile ||
+  !profile.firstName ||
+  !profile.lastName ||
+  !profile.email ||
+  !profile.phoneNumber ||
+  !profile.city ||
+  !profile.country ||
+  !profile.onboardingCompleted
+) {
+  router.replace('/onboarding/personal-information');
+}
+
+Do not mark onboarding complete until the data is successfully saved.
+
+==================================================
+2. REQUEST LOCATION PERMISSION DURING FIRST-TIME SETUP
+
+During first-time onboarding, after personal information is saved, show a location explanation screen.
+
+Text:
+
+Title:
+“Allow location access”
+
+Description:
+“Torchy uses your location to find nearby businesses, calculate service distance, and attach the correct service area to your requests.”
+
+Buttons:
+
+Allow Location
+Choose Location Manually
+Not Now
+
+When Allow Location is pressed:
+
+Request the real operating-system foreground-location permission.
+Use the project’s existing Expo location implementation.
+If granted, retrieve the current device location.
+Reverse geocode it when possible.
+Save the coordinates and readable location to the current user.
+
+Store fields such as:
+
+interface SavedUserLocation {
+  latitude: number;
+  longitude: number;
+  city?: string;
+  region?: string;
+  country?: string;
+  formattedAddress?: string;
+  source: 'device' | 'manual' | 'saved_address';
+  updatedAt: string;
+}
+
+Do not hardcode Doha, Qatar, or any location.
+
+If permission is denied:
+
+Do not repeatedly trigger the system prompt.
+Allow the user to choose a location manually.
+Provide a button to open device settings when permission is permanently denied.
+
+Do not block login permanently if the user selects Not Now, but remind them when they attempt to create a location-dependent request.
+
+Save whether the location introduction has been shown.
+
+==================================================
+3. REQUEST NOTIFICATION PERMISSION
+
+During first-time setup, after the location step, show a notification-permission explanation.
+
+Text:
+
+Title:
+“Stay updated”
+
+Description:
+“Allow notifications so Torchy can alert you when businesses send offers, providers message you, or your job status changes.”
+
+Buttons:
+
+Allow Notifications
+Not Now
+
+When Allow Notifications is pressed:
+
+Request the real phone notification permission.
+Register the device for push notifications.
+Save the real push token to the authenticated user’s account.
+Store platform and device information where appropriate.
+Do not use a fake push token.
+
+Use a structure similar to:
+
+interface PushDevice {
+  id: string;
+  userId: string;
+  pushToken: string;
+  platform: 'ios' | 'android';
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+Do not repeatedly request permission after denial.
+
+If permission is disabled, the Notifications settings page should show the correct state and provide an Open Settings button.
+
+==================================================
+4. CONNECT IN-APP SETTINGS TO REAL PHONE NOTIFICATIONS
+
+The notification switches shown in the app must control real notification delivery.
+
+Settings include:
+
+All notifications
+New offers
+Provider messages
+Job status updates
+Promotions and tips
+
+Use settings such as:
+
+interface NotificationPreferences {
+  allNotifications: boolean;
+  newOffers: boolean;
+  providerMessages: boolean;
+  jobStatusUpdates: boolean;
+  promotions: boolean;
+}
+
+Behavior:
+
+Turning All Notifications off disables all optional push delivery.
+Turning it on restores the individual settings.
+Each individual toggle must persist.
+The screen must reflect real saved values.
+Do not hardcode toggle states.
+
+Generate phone push notifications only from real app events.
+
+Examples:
+
+New real offer:
+“You received a new offer from {businessName}.”
+
+Provider message:
+“{businessName} sent you a message.”
+
+Status update:
+“Your provider is on the way.”
+
+Job completion:
+“Your service has been marked complete.”
+
+Do not generate fake notifications.
+
+Notifications must work while:
+
+The app is open
+The app is in the background
+The app is closed
+
+When a user taps a push notification, deep-link them to the correct screen:
+
+Offer notification → Offers or Offer Details
+Message notification → Correct conversation
+Job update → Job Details or Tracking
+Completion notification → Review screen
+
+If the related record no longer exists, show a friendly error instead of crashing.
+
+The Home notification bell should continue opening the real in-app Notifications screen.
+
+==================================================
+5. FIX MULTILINGUAL MICROPHONE SPEECH-TO-TEXT
+
+The Home microphone feature currently fails or does not properly support the selected language.
+
+Fix it so the user can speak a service request and receive editable text inside the main request field.
+
+Supported primary app languages:
+
+English
+Arabic
+Spanish
+French
+
+Speech recognition must use the currently selected language.
+
+Use locale selection similar to:
+
+const speechLocales = {
+  en: 'en-US',
+  ar: 'ar-QA',
+  es: 'es-ES',
+  fr: 'fr-FR',
+};
+
+For Arabic, support regional variation where available.
+
+Examples may include:
+
+ar-QA
+ar-SA
+ar-AE
+ar-EG
+ar-KW
+ar-BH
+ar-OM
+ar-JO
+ar-LB
+ar-MA
+ar-DZ
+ar-TN
+
+Do not promise perfect dialect recognition. Instead, implement the best available locale matching and then pass the transcript through the AI request-understanding layer.
+
+The AI layer should:
+
+Interpret common dialect vocabulary
+Normalize spoken wording into a clear request
+Preserve the user’s intended meaning
+Detect service category
+Ask a clarification question only when necessary
+
+Example:
+
+Spoken Gulf Arabic:
+“المكيف ما يبرد من أمس”
+
+Normalized understanding:
+“The air conditioner has not been cooling since yesterday.”
+
+Do not replace the user’s input with an unrelated formal translation. Preserve an editable transcript and use a separate normalized request summary internally when needed.
+
+==================================================
+6. MICROPHONE PERMISSION AND STATES
+
+When the microphone is pressed for the first time:
+
+Show a short permission explanation.
+Request microphone and speech-recognition permissions.
+Start listening only after permission is granted.
+
+UI states:
+
+Idle
+Listening
+Processing
+Completed
+Error
+
+While listening:
+
+Animate the microphone subtly.
+Show “Listening…” in the current app language.
+Allow the user to stop.
+
+When completed:
+
+Insert the transcript into the request field.
+Do not submit automatically.
+Keep the text editable.
+Append to existing text instead of deleting it.
+
+Handle:
+
+Permission denied
+No speech detected
+Unsupported locale
+Speech recognition unavailable
+Timeout
+Network error
+User cancellation
+
+Always reset the microphone button after an error.
+
+==================================================
+7. COMPLETE APP LOCALIZATION
+
+Ensure the app supports:
+
+English
+Arabic
+Spanish
+French
+
+The third screenshot shows Arabic mixed with English example chips. Fix all untranslated content.
+
+Translate all user-facing strings, including:
+
+Home example suggestions
+Bottom navigation
+Profile
+Notifications
+Personal Information
+Authentication
+Offers
+Jobs
+Messages
+Business mode
+Empty states
+Buttons
+Errors
+Permissions
+Forms
+Confirmation dialogs
+
+Example suggestions must be translated.
+
+Arabic examples could be:
+
+سيارتي لا تعمل
+أحتاج شخصًا لتنظيف شقتي
+أحتاج كعكة عيد ميلاد الليلة
+
+Arabic must use proper RTL layout.
+
+When Arabic is active:
+
+Align text correctly
+Mirror back arrows and directional icons
+Keep phone numbers, prices, and emails readable
+Ensure the floating center button remains centered
+Prevent text overflow
+
+If a translation is missing, fall back to English and log a development warning.
+
+==================================================
+8. FIX SWITCH TO BUSINESS MODE
+
+The Switch to Business Mode button currently returns the user to the customer Home screen instead of opening the business dashboard.
+
+Fix the routing and account-mode logic.
+
+Use:
+
+type AccountMode = 'customer' | 'business';
+
+When Switch to Business Mode is pressed:
+
+Verify that the user is authenticated.
+Load the business profile belonging to the authenticated user.
+If no business profile exists, open the Create Business Profile flow.
+If a business profile exists, set account mode to business.
+Persist the account mode.
+Replace the current customer navigation stack.
+Open the real business dashboard.
+
+Use behavior similar to:
+
+async function switchToBusinessMode() {
+  if (!currentUser) {
+    router.push('/auth/login');
+    return;
+  }
+
+  const business = await getBusinessProfileByOwnerId(currentUser.id);
+
+  if (!business) {
+    router.push('/business/create');
+    return;
+  }
+
+  await updateAccountMode('business');
+  router.replace('/business/dashboard');
+}
+
+Do not use:
+
+router.push('/(tabs)/home');
+
+when switching to business mode.
+
+Do not merely change a label or local boolean. The route must genuinely change to the business navigation structure.
+
+==================================================
+9. BUSINESS ROUTE GUARDS
+
+Ensure business routes use a dedicated layout.
+
+Suggested structure:
+
+app/
+  business/
+    _layout.tsx
+    dashboard.tsx
+    create.tsx
+    requests.tsx
+    jobs.tsx
+    messages.tsx
+    earnings.tsx
+    profile.tsx
+
+Rules:
+
+Unauthenticated user → login
+Authenticated user without business → business setup
+Authenticated business owner → dashboard
+Never allow one user to access another user’s business
+
+When the app launches:
+
+If saved mode is business and the business profile exists, open the business dashboard.
+If saved mode is customer, open customer Home.
+If saved business mode is invalid because the business was removed, reset to customer mode.
+
+Add a working Switch to Customer Mode button inside business settings.
+
+When pressed:
+
+await updateAccountMode('customer');
+router.replace('/(tabs)/home');
+
+Preserve the business profile and data.
+
+==================================================
+10. CREATE BUSINESS PROFILE FLOW
+
+If the user has no business profile, collect:
+
+Business name
+Business logo
+Description
+Phone
+Email
+Categories
+Service radius
+City
+Country
+Working hours
+Availability
+
+After creation:
+
+Save the business profile
+Set account mode to business
+Open the business dashboard
+Start dashboard values at zero
+Do not seed fake requests, messages, jobs, ratings, or earnings
+==================================================
+11. ADD CHAT IMAGE ATTACHMENTS
+
+Prepare the Messages conversation screen to allow real image attachments.
+
+Add an attachment button beside the message input.
+
+Options:
+
+Take Photo
+Choose from Library
+
+Request camera or photo-library permission only when the user chooses the relevant action.
+
+Upload the image to the real backend storage.
+
+Create message fields similar to:
+
+interface ChatMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderType: 'customer' | 'business';
+  type: 'text' | 'image' | 'location';
+  text?: string;
+  imageUrl?: string;
+  location?: {
+    latitude: number;
+    longitude: number;
+    label?: string;
+  };
+  createdAt: string;
+  readAt?: string;
+}
+
+Show:
+
+Upload progress
+Retry on failure
+Image preview before sending
+Full-screen image viewer after sending
+
+Do not store large images directly in AsyncStorage.
+
+==================================================
+12. ADD CHAT LOCATION SHARING
+
+Add a Send Location option in conversations.
+
+When selected, offer:
+
+Send Current Location
+Send Saved Service Address
+Cancel
+
+Request location permission only when necessary.
+
+Before sending, show a confirmation preview:
+
+“You are about to share this location with {recipientName}.”
+
+The user must confirm.
+
+Send:
+
+Latitude
+Longitude
+Optional readable label
+Message timestamp
+
+Display the received location as a location card.
+
+For now, if interactive maps are not enabled, include:
+
+Readable location label
+Coordinates internally
+“Open in Maps” button
+A simple branded location preview
+
+Do not automatically share the user’s location.
+
+Do not continuously track location.
+
+Share only the single location explicitly selected by the user.
+
+For privacy:
+
+Show clear confirmation
+Allow cancellation
+Do not reveal location to anyone outside the selected conversation
+Do not reuse the location for another chat automatically
+==================================================
+13. REAL-TIME CHAT AND PUSH EVENTS
+
+When an image, text, or location message is sent:
+
+Save it to the backend
+Update the conversation preview
+Notify the recipient in real time
+Send a push notification if their settings allow it
+Update unread counts
+
+Push text examples:
+
+Image:
+“{senderName} sent you a photo.”
+
+Location:
+“{senderName} shared a location.”
+
+Do not include sensitive coordinates directly in push-notification text.
+
+==================================================
+14. ONBOARDING FLOW ORDER
+
+Use this first-time flow:
+
+Sign up or log in
+Personal Information
+Location permission
+Notification permission
+Customer Home
+
+If the user already completed a step, skip it.
+
+Persist progress so restarting the app does not reset onboarding.
+
+Use fields such as:
+
+interface OnboardingState {
+  personalInfoCompleted: boolean;
+  locationStepCompleted: boolean;
+  notificationStepCompleted: boolean;
+  onboardingCompleted: boolean;
+}
+
+Do not use fake completion values.
+
+==================================================
+15. PRESERVE EXISTING DATA AND DESIGN
+
+Do not delete legitimate user data.
+
+Do not redesign unrelated screens.
+
+Keep:
+
+Existing Personal Information screen
+Existing notification settings design
+Existing Home design
+Existing Arabic design direction
+Existing Profile layout
+Existing customer tabs
+Existing business dark dashboard style
+Existing Torchy logo
+Existing brand colors
+
+Fix behavior and incomplete translations only.
+
+==================================================
+16. SECURITY AND PRIVACY
+Keep profile data separated by authenticated user ID.
+Keep push tokens separated by user and device.
+Never expose another user’s profile.
+Never share exact location without explicit consent.
+Protect image uploads with authorization.
+Validate chat membership before allowing messages.
+Validate business ownership before opening business routes.
+Do not place secrets in client code.
+Do not log personal information, push tokens, or exact coordinates unnecessarily.
+==================================================
+17. TEST THE COMPLETE IMPLEMENTATION
+
+Test first-time onboarding:
+
+Create a new account.
+Personal Information opens automatically.
+Fill all fields.
+Save.
+Data persists.
+Location explanation opens.
+Grant location.
+Real coordinates save.
+Notification explanation opens.
+Grant notifications.
+Real push token saves.
+Customer Home opens.
+Restart the app.
+Onboarding does not repeat.
+
+Test notifications:
+
+Open notification settings.
+Toggle each type.
+Values persist.
+Close the app.
+Trigger a real offer event.
+Phone push notification arrives.
+Tap it.
+Correct offer screen opens.
+Disable New Offers.
+New-offer push no longer arrives.
+In-app data still updates.
+
+Test voice:
+
+Select English and speak English.
+Transcript appears.
+Select Arabic.
+Speak Gulf Arabic.
+Transcript and AI understanding work.
+Test another Arabic dialect.
+Test Spanish.
+Test French.
+Test denied microphone permission.
+Test silence and timeout.
+No crash occurs.
+
+Test business mode:
+
+Tap Switch to Business Mode.
+Existing business opens dashboard.
+It does not return to customer Home.
+New user without business opens setup.
+Create business.
+Dashboard opens.
+Restart app in business mode.
+Dashboard opens again.
+Switch to Customer Mode.
+Customer Home opens.
+Business data remains.
+
+Test chat attachments:
+
+Open a real conversation.
+Send a text.
+Send a photo.
+Recipient receives it.
+Send current location.
+Confirmation appears.
+Recipient sees location card.
+Open in Maps works.
+Push notifications respect user settings.
+Another user cannot access the conversation or attachments.
+
+Final acceptance requirements:
+
+New users must complete real Personal Information after login.
+Location permission must be requested through a clear first-time flow.
+Notification permission must be requested and connected to real phone push notifications.
+Notification switches must control real push categories.
+Voice input must support the selected language and use AI to better interpret dialect wording.
+Arabic screens must not contain untranslated English interface text.
+Switch to Business Mode must open the business dashboard or setup flow.
+Chat must support text, images, and explicitly shared locations.
+No fake profiles, notifications, transcripts, businesses, messages, jobs, or dashboard data may be introduced.
