@@ -149,6 +149,61 @@ export const ResetPasswordResponse = zod.object({
 
 
 /**
+ * @summary Get the authenticated user's profile
+ */
+export const GetProfileResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.string(),
+  "phone": zod.string(),
+  "addresses": zod.array(zod.object({
+  "id": zod.string(),
+  "label": zod.string(),
+  "addressLine1": zod.string(),
+  "city": zod.string(),
+  "country": zod.string(),
+  "isDefault": zod.boolean(),
+  "createdAt": zod.string()
+}))
+})
+
+
+/**
+ * @summary Update the authenticated user's profile
+ */
+export const UpdateProfileBody = zod.object({
+  "name": zod.string().optional(),
+  "phone": zod.string().optional(),
+  "email": zod.string().optional(),
+  "addresses": zod.array(zod.object({
+  "id": zod.string(),
+  "label": zod.string(),
+  "addressLine1": zod.string(),
+  "city": zod.string(),
+  "country": zod.string(),
+  "isDefault": zod.boolean(),
+  "createdAt": zod.string()
+})).optional()
+})
+
+export const UpdateProfileResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.string(),
+  "phone": zod.string(),
+  "addresses": zod.array(zod.object({
+  "id": zod.string(),
+  "label": zod.string(),
+  "addressLine1": zod.string(),
+  "city": zod.string(),
+  "country": zod.string(),
+  "isDefault": zod.boolean(),
+  "createdAt": zod.string()
+}))
+})
+
+
+/**
  * @summary Create a new service request
  */
 export const CreateServiceRequestBody = zod.object({
@@ -508,7 +563,14 @@ export const GetBusinessProfileResponse = zod.object({
   "serviceRadiusKm": zod.number(),
   "lat": zod.number().nullish(),
   "lng": zod.number().nullish(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "phone": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "city": zod.string().nullish(),
+  "country": zod.string().nullish(),
+  "isAvailable": zod.boolean(),
+  "currency": zod.string(),
+  "verificationStatus": zod.enum(['unverified', 'pending', 'verified']).optional()
 })
 
 
@@ -521,7 +583,13 @@ export const CreateBusinessProfileBody = zod.object({
   "categories": zod.array(zod.string()).optional(),
   "serviceRadiusKm": zod.number().optional(),
   "lat": zod.number().optional(),
-  "lng": zod.number().optional()
+  "lng": zod.number().optional(),
+  "phone": zod.string().optional(),
+  "email": zod.string().optional(),
+  "city": zod.string().optional(),
+  "country": zod.string().optional(),
+  "isAvailable": zod.boolean().optional(),
+  "currency": zod.string().optional()
 })
 
 export const CreateBusinessProfileResponse = zod.object({
@@ -533,7 +601,14 @@ export const CreateBusinessProfileResponse = zod.object({
   "serviceRadiusKm": zod.number(),
   "lat": zod.number().nullish(),
   "lng": zod.number().nullish(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "phone": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "city": zod.string().nullish(),
+  "country": zod.string().nullish(),
+  "isAvailable": zod.boolean(),
+  "currency": zod.string(),
+  "verificationStatus": zod.enum(['unverified', 'pending', 'verified']).optional()
 })
 
 
@@ -546,7 +621,13 @@ export const UpdateBusinessProfileBody = zod.object({
   "categories": zod.array(zod.string()).optional(),
   "serviceRadiusKm": zod.number().optional(),
   "lat": zod.number().optional(),
-  "lng": zod.number().optional()
+  "lng": zod.number().optional(),
+  "phone": zod.string().optional(),
+  "email": zod.string().optional(),
+  "city": zod.string().optional(),
+  "country": zod.string().optional(),
+  "isAvailable": zod.boolean().optional(),
+  "currency": zod.string().optional()
 })
 
 export const UpdateBusinessProfileResponse = zod.object({
@@ -558,8 +639,42 @@ export const UpdateBusinessProfileResponse = zod.object({
   "serviceRadiusKm": zod.number(),
   "lat": zod.number().nullish(),
   "lng": zod.number().nullish(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "phone": zod.string().nullish(),
+  "email": zod.string().nullish(),
+  "city": zod.string().nullish(),
+  "country": zod.string().nullish(),
+  "isAvailable": zod.boolean(),
+  "currency": zod.string(),
+  "verificationStatus": zod.enum(['unverified', 'pending', 'verified']).optional()
 })
+
+
+/**
+ * @summary Get dashboard stats for the authenticated business
+ */
+export const GetBusinessStatsResponse = zod.object({
+  "activeJobs": zod.number(),
+  "pendingRequests": zod.number(),
+  "totalEarnings": zod.number(),
+  "currency": zod.string(),
+  "unreadMessages": zod.number()
+})
+
+
+/**
+ * @summary Get completed job earnings for the authenticated business
+ */
+export const GetBusinessEarningsResponseItem = zod.object({
+  "jobId": zod.string(),
+  "customerName": zod.string(),
+  "serviceType": zod.string(),
+  "amount": zod.number(),
+  "currency": zod.string(),
+  "paymentStatus": zod.enum(['pending', 'paid', 'failed', 'refunded']),
+  "completedAt": zod.string()
+})
+export const GetBusinessEarningsResponse = zod.array(GetBusinessEarningsResponseItem)
 
 
 /**
@@ -692,5 +807,40 @@ export const GetBusinessRequestFeedResponseItem = zod.object({
   "createdAt": zod.string()
 })
 export const GetBusinessRequestFeedResponse = zod.array(GetBusinessRequestFeedResponseItem)
+
+
+/**
+ * @summary Get payment records for the authenticated user
+ */
+export const ListPaymentsResponseItem = zod.object({
+  "id": zod.string(),
+  "jobId": zod.string(),
+  "amount": zod.number(),
+  "currency": zod.string(),
+  "status": zod.enum(['pending', 'paid', 'failed', 'refunded']),
+  "transactionId": zod.string().nullish(),
+  "provider": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+export const ListPaymentsResponse = zod.array(ListPaymentsResponseItem)
+
+
+/**
+ * @summary Get a specific payment record
+ */
+export const GetPaymentParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const GetPaymentResponse = zod.object({
+  "id": zod.string(),
+  "jobId": zod.string(),
+  "amount": zod.number(),
+  "currency": zod.string(),
+  "status": zod.enum(['pending', 'paid', 'failed', 'refunded']),
+  "transactionId": zod.string().nullish(),
+  "provider": zod.string().nullish(),
+  "createdAt": zod.string()
+})
 
 

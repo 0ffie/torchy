@@ -109,6 +109,26 @@ export interface BusinessNotification {
   relatedId?: string;
 }
 
+// ─── Stats / Earnings types ───────────────────────────────────────────────────
+
+export interface DashboardStats {
+  activeJobs: number;
+  pendingRequests: number;
+  totalEarnings: number;
+  currency: string;
+  unreadMessages: number;
+}
+
+export interface EarningEntry {
+  jobId: string;
+  customerName: string;
+  serviceType: string;
+  amount: number;
+  currency: string;
+  paymentStatus: "pending" | "paid" | "failed" | "refunded";
+  completedAt: string;
+}
+
 // ─── Context interface ────────────────────────────────────────────────────────
 
 interface BusinessContextValue {
@@ -120,6 +140,8 @@ interface BusinessContextValue {
   declinedRequestIds: Set<string>;
   notifications: BusinessNotification[];
   isLoading: boolean;
+  dashboardStats: DashboardStats | null;
+  earnings: EarningEntry[];
   createBusiness: (
     data: Omit<
       BusinessProfile,
@@ -152,6 +174,7 @@ interface BusinessContextValue {
   refreshJobs: () => Promise<void>;
   refreshMatchingRequests: () => Promise<void>;
   refreshBusiness: () => Promise<BusinessProfile | null>;
+  refreshStats: () => Promise<void>;
 }
 
 const BusinessContext = createContext<BusinessContextValue | null>(null);
@@ -192,6 +215,8 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
   const [declinedIds, setDeclinedIds] = useState<Set<string>>(new Set());
   const [notifications, setNotifications] = useState<BusinessNotification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [dashboardStats, setDashboardStats] = useState<DashboardStats | null>(null);
+  const [earnings, setEarnings] = useState<EarningEntry[]>([]);
 
   const userIdKey = user?.id?.toString() ?? null;
 
@@ -245,6 +270,22 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
     } catch (_) {}
   }, []);
 
+  const fetchStats = useCallback(async (token: string) => {
+    const api = buildApiClient(token);
+    try {
+      const data = await api.get<DashboardStats>("/businesses/me/stats");
+      setDashboardStats(data);
+    } catch (_) {}
+  }, []);
+
+  const fetchEarnings = useCallback(async (token: string) => {
+    const api = buildApiClient(token);
+    try {
+      const data = await api.get<EarningEntry[]>("/businesses/me/earnings");
+      setEarnings(data);
+    } catch (_) {}
+  }, []);
+
   useEffect(() => {
     if (!accessToken || user?.role !== "business") {
       setBusiness(null);
@@ -274,6 +315,8 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         fetchJobs(accessToken),
         fetchSentOffers(accessToken),
         fetchMatchingRequests(accessToken),
+        fetchStats(accessToken),
+        fetchEarnings(accessToken),
       ]);
       setIsLoading(false);
     })();
@@ -309,6 +352,15 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
     if (!token) return null;
     return fetchBusiness(token);
   }, [fetchBusiness]);
+
+  const refreshStats = useCallback(async () => {
+    if (accessTokenRef.current) {
+      await Promise.all([
+        fetchStats(accessTokenRef.current),
+        fetchEarnings(accessTokenRef.current),
+      ]);
+    }
+  }, [fetchStats, fetchEarnings]);
 
   const save = useCallback(async (key: string, data: unknown) => {
     try {
@@ -346,14 +398,20 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
       const token = accessTokenRef.current;
       if (!token || !business) return;
       const api = buildApiClient(token);
-      const updated = await api.patch<BusinessProfile>("/businesses/me", {
-        name: data.name,
-        description: data.description,
-        categories: data.categories,
-        serviceRadiusKm: data.serviceRadiusKm,
-        lat: data.lat,
-        lng: data.lng,
-      });
+      const body: Record<string, unknown> = {};
+      if (data.name !== undefined) body.name = data.name;
+      if (data.description !== undefined) body.description = data.description;
+      if (data.categories !== undefined) body.categories = data.categories;
+      if (data.serviceRadiusKm !== undefined) body.serviceRadiusKm = data.serviceRadiusKm;
+      if (data.lat !== undefined) body.lat = data.lat;
+      if (data.lng !== undefined) body.lng = data.lng;
+      if (data.phone !== undefined) body.phone = data.phone;
+      if (data.email !== undefined) body.email = data.email;
+      if (data.city !== undefined) body.city = data.city;
+      if (data.country !== undefined) body.country = data.country;
+      if (data.isAvailable !== undefined) body.isAvailable = data.isAvailable;
+      if (data.currency !== undefined) body.currency = data.currency;
+      const updated = await api.patch<BusinessProfile>("/businesses/me", body);
       setBusiness(updated);
     },
     [business]
@@ -544,6 +602,8 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         declinedRequestIds: declinedIds,
         notifications,
         isLoading,
+        dashboardStats,
+        earnings,
         createBusiness,
         updateBusiness,
         sendOffer,
@@ -562,6 +622,7 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         refreshJobs,
         refreshMatchingRequests,
         refreshBusiness,
+        refreshStats,
       }}
     >
       {children}

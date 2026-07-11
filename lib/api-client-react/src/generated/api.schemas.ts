@@ -97,6 +97,31 @@ export interface OkResponse {
   ok: boolean;
 }
 
+export interface SavedAddress {
+  id: string;
+  label: string;
+  addressLine1: string;
+  city: string;
+  country: string;
+  isDefault: boolean;
+  createdAt: string;
+}
+
+export interface UserProfileResponse {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  addresses: SavedAddress[];
+}
+
+export interface UpdateProfileRequest {
+  name?: string;
+  phone?: string;
+  email?: string;
+  addresses?: SavedAddress[];
+}
+
 export type ServiceRequestResponseUrgency = typeof ServiceRequestResponseUrgency[keyof typeof ServiceRequestResponseUrgency];
 
 
@@ -220,6 +245,15 @@ export interface UpdateJobStatusRequest {
   status: UpdateJobStatusRequestStatus;
 }
 
+export type BusinessProfileResponseVerificationStatus = typeof BusinessProfileResponseVerificationStatus[keyof typeof BusinessProfileResponseVerificationStatus];
+
+
+export const BusinessProfileResponseVerificationStatus = {
+  unverified: 'unverified',
+  pending: 'pending',
+  verified: 'verified',
+} as const;
+
 export interface BusinessProfileResponse {
   id: string;
   ownerId: string;
@@ -230,6 +264,13 @@ export interface BusinessProfileResponse {
   lat?: number | null;
   lng?: number | null;
   createdAt: string;
+  phone?: string | null;
+  email?: string | null;
+  city?: string | null;
+  country?: string | null;
+  isAvailable: boolean;
+  currency: string;
+  verificationStatus?: BusinessProfileResponseVerificationStatus;
 }
 
 export interface CreateBusinessRequest {
@@ -239,6 +280,12 @@ export interface CreateBusinessRequest {
   serviceRadiusKm?: number;
   lat?: number;
   lng?: number;
+  phone?: string;
+  email?: string;
+  city?: string;
+  country?: string;
+  isAvailable?: boolean;
+  currency?: string;
 }
 
 export interface UpdateBusinessRequest {
@@ -248,6 +295,61 @@ export interface UpdateBusinessRequest {
   serviceRadiusKm?: number;
   lat?: number;
   lng?: number;
+  phone?: string;
+  email?: string;
+  city?: string;
+  country?: string;
+  isAvailable?: boolean;
+  currency?: string;
+}
+
+export interface BusinessStatsResponse {
+  activeJobs: number;
+  pendingRequests: number;
+  totalEarnings: number;
+  currency: string;
+  unreadMessages: number;
+}
+
+export type EarningEntryResponsePaymentStatus = typeof EarningEntryResponsePaymentStatus[keyof typeof EarningEntryResponsePaymentStatus];
+
+
+export const EarningEntryResponsePaymentStatus = {
+  pending: 'pending',
+  paid: 'paid',
+  failed: 'failed',
+  refunded: 'refunded',
+} as const;
+
+export interface EarningEntryResponse {
+  jobId: string;
+  customerName: string;
+  serviceType: string;
+  amount: number;
+  currency: string;
+  paymentStatus: EarningEntryResponsePaymentStatus;
+  completedAt: string;
+}
+
+export type PaymentResponseStatus = typeof PaymentResponseStatus[keyof typeof PaymentResponseStatus];
+
+
+export const PaymentResponseStatus = {
+  pending: 'pending',
+  paid: 'paid',
+  failed: 'failed',
+  refunded: 'refunded',
+} as const;
+
+export interface PaymentResponse {
+  id: string;
+  jobId: string;
+  amount: number;
+  currency: string;
+  status: PaymentResponseStatus;
+  transactionId?: string | null;
+  provider?: string | null;
+  createdAt: string;
 }
 
 export interface ConversationResponse {

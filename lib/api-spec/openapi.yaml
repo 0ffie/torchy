@@ -14,6 +14,10 @@ tags:
     description: AI service request analysis
   - name: auth
     description: Authentication
+  - name: profile
+    description: Customer profile
+  - name: payments
+    description: Payment records
 paths:
   /healthz:
     get:
@@ -196,6 +200,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MessageResponse"
+
+  /profile:
+    get:
+      operationId: getProfile
+      tags: [profile]
+      summary: Get the authenticated user's profile
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfileResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: updateProfile
+      tags: [profile]
+      summary: Update the authenticated user's profile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+      responses:
+        "200":
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfileResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
   /requests:
     post:
@@ -576,6 +622,42 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /businesses/me/stats:
+    get:
+      operationId: getBusinessStats
+      tags: [businesses]
+      summary: Get dashboard stats for the authenticated business
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Business dashboard stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessStatsResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /businesses/me/earnings:
+    get:
+      operationId: getBusinessEarnings
+      tags: [businesses]
+      summary: Get completed job earnings for the authenticated business
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Earnings list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EarningEntryResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
   /conversations:
     get:
       operationId: listConversations
@@ -744,6 +826,52 @@ paths:
                   $ref: "#/components/schemas/ServiceRequestResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+  /payments:
+    get:
+      operationId: listPayments
+      tags: [payments]
+      summary: Get payment records for the authenticated user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Payment records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PaymentResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /payments/{id}:
+    get:
+      operationId: getPayment
+      tags: [payments]
+      summary: Get a specific payment record
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Payment record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
 components:
   securitySchemes:
@@ -921,6 +1049,56 @@ components:
         ok:
           type: boolean
       required: [ok]
+
+    SavedAddress:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        addressLine1:
+          type: string
+        city:
+          type: string
+        country:
+          type: string
+        isDefault:
+          type: boolean
+        createdAt:
+          type: string
+      required: [id, label, addressLine1, city, country, isDefault, createdAt]
+
+    UserProfileResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        addresses:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavedAddress"
+      required: [id, name, email, phone, addresses]
+
+    UpdateProfileRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+        addresses:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavedAddress"
 
     ServiceRequestResponse:
       type: object
@@ -1112,7 +1290,26 @@ components:
           nullable: true
         createdAt:
           type: string
-      required: [id, ownerId, name, description, categories, serviceRadiusKm, createdAt]
+        phone:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        country:
+          type: string
+          nullable: true
+        isAvailable:
+          type: boolean
+        currency:
+          type: string
+        verificationStatus:
+          type: string
+          enum: [unverified, pending, verified]
+      required: [id, ownerId, name, description, categories, serviceRadiusKm, createdAt, isAvailable, currency]
 
     CreateBusinessRequest:
       type: object
@@ -1131,6 +1328,18 @@ components:
           type: number
         lng:
           type: number
+        phone:
+          type: string
+        email:
+          type: string
+        city:
+          type: string
+        country:
+          type: string
+        isAvailable:
+          type: boolean
+        currency:
+          type: string
       required: [name]
 
     UpdateBusinessRequest:
@@ -1150,6 +1359,77 @@ components:
           type: number
         lng:
           type: number
+        phone:
+          type: string
+        email:
+          type: string
+        city:
+          type: string
+        country:
+          type: string
+        isAvailable:
+          type: boolean
+        currency:
+          type: string
+
+    BusinessStatsResponse:
+      type: object
+      properties:
+        activeJobs:
+          type: integer
+        pendingRequests:
+          type: integer
+        totalEarnings:
+          type: number
+        currency:
+          type: string
+        unreadMessages:
+          type: integer
+      required: [activeJobs, pendingRequests, totalEarnings, currency, unreadMessages]
+
+    EarningEntryResponse:
+      type: object
+      properties:
+        jobId:
+          type: string
+        customerName:
+          type: string
+        serviceType:
+          type: string
+        amount:
+          type: number
+        currency:
+          type: string
+        paymentStatus:
+          type: string
+          enum: [pending, paid, failed, refunded]
+        completedAt:
+          type: string
+      required: [jobId, customerName, serviceType, amount, currency, paymentStatus, completedAt]
+
+    PaymentResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        jobId:
+          type: string
+        amount:
+          type: number
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [pending, paid, failed, refunded]
+        transactionId:
+          type: string
+          nullable: true
+        provider:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+      required: [id, jobId, amount, currency, status, createdAt]
 
     ConversationResponse:
       type: object

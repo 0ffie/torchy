@@ -4,6 +4,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { useAuth } from "@/context/AuthContext";
@@ -81,6 +82,7 @@ interface ApiProfile {
   personalInfoCompleted: boolean;
   locationStepCompleted: boolean;
   notificationStepCompleted: boolean;
+  addresses: SavedAddress[];
 }
 
 const DEFAULT_PROFILE: UserProfile = {
@@ -103,7 +105,6 @@ const DEFAULT_SETTINGS: AppSettings = {
 };
 
 const SETTINGS_KEY = "torchy_settings_guest";
-const ADDRESSES_KEY = "torchy_addresses_guest";
 const PAYMENT_KEY = "torchy_payment_methods_guest";
 
 const NOTIF_SETTING_TO_API: Partial<Record<keyof AppSettings, string>> = {
@@ -166,6 +167,9 @@ function apiProfileToSettings(data: ApiProfile, prev: AppSettings): AppSettings 
 
 export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const { accessToken, isLoading: authLoading } = useAuth();
+  const accessTokenRef = useRef(accessToken);
+  accessTokenRef.current = accessToken;
+
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
   const [onboardingCompleted, setOnboardingCompleted] = useState<boolean | null>(null);
   const [personalInfoCompleted, setPersonalInfoCompleted] = useState<boolean | null>(null);
@@ -179,13 +183,11 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const [s, a, pm] = await Promise.all([
+        const [s, pm] = await Promise.all([
           AsyncStorage.getItem(SETTINGS_KEY),
-          AsyncStorage.getItem(ADDRESSES_KEY),
           AsyncStorage.getItem(PAYMENT_KEY),
         ]);
         if (s) setSettings((prev) => ({ ...prev, ...JSON.parse(s) }));
-        if (a) setAddresses(JSON.parse(a));
         if (pm) setPaymentMethods(JSON.parse(pm));
       } catch (_) {}
     })();
@@ -196,6 +198,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
 
     if (!accessToken) {
       setProfile(DEFAULT_PROFILE);
+      setAddresses([]);
       setOnboardingCompleted(null);
       setPersonalInfoCompleted(null);
       setLocationStepCompleted(null);
@@ -214,6 +217,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         setPersonalInfoCompleted(data.personalInfoCompleted);
         setLocationStepCompleted(data.locationStepCompleted);
         setNotificationStepCompleted(data.notificationStepCompleted);
+        setAddresses(data.addresses ?? []);
       })
       .catch(() => {
         setOnboardingCompleted(false);
@@ -225,6 +229,18 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         setIsLoaded(true);
       });
   }, [accessToken, authLoading]);
+
+  const patchProfile = useCallback(async (updates: {
+    addresses?: SavedAddress[];
+  }) => {
+    const token = accessTokenRef.current;
+    if (!token) return;
+    const api = buildApiClient(token);
+    const data = await api.patch<ApiProfile>("/profile", updates);
+    setProfile(apiProfileToLocal(data));
+    setOnboardingCompleted(data.onboardingCompleted);
+    setAddresses(data.addresses ?? []);
+  }, []);
 
   const updateProfile = useCallback(
     async (partial: ProfileUpdate) => {
@@ -249,6 +265,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       setPersonalInfoCompleted(updated.personalInfoCompleted);
       setLocationStepCompleted(updated.locationStepCompleted);
       setNotificationStepCompleted(updated.notificationStepCompleted);
+      setAddresses(updated.addresses ?? []);
     },
     [accessToken]
   );
@@ -279,39 +296,51 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addAddress = useCallback(async (addr: Omit<SavedAddress, "id" | "createdAt">) => {
-    setAddresses((prev) => {
-      const newAddr: SavedAddress = { ...addr, id: genId(), createdAt: new Date().toISOString() };
-      const updated = addr.isDefault
-        ? [newAddr, ...prev.map((a) => ({ ...a, isDefault: false }))]
-        : [...prev, newAddr];
-      AsyncStorage.setItem(ADDRESSES_KEY, JSON.stringify(updated)).catch(() => {});
-      return updated;
-    });
-  }, []);
+    const newAddr: SavedAddress = { ...addr, id: genId(), createdAt: new Date().toISOString() };
+    const updated = addr.isDefault
+      ? [newAddr, ...addresses.map((a) => ({ ...a, isDefault: false }))]
+      : [...addresses, newAddr];
+    setAddresses(updated);
+    const token = accessTokenRef.current;
+    if (token) {
+      try {
+        await patchProfile({ addresses: updated });
+      } catch (_) {}
+    }
+  }, [addresses, patchProfile]);
 
   const updateAddress = useCallback(async (id: string, partial: Partial<Omit<SavedAddress, "id" | "createdAt">>) => {
-    setAddresses((prev) => {
-      const updated = prev.map((a) => (a.id === id ? { ...a, ...partial } : a));
-      AsyncStorage.setItem(ADDRESSES_KEY, JSON.stringify(updated)).catch(() => {});
-      return updated;
-    });
-  }, []);
+    const updated = addresses.map((a) => (a.id === id ? { ...a, ...partial } : a));
+    setAddresses(updated);
+    const token = accessTokenRef.current;
+    if (token) {
+      try {
+        await patchProfile({ addresses: updated });
+      } catch (_) {}
+    }
+  }, [addresses, patchProfile]);
 
   const deleteAddress = useCallback(async (id: string) => {
-    setAddresses((prev) => {
-      const updated = prev.filter((a) => a.id !== id);
-      AsyncStorage.setItem(ADDRESSES_KEY, JSON.stringify(updated)).catch(() => {});
-      return updated;
-    });
-  }, []);
+    const updated = addresses.filter((a) => a.id !== id);
+    setAddresses(updated);
+    const token = accessTokenRef.current;
+    if (token) {
+      try {
+        await patchProfile({ addresses: updated });
+      } catch (_) {}
+    }
+  }, [addresses, patchProfile]);
 
   const setDefaultAddress = useCallback(async (id: string) => {
-    setAddresses((prev) => {
-      const updated = prev.map((a) => ({ ...a, isDefault: a.id === id }));
-      AsyncStorage.setItem(ADDRESSES_KEY, JSON.stringify(updated)).catch(() => {});
-      return updated;
-    });
-  }, []);
+    const updated = addresses.map((a) => ({ ...a, isDefault: a.id === id }));
+    setAddresses(updated);
+    const token = accessTokenRef.current;
+    if (token) {
+      try {
+        await patchProfile({ addresses: updated });
+      } catch (_) {}
+    }
+  }, [addresses, patchProfile]);
 
   const addPaymentMethod = useCallback(async (pm: Omit<PaymentMethod, "id">) => {
     setPaymentMethods((prev) => {
@@ -351,7 +380,6 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     setNotificationStepCompleted(null);
     await Promise.all([
       AsyncStorage.removeItem(SETTINGS_KEY),
-      AsyncStorage.removeItem(ADDRESSES_KEY),
       AsyncStorage.removeItem(PAYMENT_KEY),
     ]).catch(() => {});
   }, []);

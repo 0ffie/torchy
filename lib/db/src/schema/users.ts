@@ -1,5 +1,15 @@
-import { boolean, doublePrecision, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, jsonb, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
+
+export interface SavedAddressRecord {
+  id: string;
+  label: string;
+  addressLine1: string;
+  city: string;
+  country: string;
+  isDefault: boolean;
+  createdAt: string;
+}
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -33,6 +43,8 @@ export const users = pgTable("users", {
   personalInfoCompleted: boolean("personal_info_completed").notNull().default(false),
   locationStepCompleted: boolean("location_step_completed").notNull().default(false),
   notificationStepCompleted: boolean("notification_step_completed").notNull().default(false),
+  // Saved addresses
+  addresses: jsonb("addresses").$type<SavedAddressRecord[]>().default([]),
   // Reset
   resetTokenHash: text("reset_token_hash"),
   resetTokenExpiresAt: timestamp("reset_token_expires_at", { withTimezone: true }),

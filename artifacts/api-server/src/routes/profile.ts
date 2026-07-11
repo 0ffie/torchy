@@ -6,6 +6,16 @@ import { requireAuth } from "../middleware/requireAuth";
 
 const router = Router();
 
+const SavedAddressSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  addressLine1: z.string(),
+  city: z.string(),
+  country: z.string(),
+  isDefault: z.boolean(),
+  createdAt: z.string(),
+});
+
 const UpdateProfileSchema = z.object({
   firstName: z.string().min(1).optional(),
   lastName: z.string().min(1).optional(),
@@ -31,6 +41,7 @@ const UpdateProfileSchema = z.object({
   locationStepCompleted: z.boolean().optional(),
   notificationStepCompleted: z.boolean().optional(),
   onboardingCompleted: z.boolean().optional(),
+  addresses: z.array(SavedAddressSchema).optional(),
 });
 
 function formatProfile(user: typeof users.$inferSelect) {
@@ -61,6 +72,7 @@ function formatProfile(user: typeof users.$inferSelect) {
     personalInfoCompleted: user.personalInfoCompleted,
     locationStepCompleted: user.locationStepCompleted,
     notificationStepCompleted: user.notificationStepCompleted,
+    addresses: user.addresses ?? [],
     createdAt: user.createdAt.toISOString(),
   };
 }
@@ -117,6 +129,7 @@ router.patch("/profile", requireAuth, async (req, res) => {
   if (data.locationStepCompleted !== undefined) updateData.locationStepCompleted = data.locationStepCompleted;
   if (data.notificationStepCompleted !== undefined) updateData.notificationStepCompleted = data.notificationStepCompleted;
   if (data.onboardingCompleted !== undefined) updateData.onboardingCompleted = data.onboardingCompleted;
+  if (data.addresses !== undefined) updateData.addresses = data.addresses;
 
   if (data.latitude !== undefined || data.longitude !== undefined) {
     updateData.locationUpdatedAt = new Date();
@@ -128,6 +141,11 @@ router.patch("/profile", requireAuth, async (req, res) => {
       .set(updateData)
       .where(eq(users.id, req.user!.id))
       .returning();
+
+    if (!updated) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
 
     res.json(formatProfile(updated));
   } catch (err) {

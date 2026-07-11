@@ -170,7 +170,7 @@ export default function BusinessDashboard() {
     getWeeklyEarnings,
     getWeeklyChange,
     getMatchingRequests,
-    activeJobCount,
+    dashboardStats,
   } = useBusiness();
   const { unreadCount: unreadNotificationCount } = useNotifications();
   const { setAccountMode } = useAccountMode();
@@ -188,6 +188,11 @@ export default function BusinessDashboard() {
   }, [language]);
 
   const pendingJobs = jobs.filter((j) => !["completed", "cancelled"].includes(j.status));
+
+  const activeJobCount = dashboardStats?.activeJobs ?? pendingJobs.length;
+  const pendingRequestCount = dashboardStats?.pendingRequests ?? matchingRequests.length;
+  const totalEarnings = dashboardStats?.totalEarnings ?? 0;
+  const earningsCurrency = dashboardStats?.currency ?? business?.currency ?? "USD";
 
   const changeIsPositive =
     weeklyChange !== t.business.noPreviousData &&
@@ -284,7 +289,7 @@ export default function BusinessDashboard() {
           <StatTab
             icon="inbox"
             label={t.business.newRequests}
-            badge={matchingRequests.length}
+            badge={pendingRequestCount}
             color={DARK.primary}
             onPress={() => router.push("/business/requests")}
           />

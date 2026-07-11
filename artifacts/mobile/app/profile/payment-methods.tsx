@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Alert,
   Modal,
@@ -12,6 +12,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useProfile } from "@/context/ProfileContext";
+import { useAuth } from "@/context/AuthContext";
+import { buildApiClient } from "@/lib/api";
 import type { PaymentMethod } from "@/context/ProfileContext";
 import Colors from "@/constants/colors";
 
@@ -29,11 +31,45 @@ const TYPE_LABELS: Record<PaymentMethod["type"], string> = {
   cash: "Cash on completion",
 };
 
+interface PaymentRecord {
+  id: string;
+  jobId: string;
+  amount: number;
+  currency: string;
+  status: "pending" | "paid" | "failed" | "refunded";
+  createdAt: string;
+}
+
+const STATUS_COLORS: Record<PaymentRecord["status"], string> = {
+  pending: "#FFB020",
+  paid: "#22C55E",
+  failed: "#EF4444",
+  refunded: "#8A94A6",
+};
+
+function timeAgo(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const m = Math.floor(diff / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.floor(h / 24)}d ago`;
+}
+
 export default function PaymentMethodsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { paymentMethods, addPaymentMethod, removePaymentMethod, setDefaultPaymentMethod } = useProfile();
+  const { accessToken } = useAuth();
   const [showAddModal, setShowAddModal] = useState(false);
+  const [paymentHistory, setPaymentHistory] = useState<PaymentRecord[]>([]);
+
+  useEffect(() => {
+    if (!accessToken) return;
+    const api = buildApiClient(accessToken);
+    api.get<PaymentRecord[]>("/payments").then(setPaymentHistory).catch(() => {});
+  }, [accessToken]);
 
   const hasCash = paymentMethods.some((p) => p.type === "cash");
 
@@ -130,6 +166,46 @@ export default function PaymentMethodsScreen() {
             Full card numbers are never stored. Card payments will be enabled in a future update.
           </Text>
         </View>
+
+        {/* Payment History */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Payment History</Text>
+        </View>
+
+        <View style={styles.card}>
+          {paymentHistory.length === 0 ? (
+            <View style={styles.historyEmpty}>
+              <Feather name="clock" size={22} color={Colors.light.mutedForeground} />
+              <Text style={styles.historyEmptyText}>No payment history yet</Text>
+            </View>
+          ) : (
+            paymentHistory.map((p, i) => (
+              <View key={p.id} style={[styles.historyRow, i > 0 && styles.historyBorder]}>
+                <View style={[styles.historyIcon, { backgroundColor: STATUS_COLORS[p.status] + "18" }]}>
+                  <Feather
+                    name={p.status === "paid" ? "check-circle" : p.status === "failed" ? "x-circle" : "clock"}
+                    size={16}
+                    color={STATUS_COLORS[p.status]}
+                  />
+                </View>
+                <View style={styles.historyInfo}>
+                  <Text style={styles.historyTitle}>Job #{p.jobId}</Text>
+                  <Text style={styles.historyTime}>{timeAgo(p.createdAt)}</Text>
+                </View>
+                <View style={styles.historyRight}>
+                  <Text style={styles.historyAmount}>
+                    {p.currency} {p.amount.toFixed(2)}
+                  </Text>
+                  <View style={[styles.statusBadge, { backgroundColor: STATUS_COLORS[p.status] + "18" }]}>
+                    <Text style={[styles.statusText, { color: STATUS_COLORS[p.status] }]}>
+                      {p.status.charAt(0).toUpperCase() + p.status.slice(1)}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            ))
+          )}
+        </View>
       </ScrollView>
 
       <Modal visible={showAddModal} transparent animationType="slide">
@@ -155,9 +231,7 @@ export default function PaymentMethodsScreen() {
               </Pressable>
             )}
 
-            <Pressable
-              style={[styles.optionRow, styles.optionDisabled]}
-            >
+            <Pressable style={[styles.optionRow, styles.optionDisabled]}>
               <View style={[styles.optionIcon, { backgroundColor: Colors.light.input }]}>
                 <Feather name="credit-card" size={20} color={Colors.light.mutedForeground} />
               </View>
@@ -228,6 +302,20 @@ const styles = StyleSheet.create({
     padding: 14, borderWidth: 1, borderColor: Colors.light.border,
   },
   noteText: { flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.light.mutedForeground, lineHeight: 18 },
+  sectionHeader: { paddingTop: 4 },
+  sectionTitle: { fontSize: 16, fontFamily: "Inter_700Bold", color: Colors.light.navy },
+  historyEmpty: { alignItems: "center", paddingVertical: 28, gap: 8 },
+  historyEmptyText: { fontSize: 14, fontFamily: "Inter_400Regular", color: Colors.light.mutedForeground },
+  historyRow: { flexDirection: "row", alignItems: "center", padding: 14, gap: 12 },
+  historyBorder: { borderTopWidth: 1, borderTopColor: Colors.light.border },
+  historyIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  historyInfo: { flex: 1, gap: 3 },
+  historyTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: Colors.light.navy },
+  historyTime: { fontSize: 11, fontFamily: "Inter_400Regular", color: Colors.light.mutedForeground },
+  historyRight: { alignItems: "flex-end", gap: 4 },
+  historyAmount: { fontSize: 14, fontFamily: "Inter_700Bold", color: Colors.light.navy },
+  statusBadge: { borderRadius: 100, paddingHorizontal: 8, paddingVertical: 2 },
+  statusText: { fontSize: 10, fontFamily: "Inter_600SemiBold" },
   modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" },
   modalSheet: {
     backgroundColor: Colors.light.card, borderTopLeftRadius: 24, borderTopRightRadius: 24,

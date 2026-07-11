@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { BusinessProfileResponseVerificationStatus } from './businessProfileResponseVerificationStatus';
 
 export interface BusinessProfileResponse {
   id: string;
@@ -16,4 +17,11 @@ export interface BusinessProfileResponse {
   lat?: number | null;
   lng?: number | null;
   createdAt: string;
+  phone?: string | null;
+  email?: string | null;
+  city?: string | null;
+  country?: string | null;
+  isAvailable: boolean;
+  currency: string;
+  verificationStatus?: BusinessProfileResponseVerificationStatus;
 }

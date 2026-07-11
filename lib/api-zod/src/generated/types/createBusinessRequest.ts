@@ -13,4 +13,10 @@ export interface CreateBusinessRequest {
   serviceRadiusKm?: number;
   lat?: number;
   lng?: number;
+  phone?: string;
+  email?: string;
+  city?: string;
+  country?: string;
+  isAvailable?: boolean;
+  currency?: string;
 }

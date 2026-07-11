@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { db, offers, serviceRequests, businesses, jobs, users } from "@workspace/db";
+import { db, offers, serviceRequests, businesses, jobs, users, payments } from "@workspace/db";
 import { eq, and, ne } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middleware/requireAuth";
 import { createNotification } from "../lib/notifications";
@@ -246,6 +246,15 @@ router.post("/offers/:id/accept", requireAuth, requireRole("customer"), async (r
         status: "waiting",
       })
       .returning();
+
+    await db
+      .insert(payments)
+      .values({
+        jobId: createdJob!.id,
+        amount: offer.price,
+        currency: offer.currency,
+        status: "pending",
+      });
 
     const [customer] = await db.select().from(users).where(eq(users.id, serviceRequest.customerId)).limit(1);
     const [business] = await db.select().from(businesses).where(eq(businesses.id, offer.businessId)).limit(1);

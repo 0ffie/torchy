@@ -68,14 +68,14 @@ function timeAgo(iso: string, nt: Translations["notifications"]): string {
 export default function EarningsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { jobs, business, getWeeklyEarnings, getMonthlyEarnings, getWeeklyChange } = useBusiness();
+  const { jobs, business, earnings, getWeeklyEarnings, getMonthlyEarnings, getWeeklyChange } = useBusiness();
   const { t, language } = useI18n();
   const [view, setView] = useState<"week" | "month">("week");
 
   const weekly = useMemo(() => getWeeklyEarnings(), [jobs]);
   const monthly = useMemo(() => getMonthlyEarnings(), [jobs]);
   const weeklyChange = useMemo(() => getWeeklyChange(), [jobs]);
-  const currency = business?.currency ?? "QAR";
+  const currency = business?.currency ?? earnings[0]?.currency ?? "USD";
 
   const days = useMemo(() => {
     const monday = new Date(2024, 0, 1);
@@ -86,19 +86,22 @@ export default function EarningsScreen() {
     });
   }, [language]);
 
-  const completedPaidJobs = useMemo(
-    () => jobs.filter((j) => j.status === "completed" && j.isPaid).sort(
-      (a, b) => new Date(b.completedAt ?? b.createdAt).getTime() - new Date(a.completedAt ?? a.createdAt).getTime()
-    ),
-    [jobs]
+  const paidEarnings = useMemo(
+    () => earnings.filter((e) => e.paymentStatus === "paid"),
+    [earnings]
   );
 
-  const pendingPaymentJobs = useMemo(
-    () => jobs.filter((j) => j.status === "completed" && !j.isPaid),
-    [jobs]
+  const pendingEarnings = useMemo(
+    () => earnings.filter((e) => e.paymentStatus === "pending"),
+    [earnings]
   );
 
-  const pendingTotal = pendingPaymentJobs.reduce((s, j) => s + j.price, 0);
+  const totalEarnings = useMemo(
+    () => earnings.reduce((s, e) => s + e.amount, 0),
+    [earnings]
+  );
+
+  const pendingTotal = pendingEarnings.reduce((s, e) => s + e.amount, 0);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -130,13 +133,13 @@ export default function EarningsScreen() {
         <View style={styles.summaryCard}>
           <Text style={styles.summaryLabel}>{t.business.netEarnings}</Text>
           <Text style={styles.summaryAmount}>
-            {currency} {(view === "week" ? weekly.total : monthly.total).toFixed(2)}
+            {currency} {totalEarnings.toFixed(2)}
           </Text>
           {view === "week" && (
             <Text style={styles.summaryChange}>{t.business.vsLastWeek} {weeklyChange}</Text>
           )}
           <Text style={styles.summaryJobs}>
-            {completedPaidJobs.length} {t.business.completedJob}{completedPaidJobs.length !== 1 ? "s" : ""}
+            {earnings.length} {t.business.completedJob}{earnings.length !== 1 ? "s" : ""}
           </Text>
         </View>
 
@@ -156,20 +159,21 @@ export default function EarningsScreen() {
               {currency} {pendingTotal.toFixed(2)}
             </Text>
           </View>
-          {pendingPaymentJobs.length === 0 ? (
+          {pendingEarnings.length === 0 ? (
             <Text style={styles.emptyText}>{t.business.noPendingPayouts}</Text>
           ) : (
-            pendingPaymentJobs.map((job, i) => (
-              <View key={job.id} style={[styles.txRow, i > 0 && styles.txBorder]}>
+            pendingEarnings.map((entry, i) => (
+              <View key={entry.jobId} style={[styles.txRow, i > 0 && styles.txBorder]}>
                 <View style={styles.txIcon}>
                   <Feather name="clock" size={14} color={DARK.amber} />
                 </View>
                 <View style={styles.txInfo}>
-                  <Text style={styles.txTitle} numberOfLines={1}>{job.title}</Text>
-                  <Text style={styles.txTime}>{timeAgo(job.completedAt ?? job.createdAt, t.notifications)}</Text>
+                  <Text style={styles.txTitle} numberOfLines={1}>{entry.serviceType}</Text>
+                  <Text style={styles.txSub} numberOfLines={1}>{entry.customerName}</Text>
+                  <Text style={styles.txTime}>{timeAgo(entry.completedAt, t.notifications)}</Text>
                 </View>
                 <Text style={[styles.txAmount, { color: DARK.amber }]}>
-                  {currency} {job.price.toFixed(2)}
+                  {entry.currency} {entry.amount.toFixed(2)}
                 </Text>
               </View>
             ))
@@ -179,20 +183,21 @@ export default function EarningsScreen() {
         {/* Transaction history */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>{t.business.transactionHistory}</Text>
-          {completedPaidJobs.length === 0 ? (
+          {paidEarnings.length === 0 ? (
             <Text style={styles.emptyText}>{t.business.noTransactions}</Text>
           ) : (
-            completedPaidJobs.map((job, i) => (
-              <View key={job.id} style={[styles.txRow, i > 0 && styles.txBorder]}>
+            paidEarnings.map((entry, i) => (
+              <View key={entry.jobId} style={[styles.txRow, i > 0 && styles.txBorder]}>
                 <View style={[styles.txIcon, { backgroundColor: DARK.success + "22" }]}>
                   <Feather name="check-circle" size={14} color={DARK.success} />
                 </View>
                 <View style={styles.txInfo}>
-                  <Text style={styles.txTitle} numberOfLines={1}>{job.title}</Text>
-                  <Text style={styles.txTime}>{timeAgo(job.completedAt ?? job.createdAt, t.notifications)}</Text>
+                  <Text style={styles.txTitle} numberOfLines={1}>{entry.serviceType}</Text>
+                  <Text style={styles.txSub} numberOfLines={1}>{entry.customerName}</Text>
+                  <Text style={styles.txTime}>{timeAgo(entry.completedAt, t.notifications)}</Text>
                 </View>
                 <Text style={[styles.txAmount, { color: DARK.success }]}>
-                  +{currency} {job.price.toFixed(2)}
+                  +{entry.currency} {entry.amount.toFixed(2)}
                 </Text>
               </View>
             ))
@@ -279,6 +284,7 @@ const styles = StyleSheet.create({
   },
   txInfo: { flex: 1, gap: 2 },
   txTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: DARK.text },
+  txSub: { fontSize: 11, fontFamily: "Inter_400Regular", color: DARK.muted },
   txTime: { fontSize: 11, fontFamily: "Inter_400Regular", color: DARK.muted },
   txAmount: { fontSize: 14, fontFamily: "Inter_700Bold" },
 });
