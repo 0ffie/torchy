@@ -39,6 +39,7 @@ export default function HomeScreen() {
   const { t, language } = useI18n();
   const [inputText, setInputText] = useState("");
   const [showMicModal, setShowMicModal] = useState(false);
+  const [showExpoGoModal, setShowExpoGoModal] = useState(false);
   const [micPermissionAsked, setMicPermissionAsked] = useState(false);
 
   useEffect(() => {
@@ -209,7 +210,9 @@ export default function HomeScreen() {
             <Pressable
               onPress={async () => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                if (isMicActive) {
+                if (micState === "expo-go") {
+                  setShowExpoGoModal(true);
+                } else if (isMicActive) {
                   stopMic();
                 } else if (!micPermissionAsked) {
                   setShowMicModal(true);
@@ -217,7 +220,7 @@ export default function HomeScreen() {
                   startMic();
                 }
               }}
-              style={styles.micBtnWrap}
+              style={[styles.micBtnWrap, micState === "expo-go" && { opacity: 0.5 }]}
             >
               <Animated.View
                 style={[
@@ -296,6 +299,35 @@ export default function HomeScreen() {
             }}
           >
             <Text style={styles.modalDenyText}>{t.home.micPermissionDeny}</Text>
+          </Pressable>
+        </Pressable>
+      </Pressable>
+    </Modal>
+
+    {/* Expo Go — voice input limitation modal */}
+    <Modal
+      visible={showExpoGoModal}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setShowExpoGoModal(false)}
+    >
+      <Pressable
+        style={styles.modalOverlay}
+        onPress={() => setShowExpoGoModal(false)}
+      >
+        <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
+          <View style={styles.modalMicIcon}>
+            <Feather name="mic-off" size={32} color={Colors.light.mutedForeground} />
+          </View>
+          <Text style={styles.modalTitle}>Voice input unavailable in Expo Go</Text>
+          <Text style={styles.modalBody}>
+            Voice input requires the Torchy development build. You can type your request for now.
+          </Text>
+          <Pressable
+            style={({ pressed }) => [styles.modalAllowBtn, { opacity: pressed ? 0.85 : 1 }]}
+            onPress={() => setShowExpoGoModal(false)}
+          >
+            <Text style={styles.modalAllowText}>Continue Typing</Text>
           </Pressable>
         </Pressable>
       </Pressable>

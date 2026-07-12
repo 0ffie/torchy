@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { LOCALE_CODES, type Language } from "@/i18n";
 
-export type SpeechState = "idle" | "requesting" | "listening" | "processing" | "done" | "error";
+export type SpeechState = "idle" | "requesting" | "listening" | "processing" | "done" | "error" | "expo-go";
 export type SpeechErrorCode =
   | "not-allowed"
   | "service-not-allowed"

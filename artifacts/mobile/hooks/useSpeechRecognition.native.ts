@@ -7,11 +7,15 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Audio } from "expo-av";
+import Constants from "expo-constants";
 import { useAuth } from "@/context/AuthContext";
 import { BASE_URL } from "@/lib/api";
 import { type Language } from "@/i18n";
 
-export type SpeechState = "idle" | "requesting" | "listening" | "processing" | "done" | "error";
+export type SpeechState = "idle" | "requesting" | "listening" | "processing" | "done" | "error" | "expo-go";
+
+/** True when the app is running inside Expo Go (storeClient). */
+const IS_EXPO_GO = Constants.executionEnvironment === "storeClient";
 export type SpeechErrorCode =
   | "not-allowed"
   | "service-not-allowed"
@@ -60,7 +64,10 @@ const RECORDING_OPTIONS: Audio.RecordingOptions = {
 };
 
 export function useSpeechRecognition({ language, onResult, onError }: Options) {
-  const [state, setState] = useState<SpeechState>("idle");
+  // In Expo Go the native Audio.Recording API is available but we surface a
+  // distinct "expo-go" state so the UI can show a clear, accurate explanation
+  // rather than requesting mic permission and then silently failing.
+  const [state, setState] = useState<SpeechState>(IS_EXPO_GO ? "expo-go" : "idle");
   const { accessToken } = useAuth();
 
   // Use refs for values that change but shouldn't cause the callback to be recreated
@@ -178,8 +185,10 @@ export function useSpeechRecognition({ language, onResult, onError }: Options) {
   /**
    * Toggle: starts recording when idle/error, or stops and transcribes when listening.
    * Cancels silently when in requesting/processing state.
+   * No-op in Expo Go — the UI handles the explanation via showExpoGoModal.
    */
   const start = useCallback(async () => {
+    if (IS_EXPO_GO) return;
     if (state === "listening") {
       await finishRecording();
     } else if (state === "idle" || state === "error") {
@@ -188,8 +197,9 @@ export function useSpeechRecognition({ language, onResult, onError }: Options) {
     // Ignore taps during requesting/processing/done
   }, [state, finishRecording, startRecording]);
 
-  /** Hard cancel — discards the current recording without transcribing. */
+  /** Hard cancel — discards the current recording without transcribing. No-op in Expo Go. */
   const stop = useCallback(async () => {
+    if (IS_EXPO_GO) return;
     clearAutoTimeout();
     const rec = recordingRef.current;
     recordingRef.current = null;
