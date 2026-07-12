@@ -52,8 +52,10 @@ export default function CreateBusinessScreen() {
   const [email, setEmail] = useState("");
   const [city, setCity] = useState("");
   const [country, setCountry] = useState("");
+  const [serviceArea, setServiceArea] = useState("");
   const [currency, setCurrency] = useState("QAR");
   const [serviceRadius, setServiceRadius] = useState("10");
+  const [workingHours, setWorkingHours] = useState<Record<string, string>>({});
 
   const [saving, setSaving] = useState(false);
 
@@ -77,8 +79,10 @@ export default function CreateBusinessScreen() {
         email: email.trim() || undefined,
         city: city.trim(),
         country: country.trim(),
+        serviceArea: serviceArea.trim() || undefined,
         currency,
         serviceRadiusKm: Number(serviceRadius) || 10,
+        workingHours: Object.keys(workingHours).length > 0 ? workingHours : undefined,
         isAvailable: true,
       });
       await setAccountMode("business");

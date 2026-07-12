@@ -9,10 +9,12 @@ const router = Router();
 
 const CreateBusinessSchema = z.object({
   name: z.string().min(1),
-  description: z.string().optional(),
+  description: z.string().min(10).optional(),
   tagline: z.string().optional(),
   yearsExperience: z.number().int().nonnegative().optional(),
   website: z.string().optional(),
+  serviceArea: z.string().optional(),
+  photosUrls: z.array(z.string()).optional(),
   categories: z.array(z.string()).default([]),
   serviceRadiusKm: z.number().positive().default(10),
   lat: z.number().optional(),
@@ -51,6 +53,8 @@ function formatBusiness(b: typeof businesses.$inferSelect) {
     tagline: b.tagline ?? null,
     yearsExperience: b.yearsExperience ?? null,
     website: b.website ?? null,
+    serviceArea: b.serviceArea ?? null,
+    photosUrls: b.photosUrls ?? null,
     categories: b.categories,
     serviceRadiusKm: b.serviceRadiusKm,
     lat: b.lat,
@@ -115,6 +119,8 @@ router.post("/businesses/me", requireAuth, requireRole("business"), async (req, 
         tagline: parsed.data.tagline ?? null,
         yearsExperience: parsed.data.yearsExperience ?? null,
         website: parsed.data.website ?? null,
+        serviceArea: parsed.data.serviceArea ?? null,
+        photosUrls: parsed.data.photosUrls ?? null,
         categories: parsed.data.categories,
         serviceRadiusKm: parsed.data.serviceRadiusKm,
         lat: parsed.data.lat ?? null,
@@ -161,6 +167,8 @@ router.patch("/businesses/me", requireAuth, requireRole("business"), async (req,
     if (parsed.data.tagline !== undefined) updates.tagline = parsed.data.tagline;
     if (parsed.data.yearsExperience !== undefined) updates.yearsExperience = parsed.data.yearsExperience;
     if (parsed.data.website !== undefined) updates.website = parsed.data.website;
+    if (parsed.data.serviceArea !== undefined) updates.serviceArea = parsed.data.serviceArea;
+    if (parsed.data.photosUrls !== undefined) updates.photosUrls = parsed.data.photosUrls;
     if (parsed.data.categories !== undefined) updates.categories = parsed.data.categories;
     if (parsed.data.serviceRadiusKm !== undefined) updates.serviceRadiusKm = parsed.data.serviceRadiusKm;
     if (parsed.data.lat !== undefined) updates.lat = parsed.data.lat;

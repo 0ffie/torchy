@@ -13,6 +13,8 @@ export interface UpdateBusinessRequest {
   tagline?: string;
   yearsExperience?: number;
   website?: string;
+  serviceArea?: string;
+  photosUrls?: string[];
   categories?: string[];
   serviceRadiusKm?: number;
   lat?: number;

@@ -264,6 +264,8 @@ export interface BusinessProfileResponse {
   tagline?: string | null;
   yearsExperience?: number | null;
   website?: string | null;
+  serviceArea?: string | null;
+  photosUrls?: string[] | null;
   categories: string[];
   serviceRadiusKm: number;
   lat?: number | null;
@@ -287,6 +289,8 @@ export interface CreateBusinessRequest {
   tagline?: string;
   yearsExperience?: number;
   website?: string;
+  serviceArea?: string;
+  photosUrls?: string[];
   categories?: string[];
   serviceRadiusKm?: number;
   lat?: number;
@@ -308,6 +312,8 @@ export interface UpdateBusinessRequest {
   tagline?: string;
   yearsExperience?: number;
   website?: string;
+  serviceArea?: string;
+  photosUrls?: string[];
   categories?: string[];
   serviceRadiusKm?: number;
   lat?: number;

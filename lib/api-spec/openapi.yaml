@@ -1285,6 +1285,14 @@ components:
         website:
           type: string
           nullable: true
+        serviceArea:
+          type: string
+          nullable: true
+        photosUrls:
+          type: array
+          items:
+            type: string
+          nullable: true
         categories:
           type: array
           items:
@@ -1338,6 +1346,12 @@ components:
           type: integer
         website:
           type: string
+        serviceArea:
+          type: string
+        photosUrls:
+          type: array
+          items:
+            type: string
         categories:
           type: array
           items:
@@ -1379,6 +1393,12 @@ components:
           type: integer
         website:
           type: string
+        serviceArea:
+          type: string
+        photosUrls:
+          type: array
+          items:
+            type: string
         categories:
           type: array
           items:

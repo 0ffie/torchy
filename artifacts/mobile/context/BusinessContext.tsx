@@ -22,7 +22,9 @@ export interface BusinessProfile {
   yearsExperience?: number | null;
   website?: string | null;
   photosUrls?: string[] | null;
+  serviceArea?: string | null;
   categories?: string[];
+
   serviceRadiusKm: number;
   lat?: number | null;
   lng?: number | null;
@@ -386,6 +388,7 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         tagline: data.tagline,
         yearsExperience: data.yearsExperience,
         website: data.website,
+        serviceArea: data.serviceArea,
         categories: data.categories,
         serviceRadiusKm: data.serviceRadiusKm,
         lat: data.lat,
@@ -414,6 +417,7 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
       if (data.tagline !== undefined) body.tagline = data.tagline;
       if (data.yearsExperience !== undefined) body.yearsExperience = data.yearsExperience;
       if (data.website !== undefined) body.website = data.website;
+      if (data.serviceArea !== undefined) body.serviceArea = data.serviceArea;
       if (data.categories !== undefined) body.categories = data.categories;
       if (data.serviceRadiusKm !== undefined) body.serviceRadiusKm = data.serviceRadiusKm;
       if (data.lat !== undefined) body.lat = data.lat;

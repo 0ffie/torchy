@@ -11,6 +11,7 @@ export const businesses = pgTable("businesses", {
   tagline: text("tagline"),
   yearsExperience: integer("years_experience"),
   website: text("website"),
+  serviceArea: text("service_area"),
   photosUrls: jsonb("photos_urls").$type<string[]>(),
   categories: jsonb("categories").$type<string[]>().notNull().default([]),
   serviceRadiusKm: doublePrecision("service_radius_km").notNull().default(10),
