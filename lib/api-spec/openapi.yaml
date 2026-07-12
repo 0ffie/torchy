@@ -1276,6 +1276,15 @@ components:
           type: string
         description:
           type: string
+        tagline:
+          type: string
+          nullable: true
+        yearsExperience:
+          type: integer
+          nullable: true
+        website:
+          type: string
+          nullable: true
         categories:
           type: array
           items:
@@ -1309,6 +1318,11 @@ components:
         verificationStatus:
           type: string
           enum: [unverified, pending, verified]
+        workingHours:
+          type: object
+          additionalProperties:
+            type: string
+          nullable: true
       required: [id, ownerId, name, description, categories, serviceRadiusKm, createdAt, isAvailable, currency]
 
     CreateBusinessRequest:
@@ -1318,6 +1332,12 @@ components:
           type: string
         description:
           type: string
+        tagline:
+          type: string
+        yearsExperience:
+          type: integer
+        website:
+          type: string
         categories:
           type: array
           items:
@@ -1340,6 +1360,10 @@ components:
           type: boolean
         currency:
           type: string
+        workingHours:
+          type: object
+          additionalProperties:
+            type: string
       required: [name]
 
     UpdateBusinessRequest:
@@ -1349,6 +1373,12 @@ components:
           type: string
         description:
           type: string
+        tagline:
+          type: string
+        yearsExperience:
+          type: integer
+        website:
+          type: string
         categories:
           type: array
           items:
@@ -1371,6 +1401,10 @@ components:
           type: boolean
         currency:
           type: string
+        workingHours:
+          type: object
+          additionalProperties:
+            type: string
 
     BusinessStatsResponse:
       type: object

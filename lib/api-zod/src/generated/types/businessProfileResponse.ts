@@ -6,12 +6,16 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { BusinessProfileResponseVerificationStatus } from './businessProfileResponseVerificationStatus';
+import type { BusinessProfileResponseWorkingHours } from './businessProfileResponseWorkingHours';
 
 export interface BusinessProfileResponse {
   id: string;
   ownerId: string;
   name: string;
   description: string;
+  tagline?: string | null;
+  yearsExperience?: number | null;
+  website?: string | null;
   categories: string[];
   serviceRadiusKm: number;
   lat?: number | null;
@@ -24,4 +28,5 @@ export interface BusinessProfileResponse {
   isAvailable: boolean;
   currency: string;
   verificationStatus?: BusinessProfileResponseVerificationStatus;
+  workingHours?: BusinessProfileResponseWorkingHours;
 }

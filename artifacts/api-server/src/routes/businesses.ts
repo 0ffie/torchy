@@ -3,21 +3,16 @@ import { z } from "zod";
 import { db, businesses, serviceRequests, offers, jobs, payments, chatConversations, chatMessages, users, notifications } from "@workspace/db";
 import { eq, and, ne, desc, inArray, isNull, sum, count } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middleware/requireAuth";
+import { openai } from "@workspace/integrations-openai-ai-server";
 
 const router = Router();
-
-const ContactInfoSchema = z.object({
-  phone: z.string().optional(),
-  email: z.string().optional(),
-  city: z.string().optional(),
-  country: z.string().optional(),
-  isAvailable: z.boolean().optional(),
-  currency: z.string().optional(),
-});
 
 const CreateBusinessSchema = z.object({
   name: z.string().min(1),
   description: z.string().optional(),
+  tagline: z.string().optional(),
+  yearsExperience: z.number().int().nonnegative().optional(),
+  website: z.string().optional(),
   categories: z.array(z.string()).default([]),
   serviceRadiusKm: z.number().positive().default(10),
   lat: z.number().optional(),
@@ -27,7 +22,8 @@ const CreateBusinessSchema = z.object({
   city: z.string().optional(),
   country: z.string().optional(),
   isAvailable: z.boolean().optional(),
-  currency: z.string().default("USD"),
+  currency: z.string().default("QAR"),
+  workingHours: z.record(z.string()).optional(),
 });
 
 const UpdateBusinessSchema = CreateBusinessSchema.partial();
@@ -52,6 +48,9 @@ function formatBusiness(b: typeof businesses.$inferSelect) {
     ownerId: b.ownerId.toString(),
     name: b.name,
     description: b.description ?? "",
+    tagline: b.tagline ?? null,
+    yearsExperience: b.yearsExperience ?? null,
+    website: b.website ?? null,
     categories: b.categories,
     serviceRadiusKm: b.serviceRadiusKm,
     lat: b.lat,
@@ -60,8 +59,9 @@ function formatBusiness(b: typeof businesses.$inferSelect) {
     email: b.email ?? ci.email ?? null,
     city: b.city ?? ci.city ?? null,
     country: b.country ?? ci.country ?? null,
-    currency: b.currency ?? ci.currency ?? "USD",
-    isAvailable: ci.isAvailable !== "false",
+    currency: b.currency ?? "QAR",
+    isAvailable: b.isAvailable ?? true,
+    workingHours: b.workingHours ?? null,
     verificationStatus: "unverified" as const,
     createdAt: b.createdAt.toISOString(),
   };
@@ -106,20 +106,15 @@ router.post("/businesses/me", requireAuth, requireRole("business"), async (req, 
       return;
     }
 
-    const contactInfo: Record<string, string> = {};
-    if (parsed.data.phone) contactInfo.phone = parsed.data.phone;
-    if (parsed.data.email) contactInfo.email = parsed.data.email;
-    if (parsed.data.city) contactInfo.city = parsed.data.city;
-    if (parsed.data.country) contactInfo.country = parsed.data.country;
-    if (parsed.data.currency) contactInfo.currency = parsed.data.currency;
-    contactInfo.isAvailable = String(parsed.data.isAvailable ?? true);
-
     const [inserted] = await db
       .insert(businesses)
       .values({
         ownerId: req.user!.id,
         name: parsed.data.name,
         description: parsed.data.description ?? null,
+        tagline: parsed.data.tagline ?? null,
+        yearsExperience: parsed.data.yearsExperience ?? null,
+        website: parsed.data.website ?? null,
         categories: parsed.data.categories,
         serviceRadiusKm: parsed.data.serviceRadiusKm,
         lat: parsed.data.lat ?? null,
@@ -129,7 +124,8 @@ router.post("/businesses/me", requireAuth, requireRole("business"), async (req, 
         city: parsed.data.city ?? null,
         country: parsed.data.country ?? null,
         currency: parsed.data.currency,
-        contactInfo,
+        isAvailable: parsed.data.isAvailable ?? true,
+        workingHours: parsed.data.workingHours ?? null,
       })
       .returning();
 
@@ -162,6 +158,9 @@ router.patch("/businesses/me", requireAuth, requireRole("business"), async (req,
     const updates: Partial<typeof businesses.$inferInsert> = {};
     if (parsed.data.name !== undefined) updates.name = parsed.data.name;
     if (parsed.data.description !== undefined) updates.description = parsed.data.description;
+    if (parsed.data.tagline !== undefined) updates.tagline = parsed.data.tagline;
+    if (parsed.data.yearsExperience !== undefined) updates.yearsExperience = parsed.data.yearsExperience;
+    if (parsed.data.website !== undefined) updates.website = parsed.data.website;
     if (parsed.data.categories !== undefined) updates.categories = parsed.data.categories;
     if (parsed.data.serviceRadiusKm !== undefined) updates.serviceRadiusKm = parsed.data.serviceRadiusKm;
     if (parsed.data.lat !== undefined) updates.lat = parsed.data.lat;
@@ -171,26 +170,8 @@ router.patch("/businesses/me", requireAuth, requireRole("business"), async (req,
     if (parsed.data.city !== undefined) updates.city = parsed.data.city;
     if (parsed.data.country !== undefined) updates.country = parsed.data.country;
     if (parsed.data.currency !== undefined) updates.currency = parsed.data.currency;
-
-    const hasContactUpdate =
-      parsed.data.phone !== undefined ||
-      parsed.data.email !== undefined ||
-      parsed.data.city !== undefined ||
-      parsed.data.country !== undefined ||
-      parsed.data.isAvailable !== undefined ||
-      parsed.data.currency !== undefined;
-
-    if (hasContactUpdate) {
-      const existingCi = (existing.contactInfo ?? {}) as Record<string, string>;
-      const ci: Record<string, string> = { ...existingCi };
-      if (parsed.data.phone !== undefined) ci.phone = parsed.data.phone;
-      if (parsed.data.email !== undefined) ci.email = parsed.data.email;
-      if (parsed.data.city !== undefined) ci.city = parsed.data.city;
-      if (parsed.data.country !== undefined) ci.country = parsed.data.country;
-      if (parsed.data.isAvailable !== undefined) ci.isAvailable = String(parsed.data.isAvailable);
-      if (parsed.data.currency !== undefined) ci.currency = parsed.data.currency;
-      updates.contactInfo = ci;
-    }
+    if (parsed.data.isAvailable !== undefined) updates.isAvailable = parsed.data.isAvailable;
+    if (parsed.data.workingHours !== undefined) updates.workingHours = parsed.data.workingHours;
 
     const [updated] = await db
       .update(businesses)
@@ -214,19 +195,9 @@ router.get("/businesses/me/stats", requireAuth, requireRole("business"), async (
       .limit(1);
 
     if (!business) {
-      res.json({ activeJobs: 0, pendingRequests: 0, totalEarnings: 0, currency: "USD", unreadMessages: 0 });
+      res.json({ activeJobs: 0, pendingRequests: 0, totalEarnings: 0, currency: "QAR", unreadMessages: 0 });
       return;
     }
-
-    const activeStatuses = ["waiting", "accepted", "provider_on_the_way", "arrived", "in_progress"] as const;
-    const activeJobsRows = await db
-      .select({ id: jobs.id })
-      .from(jobs)
-      .where(eq(jobs.businessId, business.id));
-    const activeJobCount = activeJobsRows.filter((j) => {
-      const allJobs = activeJobsRows;
-      return true;
-    }).length;
 
     const allBusinessJobs = await db
       .select()
@@ -237,19 +208,17 @@ router.get("/businesses/me/stats", requireAuth, requireRole("business"), async (
       (j) => !["completed", "cancelled"].includes(j.status)
     ).length;
 
-    const openRequests = await db
-      .select({ id: serviceRequests.id, category: serviceRequests.category })
+    const allOpen = await db
+      .select({ id: serviceRequests.id })
       .from(serviceRequests)
-      .where(and(
-        eq(serviceRequests.status, "open"),
-      ));
+      .where(and(eq(serviceRequests.status, "open")));
 
-    const receivingRequests = await db
-      .select({ id: serviceRequests.id, category: serviceRequests.category })
+    const alsoReceiving = await db
+      .select({ id: serviceRequests.id })
       .from(serviceRequests)
       .where(eq(serviceRequests.status, "receiving_offers"));
 
-    const allOpenRequests = [...openRequests, ...receivingRequests];
+    const allOpenRequests = [...allOpen, ...alsoReceiving];
 
     const alreadyOffered = await db
       .select({ requestId: offers.requestId })
@@ -257,21 +226,10 @@ router.get("/businesses/me/stats", requireAuth, requireRole("business"), async (
       .where(eq(offers.businessId, business.id));
     const offeredIds = new Set(alreadyOffered.map((o) => o.requestId));
 
-    let pendingRequests = allOpenRequests.filter((r) => !offeredIds.has(r.id));
-
-    if (business.categories.length > 0) {
-      pendingRequests = pendingRequests.filter((r) =>
-        business.categories.some(
-          (cat) =>
-            r.category.toLowerCase().includes(cat.toLowerCase()) ||
-            cat.toLowerCase().includes(r.category.toLowerCase())
-        )
-      );
-    }
+    const pendingRequests = allOpenRequests.filter((r) => !offeredIds.has(r.id));
 
     const completedJobs = allBusinessJobs.filter((j) => j.status === "completed");
     let totalEarnings = 0;
-    const currency = ((business.contactInfo ?? {}) as Record<string, string>).currency ?? "USD";
 
     if (completedJobs.length > 0) {
       const completedOfferIds = completedJobs.map((j) => j.offerId);
@@ -305,7 +263,7 @@ router.get("/businesses/me/stats", requireAuth, requireRole("business"), async (
       activeJobs,
       pendingRequests: pendingRequests.length,
       totalEarnings,
-      currency,
+      currency: business.currency ?? "QAR",
       unreadMessages,
     });
   } catch (err) {
@@ -350,7 +308,7 @@ router.get("/businesses/me/earnings", requireAuth, requireRole("business"), asyn
           customerName: customer?.name ?? "Customer",
           serviceType: request?.category ?? "General Service",
           amount: offer?.price ?? 0,
-          currency: offer?.currency ?? "USD",
+          currency: offer?.currency ?? business.currency ?? "QAR",
           paymentStatus: payment?.status ?? "pending",
           completedAt: job.updatedAt.toISOString(),
         };
@@ -364,6 +322,48 @@ router.get("/businesses/me/earnings", requireAuth, requireRole("business"), asyn
   }
 });
 
+async function aiSemanticMatch(
+  businessDescription: string,
+  requests: Array<{ id: number; description: string; category: string; summary?: string | null }>
+): Promise<Set<number>> {
+  if (requests.length === 0) return new Set();
+
+  try {
+    const requestList = requests
+      .map((r, i) => `${i + 1}. [id:${r.id}] ${r.category}: ${r.summary ?? r.description}`)
+      .join("\n");
+
+    const completion = await openai.chat.completions.create({
+      model: "gpt-5.4-mini",
+      max_completion_tokens: 512,
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "system",
+          content: `You are a service-matching assistant. Given a business description and a list of customer service requests, score how relevant each request is to the business (0–100). A score ≥ 50 means the business can likely fulfill the request.
+
+Return ONLY a JSON object: { "scores": [ { "id": <number>, "score": <0-100> }, ... ] }
+Include every request in the scores array.`,
+        },
+        {
+          role: "user",
+          content: `Business description: "${businessDescription}"\n\nService requests:\n${requestList}`,
+        },
+      ],
+    });
+
+    const content = completion.choices[0]?.message?.content;
+    if (!content) return new Set(requests.map((r) => r.id));
+
+    const parsed = JSON.parse(content) as { scores: Array<{ id: number; score: number }> };
+    return new Set(
+      parsed.scores.filter((s) => s.score >= 50).map((s) => s.id)
+    );
+  } catch {
+    return new Set(requests.map((r) => r.id));
+  }
+}
+
 router.get("/businesses/me/requests", requireAuth, requireRole("business"), async (req, res) => {
   try {
     const [business] = await db
@@ -376,8 +376,6 @@ router.get("/businesses/me/requests", requireAuth, requireRole("business"), asyn
       res.json([]);
       return;
     }
-
-    const category = req.query.category as string | undefined;
 
     const allOpen = await db
       .select()
@@ -402,28 +400,29 @@ router.get("/businesses/me/requests", requireAuth, requireRole("business"), asyn
 
     let filtered = allRequests.filter((r) => !offeredIds.has(r.id));
 
-    if (category) {
-      filtered = filtered.filter((r) =>
-        r.category.toLowerCase().includes(category.toLowerCase())
-      );
-    }
-
-    if (business.categories.length > 0) {
-      filtered = filtered.filter((r) => {
-        return business.categories.some(
-          (cat) =>
-            r.category.toLowerCase().includes(cat.toLowerCase()) ||
-            cat.toLowerCase().includes(r.category.toLowerCase())
-        );
-      });
-    }
-
     if (business.lat && business.lng) {
       filtered = filtered.filter((r) => {
         if (!r.lat || !r.lng) return true;
         const distKm = haversineKm(business.lat!, business.lng!, r.lat, r.lng);
         return distKm <= business.serviceRadiusKm;
       });
+    }
+
+    const businessDesc = [business.description, business.tagline]
+      .filter(Boolean)
+      .join(". ");
+
+    if (businessDesc.trim().length > 0 && filtered.length > 0) {
+      const matchIds = await aiSemanticMatch(
+        businessDesc,
+        filtered.map((r) => ({
+          id: r.id,
+          description: r.description,
+          category: r.category,
+          summary: r.summary,
+        }))
+      );
+      filtered = filtered.filter((r) => matchIds.has(r.id));
     }
 
     const offerCounts = await Promise.all(

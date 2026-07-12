@@ -18,7 +18,11 @@ export interface BusinessProfile {
   ownerId: string;
   name: string;
   description: string;
-  categories: string[];
+  tagline?: string | null;
+  yearsExperience?: number | null;
+  website?: string | null;
+  photosUrls?: string[] | null;
+  categories?: string[];
   serviceRadiusKm: number;
   lat?: number | null;
   lng?: number | null;
@@ -30,6 +34,7 @@ export interface BusinessProfile {
   isAvailable?: boolean;
   verificationStatus?: "unverified" | "pending" | "verified";
   currency?: string;
+  workingHours?: Record<string, string> | null;
 }
 
 export type JobStatus =
@@ -378,6 +383,9 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
       const created = await api.post<BusinessProfile>("/businesses/me", {
         name: data.name,
         description: data.description,
+        tagline: data.tagline,
+        yearsExperience: data.yearsExperience,
+        website: data.website,
         categories: data.categories,
         serviceRadiusKm: data.serviceRadiusKm,
         lat: data.lat,
@@ -386,7 +394,9 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         email: data.email,
         city: data.city,
         country: data.country,
-        currency: data.currency ?? "USD",
+        currency: data.currency ?? "QAR",
+        isAvailable: data.isAvailable,
+        workingHours: data.workingHours,
       });
       setBusiness(created);
     },
@@ -401,6 +411,9 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
       const body: Record<string, unknown> = {};
       if (data.name !== undefined) body.name = data.name;
       if (data.description !== undefined) body.description = data.description;
+      if (data.tagline !== undefined) body.tagline = data.tagline;
+      if (data.yearsExperience !== undefined) body.yearsExperience = data.yearsExperience;
+      if (data.website !== undefined) body.website = data.website;
       if (data.categories !== undefined) body.categories = data.categories;
       if (data.serviceRadiusKm !== undefined) body.serviceRadiusKm = data.serviceRadiusKm;
       if (data.lat !== undefined) body.lat = data.lat;
@@ -411,6 +424,7 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
       if (data.country !== undefined) body.country = data.country;
       if (data.isAvailable !== undefined) body.isAvailable = data.isAvailable;
       if (data.currency !== undefined) body.currency = data.currency;
+      if (data.workingHours !== undefined) body.workingHours = data.workingHours;
       const updated = await api.patch<BusinessProfile>("/businesses/me", body);
       setBusiness(updated);
     },
@@ -431,12 +445,13 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
       const token = accessTokenRef.current;
       if (!token || !business) return;
       const api = buildApiClient(token);
+      const offerCurrency = business.currency ?? "QAR";
       const created = await api.post<any>(`/requests/${requestId}/offers`, {
         price: offerData.price,
         etaMinutes: offerData.arrivalMinutes,
         message: offerData.message,
         includedServices: offerData.services,
-        currency: "USD",
+        currency: offerCurrency,
       });
 
       const newSentOffer: SentOffer = {
@@ -444,7 +459,7 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         businessId: business.id,
         requestId,
         price: offerData.price,
-        currency: "USD",
+        currency: offerCurrency,
         arrivalMinutes: offerData.arrivalMinutes,
         message: offerData.message,
         services: offerData.services,

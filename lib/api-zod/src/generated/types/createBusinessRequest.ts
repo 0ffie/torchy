@@ -5,10 +5,14 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { CreateBusinessRequestWorkingHours } from './createBusinessRequestWorkingHours';
 
 export interface CreateBusinessRequest {
   name: string;
   description?: string;
+  tagline?: string;
+  yearsExperience?: number;
+  website?: string;
   categories?: string[];
   serviceRadiusKm?: number;
   lat?: number;
@@ -19,4 +23,5 @@ export interface CreateBusinessRequest {
   country?: string;
   isAvailable?: boolean;
   currency?: string;
+  workingHours?: CreateBusinessRequestWorkingHours;
 }

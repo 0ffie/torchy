@@ -254,11 +254,16 @@ export const BusinessProfileResponseVerificationStatus = {
   verified: 'verified',
 } as const;
 
+export type BusinessProfileResponseWorkingHours = {[key: string]: string} | null;
+
 export interface BusinessProfileResponse {
   id: string;
   ownerId: string;
   name: string;
   description: string;
+  tagline?: string | null;
+  yearsExperience?: number | null;
+  website?: string | null;
   categories: string[];
   serviceRadiusKm: number;
   lat?: number | null;
@@ -271,11 +276,17 @@ export interface BusinessProfileResponse {
   isAvailable: boolean;
   currency: string;
   verificationStatus?: BusinessProfileResponseVerificationStatus;
+  workingHours?: BusinessProfileResponseWorkingHours;
 }
+
+export type CreateBusinessRequestWorkingHours = {[key: string]: string};
 
 export interface CreateBusinessRequest {
   name: string;
   description?: string;
+  tagline?: string;
+  yearsExperience?: number;
+  website?: string;
   categories?: string[];
   serviceRadiusKm?: number;
   lat?: number;
@@ -286,11 +297,17 @@ export interface CreateBusinessRequest {
   country?: string;
   isAvailable?: boolean;
   currency?: string;
+  workingHours?: CreateBusinessRequestWorkingHours;
 }
+
+export type UpdateBusinessRequestWorkingHours = {[key: string]: string};
 
 export interface UpdateBusinessRequest {
   name?: string;
   description?: string;
+  tagline?: string;
+  yearsExperience?: number;
+  website?: string;
   categories?: string[];
   serviceRadiusKm?: number;
   lat?: number;
@@ -301,6 +318,7 @@ export interface UpdateBusinessRequest {
   country?: string;
   isAvailable?: boolean;
   currency?: string;
+  workingHours?: UpdateBusinessRequestWorkingHours;
 }
 
 export interface BusinessStatsResponse {

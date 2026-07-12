@@ -559,6 +559,9 @@ export const GetBusinessProfileResponse = zod.object({
   "ownerId": zod.string(),
   "name": zod.string(),
   "description": zod.string(),
+  "tagline": zod.string().nullish(),
+  "yearsExperience": zod.number().nullish(),
+  "website": zod.string().nullish(),
   "categories": zod.array(zod.string()),
   "serviceRadiusKm": zod.number(),
   "lat": zod.number().nullish(),
@@ -570,7 +573,8 @@ export const GetBusinessProfileResponse = zod.object({
   "country": zod.string().nullish(),
   "isAvailable": zod.boolean(),
   "currency": zod.string(),
-  "verificationStatus": zod.enum(['unverified', 'pending', 'verified']).optional()
+  "verificationStatus": zod.enum(['unverified', 'pending', 'verified']).optional(),
+  "workingHours": zod.record(zod.string(), zod.string()).nullish()
 })
 
 
@@ -580,6 +584,9 @@ export const GetBusinessProfileResponse = zod.object({
 export const CreateBusinessProfileBody = zod.object({
   "name": zod.string(),
   "description": zod.string().optional(),
+  "tagline": zod.string().optional(),
+  "yearsExperience": zod.number().optional(),
+  "website": zod.string().optional(),
   "categories": zod.array(zod.string()).optional(),
   "serviceRadiusKm": zod.number().optional(),
   "lat": zod.number().optional(),
@@ -589,7 +596,8 @@ export const CreateBusinessProfileBody = zod.object({
   "city": zod.string().optional(),
   "country": zod.string().optional(),
   "isAvailable": zod.boolean().optional(),
-  "currency": zod.string().optional()
+  "currency": zod.string().optional(),
+  "workingHours": zod.record(zod.string(), zod.string()).optional()
 })
 
 export const CreateBusinessProfileResponse = zod.object({
@@ -597,6 +605,9 @@ export const CreateBusinessProfileResponse = zod.object({
   "ownerId": zod.string(),
   "name": zod.string(),
   "description": zod.string(),
+  "tagline": zod.string().nullish(),
+  "yearsExperience": zod.number().nullish(),
+  "website": zod.string().nullish(),
   "categories": zod.array(zod.string()),
   "serviceRadiusKm": zod.number(),
   "lat": zod.number().nullish(),
@@ -608,7 +619,8 @@ export const CreateBusinessProfileResponse = zod.object({
   "country": zod.string().nullish(),
   "isAvailable": zod.boolean(),
   "currency": zod.string(),
-  "verificationStatus": zod.enum(['unverified', 'pending', 'verified']).optional()
+  "verificationStatus": zod.enum(['unverified', 'pending', 'verified']).optional(),
+  "workingHours": zod.record(zod.string(), zod.string()).nullish()
 })
 
 
@@ -618,6 +630,9 @@ export const CreateBusinessProfileResponse = zod.object({
 export const UpdateBusinessProfileBody = zod.object({
   "name": zod.string().optional(),
   "description": zod.string().optional(),
+  "tagline": zod.string().optional(),
+  "yearsExperience": zod.number().optional(),
+  "website": zod.string().optional(),
   "categories": zod.array(zod.string()).optional(),
   "serviceRadiusKm": zod.number().optional(),
   "lat": zod.number().optional(),
@@ -627,7 +642,8 @@ export const UpdateBusinessProfileBody = zod.object({
   "city": zod.string().optional(),
   "country": zod.string().optional(),
   "isAvailable": zod.boolean().optional(),
-  "currency": zod.string().optional()
+  "currency": zod.string().optional(),
+  "workingHours": zod.record(zod.string(), zod.string()).optional()
 })
 
 export const UpdateBusinessProfileResponse = zod.object({
@@ -635,6 +651,9 @@ export const UpdateBusinessProfileResponse = zod.object({
   "ownerId": zod.string(),
   "name": zod.string(),
   "description": zod.string(),
+  "tagline": zod.string().nullish(),
+  "yearsExperience": zod.number().nullish(),
+  "website": zod.string().nullish(),
   "categories": zod.array(zod.string()),
   "serviceRadiusKm": zod.number(),
   "lat": zod.number().nullish(),
@@ -646,7 +665,8 @@ export const UpdateBusinessProfileResponse = zod.object({
   "country": zod.string().nullish(),
   "isAvailable": zod.boolean(),
   "currency": zod.string(),
-  "verificationStatus": zod.enum(['unverified', 'pending', 'verified']).optional()
+  "verificationStatus": zod.enum(['unverified', 'pending', 'verified']).optional(),
+  "workingHours": zod.record(zod.string(), zod.string()).nullish()
 })
 
 

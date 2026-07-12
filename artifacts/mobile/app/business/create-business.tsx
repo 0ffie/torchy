@@ -27,13 +27,9 @@ const DARK = {
   inputBg: "#0F1C34",
 };
 
-const CATEGORIES = [
-  "Plumbing", "Electrical", "AC Repair", "Carpentry", "Cleaning",
-  "Painting", "Moving", "Appliance Repair", "Pest Control",
-  "Landscaping", "Security", "IT Support", "General Handyman",
-];
-
 const CURRENCIES = ["QAR", "USD", "EUR", "AED", "SAR", "KWD", "BHD", "OMR"];
+
+const DESC_MIN = 30;
 
 export default function CreateBusinessScreen() {
   const router = useRouter();
@@ -43,26 +39,29 @@ export default function CreateBusinessScreen() {
   const { t, isRTL } = useI18n();
 
   const [step, setStep] = useState(0);
+
+  // Step 0 — identity & description
   const [name, setName] = useState("");
+  const [tagline, setTagline] = useState("");
   const [description, setDescription] = useState("");
+  const [yearsExperience, setYearsExperience] = useState("");
+  const [website, setWebsite] = useState("");
+
+  // Step 1 — contact & location
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [city, setCity] = useState("");
   const [country, setCountry] = useState("");
   const [currency, setCurrency] = useState("QAR");
   const [serviceRadius, setServiceRadius] = useState("10");
-  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+
   const [saving, setSaving] = useState(false);
 
-  const toggleCategory = (cat: string) => {
-    setSelectedCategories((prev) =>
-      prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
-    );
-  };
+  const canNext0 =
+    name.trim().length >= 2 && description.trim().length >= DESC_MIN;
 
-  const canNext0 = name.trim().length >= 2 && description.trim().length >= 10;
-  const canNext1 = phone.trim().length >= 6 && city.trim().length >= 2;
-  const canSubmit = selectedCategories.length > 0 && Number(serviceRadius) > 0;
+  const canSubmit =
+    phone.trim().length >= 6 && city.trim().length >= 2 && Number(serviceRadius) > 0;
 
   const handleCreate = async () => {
     if (!canSubmit) return;
@@ -70,14 +69,16 @@ export default function CreateBusinessScreen() {
     try {
       await createBusiness({
         name: name.trim(),
+        tagline: tagline.trim() || undefined,
         description: description.trim(),
+        yearsExperience: yearsExperience ? Number(yearsExperience) : undefined,
+        website: website.trim() || undefined,
         phone: phone.trim(),
         email: email.trim() || undefined,
         city: city.trim(),
         country: country.trim(),
         currency,
         serviceRadiusKm: Number(serviceRadius) || 10,
-        categories: selectedCategories,
         isAvailable: true,
       });
       await setAccountMode("business");
@@ -103,9 +104,9 @@ export default function CreateBusinessScreen() {
           <View style={{ width: 36 }} />
         </View>
 
-        {/* Progress */}
+        {/* Progress — 2 steps */}
         <View style={styles.progressRow}>
-          {[0, 1, 2].map((i) => (
+          {[0, 1].map((i) => (
             <View
               key={i}
               style={[
@@ -121,6 +122,7 @@ export default function CreateBusinessScreen() {
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
         >
+          {/* ── Step 0: Business Identity ──────────────────────────── */}
           {step === 0 && (
             <View style={styles.stepContent}>
               <Text style={styles.stepTitle}>{t.business.step1Title}</Text>
@@ -137,22 +139,68 @@ export default function CreateBusinessScreen() {
                 />
               </Field>
 
+              <Field label="Tagline">
+                <TextInput
+                  style={styles.input}
+                  value={tagline}
+                  onChangeText={setTagline}
+                  placeholder="e.g. Fast, reliable plumbing in Doha"
+                  placeholderTextColor={DARK.muted}
+                  maxLength={80}
+                />
+              </Field>
+
               <Field label={t.business.description} required>
                 <TextInput
                   style={[styles.input, styles.textarea]}
                   value={description}
                   onChangeText={setDescription}
-                  placeholder={t.business.descriptionCreatePlaceholder}
+                  placeholder="Describe what your business does, your expertise, and the services you offer..."
                   placeholderTextColor={DARK.muted}
                   multiline
-                  numberOfLines={4}
-                  maxLength={300}
+                  numberOfLines={5}
+                  maxLength={500}
                   textAlignVertical="top"
+                />
+                <View style={styles.charRow}>
+                  <Text
+                    style={[
+                      styles.charCount,
+                      description.length < DESC_MIN && { color: "#FFB020" },
+                    ]}
+                  >
+                    {description.length}/500{description.length < DESC_MIN ? ` (min ${DESC_MIN})` : ""}
+                  </Text>
+                </View>
+              </Field>
+
+              <Field label="Years of Experience">
+                <TextInput
+                  style={styles.input}
+                  value={yearsExperience}
+                  onChangeText={setYearsExperience}
+                  placeholder="e.g. 5"
+                  placeholderTextColor={DARK.muted}
+                  keyboardType="numeric"
+                  maxLength={2}
+                />
+              </Field>
+
+              <Field label="Website">
+                <TextInput
+                  style={styles.input}
+                  value={website}
+                  onChangeText={setWebsite}
+                  placeholder="https://yourbusiness.com"
+                  placeholderTextColor={DARK.muted}
+                  keyboardType="url"
+                  autoCapitalize="none"
                 />
               </Field>
             </View>
           )}
 
+          {/* ── Step 1: Contact & Coverage ────────────────────────── */}
           {step === 1 && (
             <View style={styles.stepContent}>
               <Text style={styles.stepTitle}>{t.business.step2Title}</Text>
@@ -232,41 +280,15 @@ export default function CreateBusinessScreen() {
               </Field>
             </View>
           )}
-
-          {step === 2 && (
-            <View style={styles.stepContent}>
-              <Text style={styles.stepTitle}>{t.business.categories}</Text>
-              <Text style={styles.stepSub}>{t.business.step3Sub}</Text>
-
-              <View style={styles.categoryGrid}>
-                {CATEGORIES.map((cat) => {
-                  const selected = selectedCategories.includes(cat);
-                  return (
-                    <Pressable
-                      key={cat}
-                      style={[
-                        styles.categoryChip,
-                        selected && { backgroundColor: DARK.primary + "22", borderColor: DARK.primary },
-                      ]}
-                      onPress={() => toggleCategory(cat)}
-                    >
-                      {selected && <Feather name="check" size={12} color={DARK.primary} />}
-                      <Text style={[styles.categoryText, selected && { color: DARK.primary }]}>{cat}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          )}
         </ScrollView>
 
         {/* Footer */}
         <View style={[styles.footer, { paddingBottom: insets.bottom > 0 ? insets.bottom : 20 }]}>
-          {step < 2 ? (
+          {step < 1 ? (
             <Pressable
-              style={[styles.btn, !(step === 0 ? canNext0 : canNext1) && styles.btnDisabled]}
+              style={[styles.btn, !canNext0 && styles.btnDisabled]}
               onPress={() => setStep((s) => s + 1)}
-              disabled={!(step === 0 ? canNext0 : canNext1)}
+              disabled={!canNext0}
             >
               <Text style={styles.btnText}>{t.common.continue}</Text>
               <Feather name={isRTL ? "arrow-left" : "arrow-right"} size={18} color="#fff" />
@@ -293,7 +315,15 @@ export default function CreateBusinessScreen() {
   );
 }
 
-function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
+function Field({
+  label,
+  required,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>
@@ -355,7 +385,9 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     color: DARK.text,
   },
-  textarea: { height: 100, paddingTop: 12 },
+  textarea: { height: 120, paddingTop: 12 },
+  charRow: { alignItems: "flex-end" },
+  charCount: { fontSize: 12, fontFamily: "Inter_400Regular", color: DARK.muted },
   chipRow: { flexDirection: "row", gap: 8 },
   chip: {
     borderWidth: 1,
@@ -365,18 +397,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   chipText: { fontSize: 13, fontFamily: "Inter_500Medium", color: DARK.muted },
-  categoryGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  categoryChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderWidth: 1,
-    borderColor: DARK.border,
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  categoryText: { fontSize: 13, fontFamily: "Inter_500Medium", color: DARK.muted },
   footer: {
     padding: 20,
     paddingTop: 12,

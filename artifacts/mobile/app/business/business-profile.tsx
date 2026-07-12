@@ -30,12 +30,6 @@ const DARK = {
   inputBg: "#0F1C34",
 };
 
-const CATEGORIES = [
-  "Plumbing", "Electrical", "AC Repair", "Carpentry", "Cleaning",
-  "Painting", "Moving", "Appliance Repair", "Pest Control",
-  "Landscaping", "Security", "IT Support", "General Handyman",
-];
-
 export default function BusinessProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -43,33 +37,35 @@ export default function BusinessProfileScreen() {
   const { t } = useI18n();
 
   const [name, setName] = useState(business?.name ?? "");
+  const [tagline, setTagline] = useState(business?.tagline ?? "");
   const [description, setDescription] = useState(business?.description ?? "");
+  const [yearsExperience, setYearsExperience] = useState(
+    business?.yearsExperience != null ? String(business.yearsExperience) : ""
+  );
+  const [website, setWebsite] = useState(business?.website ?? "");
   const [phone, setPhone] = useState(business?.phone ?? "");
   const [email, setEmail] = useState(business?.email ?? "");
   const [city, setCity] = useState(business?.city ?? "");
   const [country, setCountry] = useState(business?.country ?? "");
   const [radius, setRadius] = useState(String(business?.serviceRadiusKm ?? "10"));
-  const [categories, setCategories] = useState<string[]>(business?.categories ?? []);
   const [isAvailable, setIsAvailable] = useState(business?.isAvailable ?? true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (business) {
       setName(business.name);
+      setTagline(business.tagline ?? "");
       setDescription(business.description);
+      setYearsExperience(business.yearsExperience != null ? String(business.yearsExperience) : "");
+      setWebsite(business.website ?? "");
       setPhone(business.phone ?? "");
       setEmail(business.email ?? "");
       setCity(business.city ?? "");
       setCountry(business.country ?? "");
       setRadius(String(business.serviceRadiusKm));
-      setCategories(business.categories);
       setIsAvailable(business.isAvailable ?? true);
     }
   }, [business?.id]);
-
-  const toggleCat = (cat: string) => {
-    setCategories((prev) => prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]);
-  };
 
   const handleSave = async () => {
     if (!name.trim()) {
@@ -79,13 +75,15 @@ export default function BusinessProfileScreen() {
     setSaving(true);
     await updateBusiness({
       name: name.trim(),
+      tagline: tagline.trim() || undefined,
       description: description.trim(),
+      yearsExperience: yearsExperience ? Number(yearsExperience) : undefined,
+      website: website.trim() || undefined,
       phone: phone.trim(),
       email: email.trim(),
       city: city.trim(),
       country: country.trim(),
       serviceRadiusKm: Number(radius) || 10,
-      categories,
       isAvailable,
     });
     setSaving(false);
@@ -156,9 +154,10 @@ export default function BusinessProfileScreen() {
             </Row>
           </View>
 
-          {/* Basic info */}
+          {/* Business Identity */}
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>{t.business.businessInfo}</Text>
+
             <Field label={t.business.businessName} required>
               <TextInput
                 style={styles.input}
@@ -169,6 +168,18 @@ export default function BusinessProfileScreen() {
                 maxLength={60}
               />
             </Field>
+
+            <Field label="Tagline">
+              <TextInput
+                style={styles.input}
+                value={tagline}
+                onChangeText={setTagline}
+                placeholder="e.g. Fast, reliable plumbing in Doha"
+                placeholderTextColor={DARK.muted}
+                maxLength={80}
+              />
+            </Field>
+
             <Field label={t.business.description}>
               <TextInput
                 style={[styles.input, styles.textarea]}
@@ -177,9 +188,33 @@ export default function BusinessProfileScreen() {
                 placeholder={t.business.descriptionPlaceholder}
                 placeholderTextColor={DARK.muted}
                 multiline
-                numberOfLines={3}
+                numberOfLines={4}
                 textAlignVertical="top"
-                maxLength={300}
+                maxLength={500}
+              />
+            </Field>
+
+            <Field label="Years of Experience">
+              <TextInput
+                style={styles.input}
+                value={yearsExperience}
+                onChangeText={setYearsExperience}
+                placeholder="e.g. 5"
+                placeholderTextColor={DARK.muted}
+                keyboardType="numeric"
+                maxLength={2}
+              />
+            </Field>
+
+            <Field label="Website">
+              <TextInput
+                style={styles.input}
+                value={website}
+                onChangeText={setWebsite}
+                placeholder="https://yourbusiness.com"
+                placeholderTextColor={DARK.muted}
+                keyboardType="url"
+                autoCapitalize="none"
               />
             </Field>
           </View>
@@ -240,26 +275,6 @@ export default function BusinessProfileScreen() {
                 placeholderTextColor={DARK.muted}
               />
             </Field>
-          </View>
-
-          {/* Categories */}
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>{t.business.categories}</Text>
-            <View style={styles.catGrid}>
-              {CATEGORIES.map((cat) => {
-                const sel = categories.includes(cat);
-                return (
-                  <Pressable
-                    key={cat}
-                    style={[styles.catChip, sel && { backgroundColor: DARK.primary + "22", borderColor: DARK.primary }]}
-                    onPress={() => toggleCat(cat)}
-                  >
-                    {sel && <Feather name="check" size={11} color={DARK.primary} />}
-                    <Text style={[styles.catText, sel && { color: DARK.primary }]}>{cat}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
           </View>
 
           {/* Switch to Customer Mode */}
@@ -373,19 +388,7 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     color: DARK.text,
   },
-  textarea: { height: 80, paddingTop: 11, textAlignVertical: "top" },
-  catGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  catChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    borderWidth: 1,
-    borderColor: DARK.border,
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  catText: { fontSize: 12, fontFamily: "Inter_500Medium", color: DARK.muted },
+  textarea: { height: 100, paddingTop: 11, textAlignVertical: "top" },
   switchModeRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   switchModeIcon: {
     width: 36,
