@@ -1,0 +1,87 @@
+Update Torchy's business registration and payment system with the following changes.
+
+1. REMOVE BUSINESS CATEGORIES COMPLETELY
+
+Remove the entire "Service Categories" page from the business onboarding flow.
+
+Do not ask businesses to select predefined categories anymore.
+
+Instead, replace it with a detailed business description.
+
+The business should fill in fields like:
+
+• Business Name
+• Short Tagline
+• Detailed Description (required)
+• Years of Experience
+• Service Area (location)
+• Working Hours
+• Phone Number
+• Optional Website
+• Photos
+• Logo
+
+Example:
+
+Business Name:
+Doha Plumbing Experts
+
+Description:
+"We provide emergency plumbing, water leak repairs, drain cleaning, pipe replacement, bathroom installation, water heater repair, and general maintenance across Doha. Available 24/7."
+
+The AI should use this description instead of categories.
+
+When a customer submits a request, the AI should compare:
+
+- customer's request
+- business description
+- previous completed jobs
+- keywords
+- semantic similarity
+
+to determine which businesses should receive the request.
+
+Do NOT rely on predefined categories anymore.
+
+The AI matching system should be intelligent enough to understand requests such as:
+
+"My AC is making noise."
+
+matches
+
+"We repair HVAC systems and residential air conditioning."
+
+without needing a category.
+
+The matching should continue improving as more businesses and customer requests are added.
+
+This makes Torchy scalable because new industries can join without updating the app.
+
+---------------------------------------
+
+2. APPLE PAY
+
+Replace the current payment placeholder.
+
+Integrate Apple Pay for iOS.
+
+Requirements:
+
+• Allow customers to pay securely with Apple Pay.
+• After a provider accepts an offer, the customer can choose:
+    - Apple Pay
+    - Cash after completion
+• Use Apple's native payment sheet.
+• Never store card numbers inside Torchy.
+• Payment confirmation should be linked to the job.
+• Save payment status inside the database.
+• Show:
+    Pending
+    Paid
+    Refunded (future support)
+
+If Apple Pay is unavailable on the user's device or region, automatically fall back to Cash After Completion.
+
+Keep the payment architecture modular so Google Pay and additional payment gateways (such as Stripe) can be added later without redesigning the payment system.
+
+Do not use hardcoded payment methods. Everything should be driven by the payment service layer.
