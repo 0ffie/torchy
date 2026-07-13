@@ -9,7 +9,7 @@ const router = Router();
 
 const CreateBusinessSchema = z.object({
   name: z.string().min(1),
-  description: z.string().min(10).optional(),
+  description: z.string().min(30),
   tagline: z.string().optional(),
   yearsExperience: z.number().int().nonnegative().optional(),
   website: z.string().optional(),

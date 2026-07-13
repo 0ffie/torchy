@@ -285,7 +285,8 @@ export type CreateBusinessRequestWorkingHours = {[key: string]: string};
 
 export interface CreateBusinessRequest {
   name: string;
-  description?: string;
+  /** @minLength 30 */
+  description: string;
   tagline?: string;
   yearsExperience?: number;
   website?: string;

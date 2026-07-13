@@ -1340,6 +1340,7 @@ components:
           type: string
         description:
           type: string
+          minLength: 30
         tagline:
           type: string
         yearsExperience:
@@ -1378,7 +1379,7 @@ components:
           type: object
           additionalProperties:
             type: string
-      required: [name]
+      required: [name, description]
 
     UpdateBusinessRequest:
       type: object

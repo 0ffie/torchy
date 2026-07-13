@@ -583,9 +583,13 @@ export const GetBusinessProfileResponse = zod.object({
 /**
  * @summary Create a business profile
  */
+export const createBusinessProfileBodyDescriptionMin = 30;
+
+
+
 export const CreateBusinessProfileBody = zod.object({
   "name": zod.string(),
-  "description": zod.string().optional(),
+  "description": zod.string().min(createBusinessProfileBodyDescriptionMin),
   "tagline": zod.string().optional(),
   "yearsExperience": zod.number().optional(),
   "website": zod.string().optional(),
