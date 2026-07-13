@@ -48,6 +48,10 @@ export default function BusinessProfileScreen() {
   const [city, setCity] = useState(business?.city ?? "");
   const [country, setCountry] = useState(business?.country ?? "");
   const [radius, setRadius] = useState(String(business?.serviceRadiusKm ?? "10"));
+  const [serviceArea, setServiceArea] = useState(business?.serviceArea ?? "");
+  const [workingHours, setWorkingHours] = useState<Record<string, string>>(
+    (business?.workingHours as Record<string, string>) ?? {}
+  );
   const [isAvailable, setIsAvailable] = useState(business?.isAvailable ?? true);
   const [saving, setSaving] = useState(false);
 
@@ -63,6 +67,8 @@ export default function BusinessProfileScreen() {
       setCity(business.city ?? "");
       setCountry(business.country ?? "");
       setRadius(String(business.serviceRadiusKm));
+      setServiceArea(business.serviceArea ?? "");
+      setWorkingHours((business.workingHours as Record<string, string>) ?? {});
       setIsAvailable(business.isAvailable ?? true);
     }
   }, [business?.id]);
@@ -84,6 +90,8 @@ export default function BusinessProfileScreen() {
       city: city.trim(),
       country: country.trim(),
       serviceRadiusKm: Number(radius) || 10,
+      serviceArea: serviceArea.trim() || undefined,
+      workingHours: Object.keys(workingHours).length > 0 ? workingHours : undefined,
       isAvailable,
     });
     setSaving(false);
@@ -275,6 +283,34 @@ export default function BusinessProfileScreen() {
                 placeholderTextColor={DARK.muted}
               />
             </Field>
+            <Field label="Service Area">
+              <TextInput
+                style={styles.input}
+                value={serviceArea}
+                onChangeText={setServiceArea}
+                placeholder="e.g. Doha, Al Wakra, Al Rayyan"
+                placeholderTextColor={DARK.muted}
+              />
+            </Field>
+          </View>
+
+          {/* Working Hours */}
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Working Hours</Text>
+            {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
+              <View key={day} style={styles.hourRow}>
+                <Text style={styles.dayLabel}>{day}</Text>
+                <TextInput
+                  style={[styles.input, styles.hourInput]}
+                  value={workingHours[day] ?? ""}
+                  onChangeText={(val) =>
+                    setWorkingHours((prev) => ({ ...prev, [day]: val }))
+                  }
+                  placeholder="e.g. 9am–6pm or Closed"
+                  placeholderTextColor={DARK.muted}
+                />
+              </View>
+            ))}
           </View>
 
           {/* Switch to Customer Mode */}
@@ -406,4 +442,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   saveBtnText: { fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff" },
+  hourRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  dayLabel: { width: 36, fontSize: 13, fontFamily: "Inter_600SemiBold", color: DARK.muted },
+  hourInput: { flex: 1 },
 });

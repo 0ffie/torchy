@@ -451,4 +451,8 @@ const styles = StyleSheet.create({
   btnText: { fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff" },
   backLink: { alignItems: "center" },
   backLinkText: { fontSize: 14, fontFamily: "Inter_500Medium", color: DARK.muted },
+  hoursGrid: { gap: 8 },
+  hourRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  dayLabel: { width: 36, fontSize: 13, fontFamily: "Inter_600SemiBold", color: DARK.muted },
+  hourInput: { flex: 1 },
 });
