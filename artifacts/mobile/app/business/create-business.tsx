@@ -253,6 +253,16 @@ export default function CreateBusinessScreen() {
                 />
               </Field>
 
+              <Field label="Service Area">
+                <TextInput
+                  style={styles.input}
+                  value={serviceArea}
+                  onChangeText={setServiceArea}
+                  placeholder="e.g. Doha, Al Wakra, Al Rayyan"
+                  placeholderTextColor={DARK.muted}
+                />
+              </Field>
+
               <Field label={t.business.currency}>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                   <View style={styles.chipRow}>
@@ -281,6 +291,25 @@ export default function CreateBusinessScreen() {
                   placeholderTextColor={DARK.muted}
                   keyboardType="numeric"
                 />
+              </Field>
+
+              <Field label="Working Hours (optional)">
+                <View style={styles.hoursGrid}>
+                  {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
+                    <View key={day} style={styles.hourRow}>
+                      <Text style={styles.dayLabel}>{day}</Text>
+                      <TextInput
+                        style={[styles.input, styles.hourInput]}
+                        value={workingHours[day] ?? ""}
+                        onChangeText={(val) =>
+                          setWorkingHours((prev) => ({ ...prev, [day]: val }))
+                        }
+                        placeholder="e.g. 9am–6pm or Closed"
+                        placeholderTextColor={DARK.muted}
+                      />
+                    </View>
+                  ))}
+                </View>
               </Field>
             </View>
           )}
