@@ -31,6 +31,7 @@ import type {
   ConversationResponse,
   CreateBusinessRequest,
   CreateOfferRequest,
+  CreatePaymentRequest,
   CreateServiceRequest,
   EarningEntryResponse,
   ErrorResponse,
@@ -2680,20 +2681,91 @@ export function useListPayments<TData = Awaited<ReturnType<typeof listPayments>>
 
 
 
-export const getGetPaymentUrl = (id: string,) => {
+export const getCreatePaymentUrl = () => {
 
 
 
 
-  return `/api/payments/${id}`
+  return `/api/payments`
 }
 
 /**
- * @summary Get a specific payment record
+ * @summary Create a payment record for a job
  */
-export const getPayment = async (id: string, options?: RequestInit): Promise<PaymentResponse> => {
+export const createPayment = async (createPaymentRequest: CreatePaymentRequest, options?: RequestInit): Promise<PaymentResponse> => {
 
-  return customFetch<PaymentResponse>(getGetPaymentUrl(id),
+  return customFetch<PaymentResponse>(getCreatePaymentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createPaymentRequest)
+  }
+);}
+
+
+
+
+
+export const getCreatePaymentMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPayment>>, TError,{data: BodyType<CreatePaymentRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPayment>>, TError,{data: BodyType<CreatePaymentRequest>}, TContext> => {
+
+const mutationKey = ['createPayment'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPayment>>, {data: BodyType<CreatePaymentRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createPayment(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePaymentMutationResult = NonNullable<Awaited<ReturnType<typeof createPayment>>>
+    export type CreatePaymentMutationBody = BodyType<CreatePaymentRequest>
+    export type CreatePaymentMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse>
+
+    /**
+ * @summary Create a payment record for a job
+ */
+export const useCreatePayment = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPayment>>, TError,{data: BodyType<CreatePaymentRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createPayment>>,
+        TError,
+        {data: BodyType<CreatePaymentRequest>},
+        TContext
+      > => {
+      return useMutation(getCreatePaymentMutationOptions(options));
+    }
+
+export const getGetPaymentByJobUrl = (jobId: string,) => {
+
+
+
+
+  return `/api/payments/${jobId}`
+}
+
+/**
+ * @summary Get payment status for a specific job
+ */
+export const getPaymentByJob = async (jobId: string, options?: RequestInit): Promise<PaymentResponse> => {
+
+  return customFetch<PaymentResponse>(getGetPaymentByJobUrl(jobId),
   {
     ...options,
     method: 'GET'
@@ -2706,45 +2778,45 @@ export const getPayment = async (id: string, options?: RequestInit): Promise<Pay
 
 
 
-export const getGetPaymentQueryKey = (id: string,) => {
+export const getGetPaymentByJobQueryKey = (jobId: string,) => {
     return [
-    `/api/payments/${id}`
+    `/api/payments/${jobId}`
     ] as const;
     }
 
 
-export const getGetPaymentQueryOptions = <TData = Awaited<ReturnType<typeof getPayment>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>>(id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPayment>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getGetPaymentByJobQueryOptions = <TData = Awaited<ReturnType<typeof getPaymentByJob>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>>(jobId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPaymentByJob>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetPaymentQueryKey(id);
+  const queryKey =  queryOptions?.queryKey ?? getGetPaymentByJobQueryKey(jobId);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPayment>>> = ({ signal }) => getPayment(id, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPaymentByJob>>> = ({ signal }) => getPaymentByJob(jobId, { signal, ...requestOptions });
 
 
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPayment>>, TError, TData> & { queryKey: QueryKey }
+   return  { queryKey, queryFn, enabled: jobId !== null && jobId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPaymentByJob>>, TError, TData> & { queryKey: QueryKey }
 }
 
-export type GetPaymentQueryResult = NonNullable<Awaited<ReturnType<typeof getPayment>>>
-export type GetPaymentQueryError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>
+export type GetPaymentByJobQueryResult = NonNullable<Awaited<ReturnType<typeof getPaymentByJob>>>
+export type GetPaymentByJobQueryError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>
 
 
 /**
- * @summary Get a specific payment record
+ * @summary Get payment status for a specific job
  */
 
-export function useGetPayment<TData = Awaited<ReturnType<typeof getPayment>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>>(
- id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPayment>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export function useGetPaymentByJob<TData = Awaited<ReturnType<typeof getPaymentByJob>>, TError = ErrorType<UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>>(
+ jobId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPaymentByJob>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getGetPaymentQueryOptions(id,options)
+  const queryOptions = getGetPaymentByJobQueryOptions(jobId,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
@@ -2756,4 +2828,75 @@ export function useGetPayment<TData = Awaited<ReturnType<typeof getPayment>>, TE
 
 
 
+
+export const getConfirmPaymentUrl = (id: string,) => {
+
+
+
+
+  return `/api/payments/${id}/confirm`
+}
+
+/**
+ * @summary Confirm cash payment (business side)
+ */
+export const confirmPayment = async (id: string, options?: RequestInit): Promise<PaymentResponse> => {
+
+  return customFetch<PaymentResponse>(getConfirmPaymentUrl(id),
+  {
+    ...options,
+    method: 'PATCH'
+
+
+  }
+);}
+
+
+
+
+
+export const getConfirmPaymentMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmPayment>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmPayment>>, TError,{id: string}, TContext> => {
+
+const mutationKey = ['confirmPayment'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmPayment>>, {id: string}> = (props) => {
+          const {id} = props ?? {};
+
+          return  confirmPayment(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmPaymentMutationResult = NonNullable<Awaited<ReturnType<typeof confirmPayment>>>
+
+    export type ConfirmPaymentMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>
+
+    /**
+ * @summary Confirm cash payment (business side)
+ */
+export const useConfirmPayment = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmPayment>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof confirmPayment>>,
+        TError,
+        {id: string},
+        TContext
+      > => {
+      return useMutation(getConfirmPaymentMutationOptions(options));
+    }
 

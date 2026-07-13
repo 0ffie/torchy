@@ -170,7 +170,17 @@ export default function EarningsScreen() {
                 <View style={styles.txInfo}>
                   <Text style={styles.txTitle} numberOfLines={1}>{entry.serviceType}</Text>
                   <Text style={styles.txSub} numberOfLines={1}>{entry.customerName}</Text>
-                  <Text style={styles.txTime}>{timeAgo(entry.completedAt, t.notifications)}</Text>
+                  <View style={styles.txMeta}>
+                    <Text style={styles.txTime}>{timeAgo(entry.completedAt, t.notifications)}</Text>
+                    {entry.paymentMethod && (
+                      <View style={styles.methodBadge}>
+                        <Feather name={entry.paymentMethod === "cash" ? "dollar-sign" : "credit-card"} size={10} color={DARK.muted} />
+                        <Text style={styles.methodBadgeText}>
+                          {entry.paymentMethod === "cash" ? "Cash" : "Online"}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
                 </View>
                 <Text style={[styles.txAmount, { color: DARK.amber }]}>
                   {entry.currency} {entry.amount.toFixed(2)}
@@ -194,7 +204,17 @@ export default function EarningsScreen() {
                 <View style={styles.txInfo}>
                   <Text style={styles.txTitle} numberOfLines={1}>{entry.serviceType}</Text>
                   <Text style={styles.txSub} numberOfLines={1}>{entry.customerName}</Text>
-                  <Text style={styles.txTime}>{timeAgo(entry.completedAt, t.notifications)}</Text>
+                  <View style={styles.txMeta}>
+                    <Text style={styles.txTime}>{timeAgo(entry.completedAt, t.notifications)}</Text>
+                    {entry.paymentMethod && (
+                      <View style={styles.methodBadge}>
+                        <Feather name={entry.paymentMethod === "cash" ? "dollar-sign" : "credit-card"} size={10} color={DARK.success} />
+                        <Text style={[styles.methodBadgeText, { color: DARK.success }]}>
+                          {entry.paymentMethod === "cash" ? "Cash" : "Online"}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
                 </View>
                 <Text style={[styles.txAmount, { color: DARK.success }]}>
                   +{entry.currency} {entry.amount.toFixed(2)}
@@ -287,4 +307,15 @@ const styles = StyleSheet.create({
   txSub: { fontSize: 11, fontFamily: "Inter_400Regular", color: DARK.muted },
   txTime: { fontSize: 11, fontFamily: "Inter_400Regular", color: DARK.muted },
   txAmount: { fontSize: 14, fontFamily: "Inter_700Bold" },
+  txMeta: { flexDirection: "row", alignItems: "center", gap: 6 },
+  methodBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: DARK.bg,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  methodBadgeText: { fontSize: 10, fontFamily: "Inter_500Medium", color: DARK.muted },
 });

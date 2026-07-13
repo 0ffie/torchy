@@ -133,6 +133,7 @@ export interface EarningEntry {
   amount: number;
   currency: string;
   paymentStatus: "pending" | "paid" | "failed" | "refunded";
+  paymentMethod?: "cash" | "tap" | "apple_pay" | "card" | "google_pay" | null;
   completedAt: string;
 }
 

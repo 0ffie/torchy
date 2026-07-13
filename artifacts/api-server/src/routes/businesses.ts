@@ -318,6 +318,7 @@ router.get("/businesses/me/earnings", requireAuth, requireRole("business"), asyn
           amount: offer?.price ?? 0,
           currency: offer?.currency ?? business.currency ?? "QAR",
           paymentStatus: payment?.status ?? "pending",
+          paymentMethod: payment?.method ?? null,
           completedAt: job.updatedAt.toISOString(),
         };
       })

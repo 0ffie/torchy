@@ -356,6 +356,22 @@ export interface EarningEntryResponse {
   completedAt: string;
 }
 
+export type CreatePaymentRequestMethod = typeof CreatePaymentRequestMethod[keyof typeof CreatePaymentRequestMethod];
+
+
+export const CreatePaymentRequestMethod = {
+  cash: 'cash',
+  tap: 'tap',
+  apple_pay: 'apple_pay',
+  card: 'card',
+  google_pay: 'google_pay',
+} as const;
+
+export interface CreatePaymentRequest {
+  jobId: string;
+  method: CreatePaymentRequestMethod;
+}
+
 export type PaymentResponseStatus = typeof PaymentResponseStatus[keyof typeof PaymentResponseStatus];
 
 
@@ -366,15 +382,28 @@ export const PaymentResponseStatus = {
   refunded: 'refunded',
 } as const;
 
+export type PaymentResponseMethod = typeof PaymentResponseMethod[keyof typeof PaymentResponseMethod] | null;
+
+
+export const PaymentResponseMethod = {
+  cash: 'cash',
+  tap: 'tap',
+  apple_pay: 'apple_pay',
+  card: 'card',
+  google_pay: 'google_pay',
+} as const;
+
 export interface PaymentResponse {
   id: string;
   jobId: string;
   amount: number;
   currency: string;
   status: PaymentResponseStatus;
-  transactionId?: string | null;
+  method?: PaymentResponseMethod;
   provider?: string | null;
+  transactionId?: string | null;
   createdAt: string;
+  updatedAt: string;
 }
 
 export interface ConversationResponse {

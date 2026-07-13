@@ -16,6 +16,7 @@ import { useTorchy } from "@/context/TorchyContext";
 import { useAuth } from "@/context/AuthContext";
 import { buildApiClient } from "@/lib/api";
 import { MapPlaceholder } from "@/components/maps/MapPlaceholder";
+import { PaymentStatusBadge } from "@/components/common/PaymentStatusBadge";
 import Colors from "@/constants/colors";
 import type { ChatEntry } from "@/types";
 
@@ -49,6 +50,14 @@ interface JobData {
   businessName?: string;
 }
 
+interface PaymentData {
+  id: string;
+  status: "pending" | "paid" | "refunded" | "failed";
+  method?: string | null;
+  amount: number;
+  currency: string;
+}
+
 export default function TrackingScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -61,6 +70,7 @@ export default function TrackingScreen() {
   const { accessToken } = useAuth();
 
   const [jobData, setJobData] = useState<JobData | null>(null);
+  const [paymentData, setPaymentData] = useState<PaymentData | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatEntry[]>([]);
   const [inputText, setInputText] = useState("");
   const scrollRef = useRef<ScrollView>(null);
@@ -84,14 +94,29 @@ export default function TrackingScreen() {
     } catch (_) {}
   }, [accessToken, jobId]);
 
+  const fetchPayment = useCallback(async () => {
+    if (!accessToken || !jobId) return;
+    const api = buildApiClient(accessToken);
+    try {
+      const payment = await api.get<PaymentData>(`/payments/${jobId}`);
+      setPaymentData(payment);
+    } catch (_) {
+      setPaymentData(null);
+    }
+  }, [accessToken, jobId]);
+
   useEffect(() => {
     if (!jobId) return;
     fetchJob();
-    intervalRef.current = setInterval(fetchJob, 5000);
+    fetchPayment();
+    intervalRef.current = setInterval(() => {
+      fetchJob();
+      fetchPayment();
+    }, 5000);
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  }, [jobId, fetchJob]);
+  }, [jobId, fetchJob, fetchPayment]);
 
   useEffect(() => {
     if (jobData?.status === "completed" || jobData?.status === "cancelled") {
@@ -116,6 +141,8 @@ export default function TrackingScreen() {
     if (requestId) updateConversationMessage(requestId, text);
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
   };
+
+  const showPayNow = jobId && (!paymentData || paymentData.status === "pending");
 
   return (
     <KeyboardAvoidingView
@@ -149,7 +176,7 @@ export default function TrackingScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: insets.bottom + 100 },
+          { paddingBottom: insets.bottom + 140 },
         ]}
       >
         {/* ETA card */}
@@ -172,6 +199,13 @@ export default function TrackingScreen() {
             </Text>
           </View>
         </View>
+
+        {/* Payment status */}
+        {paymentData && (
+          <View style={styles.paymentRow}>
+            <PaymentStatusBadge status={paymentData.status} />
+          </View>
+        )}
 
         {/* Map */}
         <MapPlaceholder
@@ -251,7 +285,7 @@ export default function TrackingScreen() {
         </View>
       </ScrollView>
 
-      {/* Chat input */}
+      {/* Bottom bar */}
       <View
         style={[
           styles.inputBar,
@@ -283,20 +317,37 @@ export default function TrackingScreen() {
             <Feather name="arrow-up" size={16} color="#fff" />
           </Pressable>
         </View>
-        <Pressable
-          onPress={() =>
-            router.push({
-              pathname: "/review",
-              params: { requestId, offerId },
-            })
-          }
-          style={({ pressed }) => [styles.completeBtn, { opacity: pressed ? 0.85 : 1 }]}
-        >
-          <Feather name="check-circle" size={16} color={Colors.light.success} />
-          <Text style={[styles.completeBtnText, { color: Colors.light.success }]}>
-            Mark Job Complete
-          </Text>
-        </Pressable>
+
+        <View style={styles.bottomActions}>
+          {showPayNow && (
+            <Pressable
+              onPress={() =>
+                router.push({
+                  pathname: "/payment" as any,
+                  params: { jobId },
+                })
+              }
+              style={({ pressed }) => [styles.payNowBtn, { opacity: pressed ? 0.85 : 1 }]}
+            >
+              <Feather name="credit-card" size={15} color="#fff" />
+              <Text style={styles.payNowBtnText}>Pay Now</Text>
+            </Pressable>
+          )}
+          <Pressable
+            onPress={() =>
+              router.push({
+                pathname: "/review",
+                params: { requestId, offerId },
+              })
+            }
+            style={({ pressed }) => [styles.completeBtn, { opacity: pressed ? 0.85 : 1 }]}
+          >
+            <Feather name="check-circle" size={16} color={Colors.light.success} />
+            <Text style={[styles.completeBtnText, { color: Colors.light.success }]}>
+              Mark Job Complete
+            </Text>
+          </Pressable>
+        </View>
       </View>
     </KeyboardAvoidingView>
   );
@@ -375,6 +426,9 @@ const styles = StyleSheet.create({
   },
   dot: { width: 6, height: 6, borderRadius: 3 },
   etaStatus: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  paymentRow: {
+    alignItems: "flex-start",
+  },
   timeline: {
     backgroundColor: Colors.light.card,
     borderRadius: 16,
@@ -486,6 +540,26 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
+  },
+  bottomActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 16,
+  },
+  payNowBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: Colors.light.primary,
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+  },
+  payNowBtnText: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+    color: "#fff",
   },
   completeBtn: {
     flexDirection: "row",

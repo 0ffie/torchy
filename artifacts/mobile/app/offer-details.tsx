@@ -12,6 +12,7 @@ import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useTorchy } from "@/context/TorchyContext";
+import { PaymentStatusBadge } from "@/components/common/PaymentStatusBadge";
 import Colors from "@/constants/colors";
 
 function timeAgo(iso: string): string {
@@ -31,6 +32,7 @@ export default function OfferDetailsScreen() {
   }>();
   const { requests, acceptOffer, findOrCreateConversation } = useTorchy();
   const [showModal, setShowModal] = useState(false);
+  const [acceptedJobId, setAcceptedJobId] = useState<string | null>(null);
 
   const liveRequest = requests.find((r) => r.id === requestId);
   const liveOffer = liveRequest?.offers.find((o) => o.id === offerId);
@@ -56,6 +58,7 @@ export default function OfferDetailsScreen() {
       try {
         const result = await acceptOffer(liveRequest.id, offerId);
         jobId = result?.jobId ?? "";
+        if (jobId) setAcceptedJobId(jobId);
       } catch (_) {}
       findOrCreateConversation({
         requestId: liveRequest.id,
@@ -240,8 +243,25 @@ export default function OfferDetailsScreen() {
         {/* Accepted state */}
         {isAccepted && (
           <View style={styles.acceptedBanner}>
-            <Feather name="check-circle" size={18} color={Colors.light.success} />
-            <Text style={styles.acceptedText}>You accepted this offer</Text>
+            <View style={styles.acceptedTopRow}>
+              <Feather name="check-circle" size={18} color={Colors.light.success} />
+              <Text style={styles.acceptedText}>You accepted this offer</Text>
+            </View>
+            <PaymentStatusBadge status="pending" size="sm" />
+            {acceptedJobId && (
+              <Pressable
+                onPress={() =>
+                  router.push({
+                    pathname: "/payment" as any,
+                    params: { jobId: acceptedJobId },
+                  })
+                }
+                style={({ pressed }) => [styles.payNowLink, { opacity: pressed ? 0.7 : 1 }]}
+              >
+                <Feather name="credit-card" size={13} color={Colors.light.primary} />
+                <Text style={styles.payNowLinkText}>Choose payment method</Text>
+              </Pressable>
+            )}
           </View>
         )}
 
@@ -568,20 +588,34 @@ const styles = StyleSheet.create({
     color: Colors.light.navy,
   },
   acceptedBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
     backgroundColor: Colors.light.success + "12",
     borderRadius: 12,
     padding: 14,
     borderWidth: 1,
     borderColor: Colors.light.success + "30",
     marginBottom: 16,
+    gap: 10,
+  },
+  acceptedTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
   },
   acceptedText: {
     fontSize: 14,
     fontFamily: "Inter_600SemiBold",
     color: Colors.light.success,
+  },
+  payNowLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 2,
+  },
+  payNowLinkText: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+    color: Colors.light.primary,
   },
   bottomBar: {
     position: "absolute",

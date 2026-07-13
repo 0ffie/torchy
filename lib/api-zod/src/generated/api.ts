@@ -852,29 +852,76 @@ export const ListPaymentsResponseItem = zod.object({
   "amount": zod.number(),
   "currency": zod.string(),
   "status": zod.enum(['pending', 'paid', 'failed', 'refunded']),
-  "transactionId": zod.string().nullish(),
+  "method": zod.enum(['cash', 'tap', 'apple_pay', 'card', 'google_pay']).nullish(),
   "provider": zod.string().nullish(),
-  "createdAt": zod.string()
+  "transactionId": zod.string().nullish(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
 })
 export const ListPaymentsResponse = zod.array(ListPaymentsResponseItem)
 
 
 /**
- * @summary Get a specific payment record
+ * @summary Create a payment record for a job
  */
-export const GetPaymentParams = zod.object({
-  "id": zod.coerce.string()
+export const CreatePaymentBody = zod.object({
+  "jobId": zod.string(),
+  "method": zod.enum(['cash', 'tap', 'apple_pay', 'card', 'google_pay'])
 })
 
-export const GetPaymentResponse = zod.object({
+export const CreatePaymentResponse = zod.object({
   "id": zod.string(),
   "jobId": zod.string(),
   "amount": zod.number(),
   "currency": zod.string(),
   "status": zod.enum(['pending', 'paid', 'failed', 'refunded']),
-  "transactionId": zod.string().nullish(),
+  "method": zod.enum(['cash', 'tap', 'apple_pay', 'card', 'google_pay']).nullish(),
   "provider": zod.string().nullish(),
-  "createdAt": zod.string()
+  "transactionId": zod.string().nullish(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Get payment status for a specific job
+ */
+export const GetPaymentByJobParams = zod.object({
+  "jobId": zod.coerce.string()
+})
+
+export const GetPaymentByJobResponse = zod.object({
+  "id": zod.string(),
+  "jobId": zod.string(),
+  "amount": zod.number(),
+  "currency": zod.string(),
+  "status": zod.enum(['pending', 'paid', 'failed', 'refunded']),
+  "method": zod.enum(['cash', 'tap', 'apple_pay', 'card', 'google_pay']).nullish(),
+  "provider": zod.string().nullish(),
+  "transactionId": zod.string().nullish(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Confirm cash payment (business side)
+ */
+export const ConfirmPaymentParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const ConfirmPaymentResponse = zod.object({
+  "id": zod.string(),
+  "jobId": zod.string(),
+  "amount": zod.number(),
+  "currency": zod.string(),
+  "status": zod.enum(['pending', 'paid', 'failed', 'refunded']),
+  "method": zod.enum(['cash', 'tap', 'apple_pay', 'card', 'google_pay']).nullish(),
+  "provider": zod.string().nullish(),
+  "transactionId": zod.string().nullish(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
 })
 
 

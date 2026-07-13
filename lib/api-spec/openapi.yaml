@@ -845,16 +845,43 @@ paths:
                   $ref: "#/components/schemas/PaymentResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
-
-  /payments/{id}:
-    get:
-      operationId: getPayment
+    post:
+      operationId: createPayment
       tags: [payments]
-      summary: Get a specific payment record
+      summary: Create a payment record for a job
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePaymentRequest"
+      responses:
+        "201":
+          description: Payment record created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /payments/{jobId}:
+    get:
+      operationId: getPaymentByJob
+      tags: [payments]
+      summary: Get payment status for a specific job
       security:
         - bearerAuth: []
       parameters:
-        - name: id
+        - name: jobId
           in: path
           required: true
           schema:
@@ -866,6 +893,35 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PaymentResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /payments/{id}/confirm:
+    patch:
+      operationId: confirmPayment
+      tags: [payments]
+      summary: Confirm cash payment (business side)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Payment confirmed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1462,6 +1518,16 @@ components:
           type: string
       required: [jobId, customerName, serviceType, amount, currency, paymentStatus, completedAt]
 
+    CreatePaymentRequest:
+      type: object
+      properties:
+        jobId:
+          type: string
+        method:
+          type: string
+          enum: [cash, tap, apple_pay, card, google_pay]
+      required: [jobId, method]
+
     PaymentResponse:
       type: object
       properties:
@@ -1476,15 +1542,21 @@ components:
         status:
           type: string
           enum: [pending, paid, failed, refunded]
-        transactionId:
+        method:
           type: string
           nullable: true
+          enum: [cash, tap, apple_pay, card, google_pay]
         provider:
+          type: string
+          nullable: true
+        transactionId:
           type: string
           nullable: true
         createdAt:
           type: string
-      required: [id, jobId, amount, currency, status, createdAt]
+        updatedAt:
+          type: string
+      required: [id, jobId, amount, currency, status, createdAt, updatedAt]
 
     ConversationResponse:
       type: object

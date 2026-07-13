@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { PaymentResponseMethod } from './paymentResponseMethod';
 import type { PaymentResponseStatus } from './paymentResponseStatus';
 
 export interface PaymentResponse {
@@ -13,7 +14,9 @@ export interface PaymentResponse {
   amount: number;
   currency: string;
   status: PaymentResponseStatus;
-  transactionId?: string | null;
+  method?: PaymentResponseMethod;
   provider?: string | null;
+  transactionId?: string | null;
   createdAt: string;
+  updatedAt: string;
 }
