@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { db, chatConversations, chatMessages, businesses, jobs, serviceRequests, users } from "@workspace/db";
+import { db, chatConversations, chatMessages, businesses, jobs, offers, serviceRequests, users } from "@workspace/db";
 import { eq, and, isNull } from "drizzle-orm";
 import { requireAuth } from "../middleware/requireAuth";
 import { createNotification } from "../lib/notifications";
@@ -52,6 +52,21 @@ async function getOrCreateConversation(jobId: number, customerId: number, busine
   const [created] = await db
     .insert(chatConversations)
     .values({ jobId, customerId, businessId })
+    .returning();
+  return created!;
+}
+
+async function getOrCreateOfferConversation(offerId: number, requestId: number, customerId: number, businessId: number) {
+  const existing = await db
+    .select()
+    .from(chatConversations)
+    .where(eq(chatConversations.offerId, offerId))
+    .limit(1);
+  if (existing.length > 0) return existing[0]!;
+
+  const [created] = await db
+    .insert(chatConversations)
+    .values({ offerId, requestId, customerId, businessId })
     .returning();
   return created!;
 }
@@ -116,10 +131,13 @@ router.get("/conversations", requireAuth, async (req, res) => {
           (m) => !m.readAt && m.senderId !== req.user!.id
         ).length;
 
-        const [jobRow] = await db.select().from(jobs).where(eq(jobs.id, conv.jobId)).limit(1);
-        const [requestRow] = jobRow
-          ? await db.select().from(serviceRequests).where(eq(serviceRequests.id, jobRow.requestId)).limit(1)
-          : [null];
+        const [jobRow] = conv.jobId
+          ? await db.select().from(jobs).where(eq(jobs.id, conv.jobId)).limit(1)
+          : [];
+        const resolvedRequestId = jobRow?.requestId ?? conv.requestId ?? null;
+        const [requestRow] = resolvedRequestId
+          ? await db.select().from(serviceRequests).where(eq(serviceRequests.id, resolvedRequestId)).limit(1)
+          : [];
         const [bizRow] = await db.select().from(businesses).where(eq(businesses.id, conv.businessId)).limit(1);
         const [customerRow] = await db.select().from(users).where(eq(users.id, conv.customerId)).limit(1);
 
@@ -134,7 +152,9 @@ router.get("/conversations", requireAuth, async (req, res) => {
 
         return {
           id: conv.id.toString(),
-          jobId: conv.jobId.toString(),
+          jobId: conv.jobId?.toString() ?? null,
+          offerId: conv.offerId?.toString() ?? null,
+          requestId: conv.requestId?.toString() ?? null,
           otherPartyId: isCustomer ? conv.businessId.toString() : conv.customerId.toString(),
           otherPartyName: otherName,
           otherPartyInitials: initials,
@@ -281,6 +301,144 @@ router.post("/jobs/:jobId/messages", requireAuth, async (req, res) => {
   } catch (err) {
     req.log.error({ err }, "Failed to send message");
     res.status(500).json({ error: "Failed to send message" });
+  }
+});
+
+// ── Pre-acceptance offer-based chat ────────────────────────────────────────
+
+router.get("/offers/:offerId/messages", requireAuth, async (req, res) => {
+  const offerId = parseInt(req.params["offerId"] as string, 10);
+  if (isNaN(offerId)) {
+    res.status(400).json({ error: "Invalid offer ID" });
+    return;
+  }
+
+  try {
+    const [offer] = await db.select().from(offers).where(eq(offers.id, offerId)).limit(1);
+    if (!offer) {
+      res.status(404).json({ error: "Offer not found" });
+      return;
+    }
+
+    const [request] = await db.select().from(serviceRequests).where(eq(serviceRequests.id, offer.requestId)).limit(1);
+    if (!request) {
+      res.status(404).json({ error: "Request not found" });
+      return;
+    }
+
+    const { businessId } = await resolveUserContext(req.user!.id, req.user!.role);
+
+    const isCustomer = req.user!.role === "customer" && request.customerId === req.user!.id;
+    const isBusiness = req.user!.role === "business" && businessId !== null && offer.businessId === businessId;
+
+    if (!isCustomer && !isBusiness) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    const conv = await getOrCreateOfferConversation(offerId, offer.requestId, request.customerId, offer.businessId);
+
+    await db
+      .update(chatMessages)
+      .set({ readAt: new Date() })
+      .where(
+        and(
+          eq(chatMessages.conversationId, conv.id),
+          isNull(chatMessages.readAt),
+          eq(chatMessages.senderRole, req.user!.role === "customer" ? "business" : "customer")
+        )
+      );
+
+    const msgs = await db
+      .select()
+      .from(chatMessages)
+      .where(eq(chatMessages.conversationId, conv.id));
+
+    res.json(msgs.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map(formatMessage));
+  } catch (err) {
+    req.log.error({ err }, "Failed to fetch offer messages");
+    res.status(500).json({ error: "Failed to fetch offer messages" });
+  }
+});
+
+router.post("/offers/:offerId/messages", requireAuth, async (req, res) => {
+  const offerId = parseInt(req.params["offerId"] as string, 10);
+  if (isNaN(offerId)) {
+    res.status(400).json({ error: "Invalid offer ID" });
+    return;
+  }
+
+  const parsed = SendMessageSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid message", details: parsed.error.issues });
+    return;
+  }
+
+  try {
+    const [offer] = await db.select().from(offers).where(eq(offers.id, offerId)).limit(1);
+    if (!offer) {
+      res.status(404).json({ error: "Offer not found" });
+      return;
+    }
+
+    const [request] = await db.select().from(serviceRequests).where(eq(serviceRequests.id, offer.requestId)).limit(1);
+    if (!request) {
+      res.status(404).json({ error: "Request not found" });
+      return;
+    }
+
+    const { businessId } = await resolveUserContext(req.user!.id, req.user!.role);
+    const isCustomer = req.user!.role === "customer" && request.customerId === req.user!.id;
+    const isBusiness = req.user!.role === "business" && businessId !== null && offer.businessId === businessId;
+
+    if (!isCustomer && !isBusiness) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    const conv = await getOrCreateOfferConversation(offerId, offer.requestId, request.customerId, offer.businessId);
+
+    const { type, body, imageUrl, location } = parsed.data;
+
+    const [inserted] = await db
+      .insert(chatMessages)
+      .values({
+        conversationId: conv.id,
+        senderId: req.user!.id,
+        senderRole: req.user!.role as "customer" | "business",
+        type,
+        body: body ?? null,
+        imageUrl: imageUrl ?? null,
+        locationLat: location ? location.latitude.toString() : null,
+        locationLng: location ? location.longitude.toString() : null,
+        locationLabel: location?.label ?? null,
+      })
+      .returning();
+
+    const [senderInfo] = await db.select().from(users).where(eq(users.id, req.user!.id)).limit(1);
+    const senderName = senderInfo?.name ?? (isCustomer ? "Customer" : "Provider");
+
+    const notifBody =
+      type === "image" ? `${senderName} sent you a photo.`
+      : type === "location" ? `${senderName} shared a location.`
+      : (body ?? "").slice(0, 100);
+
+    const notifTitle = `New message from ${senderName}`;
+    const notifData = { offerId: offerId.toString(), conversationId: conv.id.toString() };
+
+    if (isCustomer) {
+      const [bizRow] = await db.select().from(businesses).where(eq(businesses.id, offer.businessId)).limit(1);
+      if (bizRow) {
+        await createNotification(bizRow.ownerId, "new_message", notifTitle, notifBody, notifData);
+      }
+    } else {
+      await createNotification(request.customerId, "new_message", notifTitle, notifBody, notifData);
+    }
+
+    res.status(201).json(formatMessage(inserted!));
+  } catch (err) {
+    req.log.error({ err }, "Failed to send offer message");
+    res.status(500).json({ error: "Failed to send offer message" });
   }
 });
 

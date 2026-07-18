@@ -25,6 +25,7 @@ import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { AccountModeProvider, useAccountMode } from "@/context/AccountModeContext";
 import { I18nProvider } from "@/context/I18nContext";
 import { ONBOARDING_KEY } from "@/app/onboarding";
+import { LANG_SELECTED_KEY } from "@/app/language-select";
 import { LocationIntroModal } from "@/components/LocationIntroModal";
 
 if (process.env.EXPO_PUBLIC_DOMAIN) {
@@ -105,17 +106,19 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function RootLayoutNav({ onboarded }: { onboarded: boolean }) {
+function RootLayoutNav({ onboarded, langSelected }: { onboarded: boolean; langSelected: boolean }) {
   const { user, isLoading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
     if (isLoading) return;
     if (user) return;
-    if (!onboarded) {
+    if (!langSelected) {
+      router.replace("/language-select" as any);
+    } else if (!onboarded) {
       router.replace("/onboarding");
     }
-  }, [onboarded, user, isLoading]);
+  }, [onboarded, langSelected, user, isLoading]);
 
   return (
     <>
@@ -125,6 +128,9 @@ function RootLayoutNav({ onboarded }: { onboarded: boolean }) {
         <Stack.Screen name="auth/login" options={{ headerShown: false, animation: "fade" }} />
         <Stack.Screen name="auth/register" options={{ headerShown: false, animation: "fade" }} />
         <Stack.Screen name="auth/forgot-password" options={{ headerShown: false, animation: "slide_from_right" }} />
+
+        {/* Language selection (first launch) */}
+        <Stack.Screen name="language-select" options={{ headerShown: false, animation: "fade" }} />
 
         {/* App intro onboarding */}
         <Stack.Screen name="onboarding" options={{ headerShown: false, animation: "fade" }} />
@@ -177,25 +183,31 @@ export default function RootLayout() {
     Inter_700Bold,
   });
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
+  const [langSelected, setLangSelected] = useState<boolean | null>(null);
 
   useEffect(() => {
     (async () => {
       try {
-        const val = await AsyncStorage.getItem(ONBOARDING_KEY);
-        setOnboarded(val === "true");
+        const [onboardVal, langVal] = await Promise.all([
+          AsyncStorage.getItem(ONBOARDING_KEY),
+          AsyncStorage.getItem(LANG_SELECTED_KEY),
+        ]);
+        setOnboarded(onboardVal === "true");
+        setLangSelected(langVal === "true");
       } catch {
         setOnboarded(true);
+        setLangSelected(true);
       }
     })();
   }, []);
 
   useEffect(() => {
-    if ((fontsLoaded || fontError) && onboarded !== null) {
-      SplashScreen.hideAsync();
+    if ((fontsLoaded || fontError) && onboarded !== null && langSelected !== null) {
+      void SplashScreen.hideAsync();
     }
-  }, [fontsLoaded, fontError, onboarded]);
+  }, [fontsLoaded, fontError, onboarded, langSelected]);
 
-  if ((!fontsLoaded && !fontError) || onboarded === null) return null;
+  if ((!fontsLoaded && !fontError) || onboarded === null || langSelected === null) return null;
 
   return (
     <SafeAreaProvider>
@@ -212,7 +224,7 @@ export default function RootLayout() {
                         <GestureHandlerRootView style={{ flex: 1 }}>
                           <KeyboardProvider>
                             <AuthGate>
-                              <RootLayoutNav onboarded={onboarded ?? false} />
+                              <RootLayoutNav onboarded={onboarded ?? false} langSelected={langSelected ?? false} />
                             </AuthGate>
                           </KeyboardProvider>
                         </GestureHandlerRootView>

@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useBusiness } from "@/context/BusinessContext";
+import { useAccountMode } from "@/context/AccountModeContext";
 import BusinessBottomNav from "@/components/business/BusinessBottomNav";
 import { useI18n } from "@/context/I18nContext";
 
@@ -34,6 +35,7 @@ export default function BusinessProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { business, updateBusiness } = useBusiness();
+  const { setAccountMode } = useAccountMode();
   const { t } = useI18n();
 
   const [name, setName] = useState(business?.name ?? "");
@@ -323,7 +325,7 @@ export default function BusinessProfileScreen() {
                   t.business.switchConfirm,
                   [
                     { text: t.common.cancel, style: "cancel" },
-                    { text: t.business.switchBtn, onPress: () => router.replace("/" as any) },
+                    { text: t.business.switchBtn, onPress: async () => { await setAccountMode("customer"); router.replace("/" as any); } },
                   ]
                 );
               }}

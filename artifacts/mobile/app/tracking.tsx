@@ -207,11 +207,10 @@ export default function TrackingScreen() {
           </View>
         )}
 
-        {/* Map */}
+        {/* Location */}
         <MapPlaceholder
-          height={200}
-          showRoute
           label={`${providerName} is on the way`}
+          address={providerName !== "Provider" ? providerName : undefined}
         />
 
         {/* Status timeline */}

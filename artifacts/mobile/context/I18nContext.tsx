@@ -26,7 +26,7 @@ function getDeviceLanguage(): Language {
     }
   } catch {}
   const code = lang.split(/[-_]/)[0].toLowerCase();
-  const supported: Language[] = ["en", "ar", "es", "fr"];
+  const supported: Language[] = ["en", "ar", "es", "fr", "ur", "zh", "hi"];
   return supported.includes(code as Language) ? (code as Language) : "en";
 }
 
@@ -89,7 +89,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       try {
         const stored = await AsyncStorage.getItem(I18N_KEY);
-        const supported: Language[] = ["en", "ar", "es", "fr"];
+        const supported: Language[] = ["en", "ar", "es", "fr", "ur", "zh", "hi"];
         if (stored && supported.includes(stored as Language)) {
           setLang(stored as Language);
           I18nManager.allowRTL(true);

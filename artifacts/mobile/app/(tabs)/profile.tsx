@@ -17,6 +17,7 @@ import { useTorchy } from "@/context/TorchyContext";
 import { useProfile } from "@/context/ProfileContext";
 import { useAuth } from "@/context/AuthContext";
 import { useI18n } from "@/context/I18nContext";
+import { LANGUAGE_LABELS } from "@/i18n";
 import { useBusiness } from "@/context/BusinessContext";
 import { useAccountMode } from "@/context/AccountModeContext";
 import Logo from "@/components/common/Logo";
@@ -113,7 +114,7 @@ export default function ProfileScreen() {
       : null;
 
   const notifLabel = settings.notificationsEnabled ? t.settings.on : t.settings.off;
-  const langLabel = t.settings.language_names[settings.language] ?? settings.language;
+  const langLabel = LANGUAGE_LABELS[settings.language]?.native ?? settings.language;
   const themeLabel =
     settings.themePreference === "system"
       ? t.settings.system

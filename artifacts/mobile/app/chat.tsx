@@ -168,10 +168,17 @@ function MessageBubble({
 }
 
 export default function ChatScreen() {
-  const { jobId, otherPartyName } = useLocalSearchParams<{
-    jobId: string;
+  const { jobId, offerId, otherPartyName } = useLocalSearchParams<{
+    jobId?: string;
+    offerId?: string;
     otherPartyName?: string;
   }>();
+
+  const messagesEndpoint = jobId
+    ? `/jobs/${jobId}/messages`
+    : offerId
+    ? `/offers/${offerId}/messages`
+    : null;
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user, accessToken } = useAuth();
@@ -194,16 +201,16 @@ export default function ChatScreen() {
   accessTokenRef.current = accessToken;
 
   const fetchMessages = useCallback(async (token: string) => {
-    if (!jobId) return;
+    if (!messagesEndpoint) return;
     const api = buildApiClient(token);
     try {
-      const data = await api.get<ChatMessage[]>(`/jobs/${jobId}/messages`);
+      const data = await api.get<ChatMessage[]>(messagesEndpoint);
       setMessages(data);
     } catch (_) {}
-  }, [jobId]);
+  }, [messagesEndpoint]);
 
   useEffect(() => {
-    if (!accessToken || !jobId) return;
+    if (!accessToken || !messagesEndpoint) return;
     setIsLoading(true);
     fetchMessages(accessToken).finally(() => setIsLoading(false));
 
@@ -221,13 +228,13 @@ export default function ChatScreen() {
 
   const sendMessage = useCallback(async () => {
     const text = inputText.trim();
-    if (!text || !accessToken || !jobId || isSending) return;
+    if (!text || !accessToken || !messagesEndpoint || isSending) return;
 
     setIsSending(true);
     setInputText("");
     const api = buildApiClient(accessToken);
     try {
-      const sent = await api.post<ChatMessage>(`/jobs/${jobId}/messages`, { type: "text", body: text });
+      const sent = await api.post<ChatMessage>(messagesEndpoint, { type: "text", body: text });
       setMessages((prev) => [...prev, sent]);
       setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
     } catch (_) {
@@ -313,7 +320,7 @@ export default function ChatScreen() {
   }
 
   async function doUploadAndSend() {
-    if (!pendingImage || !accessToken || !jobId) return;
+    if (!pendingImage || !accessToken || !messagesEndpoint) return;
     setIsUploading(true);
     setUploadFailed(false);
     try {
@@ -325,7 +332,7 @@ export default function ChatScreen() {
         name: pendingImage.fileName ?? "photo.jpg",
       } as any);
       const { url } = await api.uploadFile<{ url: string }>("/upload", formData);
-      const sent = await api.post<ChatMessage>(`/jobs/${jobId}/messages`, {
+      const sent = await api.post<ChatMessage>(messagesEndpoint, {
         type: "image",
         imageUrl: url,
       });
@@ -340,10 +347,10 @@ export default function ChatScreen() {
   }
 
   async function doSendLocation() {
-    if (!pendingLocation || !accessToken || !jobId) return;
+    if (!pendingLocation || !accessToken || !messagesEndpoint) return;
     try {
       const api = buildApiClient(accessToken);
-      const sent = await api.post<ChatMessage>(`/jobs/${jobId}/messages`, {
+      const sent = await api.post<ChatMessage>(messagesEndpoint, {
         type: "location",
         location: {
           latitude: pendingLocation.latitude,
@@ -380,7 +387,7 @@ export default function ChatScreen() {
             </View>
             <View>
               <Text style={styles.headerName}>{title}</Text>
-              <Text style={styles.headerSub}>Job #{jobId}</Text>
+              <Text style={styles.headerSub}>{jobId ? `Job #${jobId}` : offerId ? `Offer #${offerId}` : "Chat"}</Text>
             </View>
           </View>
           <View style={{ width: 36 }} />

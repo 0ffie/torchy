@@ -9,6 +9,7 @@ import React, {
 } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { buildApiClient } from "@/lib/api";
+import type { Language } from "@/i18n";
 
 export interface UserProfile {
   firstName: string;
@@ -20,7 +21,7 @@ export interface UserProfile {
 }
 
 export interface AppSettings {
-  language: "en" | "ar" | "es" | "fr";
+  language: Language;
   notificationsEnabled: boolean;
   newOffersEnabled: boolean;
   providerMessagesEnabled: boolean;

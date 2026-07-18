@@ -36,6 +36,9 @@ const WHISPER_LANG: Record<Language, string> = {
   ar: "ar",
   es: "es",
   fr: "fr",
+  ur: "ur",
+  zh: "zh",
+  hi: "hi",
 };
 
 const MAX_RECORDING_MS = 60_000;

@@ -1,0 +1,950 @@
+Perform a focused production bug-fix and feature-completion pass for Torchy.
+
+Do not redesign the app. Keep the current Torchy branding, dark business dashboard, light customer interface, orange accents, typography, cards, and navigation.
+
+Do not add mock data, sample earnings, fake messages, fake locations, or hardcoded business requests.
+
+The objective is to fix:
+
+1. First-launch language selection and add more languages.
+2. Real map and location display for both customers and businesses.
+3. Broken back navigation in business creation.
+4. Missing pre-acceptance messages.
+5. Earnings being counted before job completion.
+6. Broken switching from business mode to customer mode.
+7. Business dashboard earnings not matching real completed-job earnings.
+
+==================================================
+1. ADD FIRST-LAUNCH LANGUAGE SELECTION
+==================================================
+
+The first time a user opens Torchy, before onboarding or authentication, show a language-selection screen.
+
+Supported languages must include:
+
+- English
+- العربية
+- Español
+- Français
+- اردو
+- 中文
+- Hindi
+
+Use proper native language names.
+
+Suggested list:
+
+- English
+- العربية
+- Español
+- Français
+- اردو
+- 中文
+- हिन्दी
+
+Requirements:
+
+- Detect the device language on first launch.
+- Preselect the closest supported language.
+- Let the user manually choose a different language.
+- Save the selected language locally for guests.
+- Save it to the authenticated user’s settings after login.
+- Do not show the language screen again after the user confirms.
+- The language must persist after app restart.
+- The user must still be able to change it later from Profile → Language.
+
+Create a field such as:
+
+```ts
+type SupportedLanguage =
+  | 'en'
+  | 'ar'
+  | 'es'
+  | 'fr'
+  | 'ur'
+  | 'zh'
+  | 'hi';
+
+Use a proper localization system.
+
+Do not hardcode translated strings directly inside components.
+
+Use translation files such as:
+
+src/i18n/
+  index.ts
+  translations/
+    en.ts
+    ar.ts
+    es.ts
+    fr.ts
+    ur.ts
+    zh.ts
+    hi.ts
+
+Translate all visible user-facing interface text.
+
+This includes:
+
+Onboarding
+Authentication
+Home
+Requests
+Offers
+Jobs
+Messages
+Notifications
+Profile
+Business creation
+Business dashboard
+Earnings
+Empty states
+Errors
+Permission dialogs
+Chat
+Job tracking
+Buttons
+Form validation
+==================================================
+2. RTL SUPPORT
+
+Arabic and Urdu must use proper right-to-left layout.
+
+When Arabic or Urdu is selected:
+
+Align text correctly.
+Mirror back arrows and directional icons.
+Preserve correct display for phone numbers, currency, emails, and URLs.
+Keep the center plus button centered.
+Prevent cards and tabs from overflowing.
+Ensure forms remain usable.
+Ensure the business dashboard remains visually consistent.
+
+When switching back to English, Spanish, French, Chinese, or Hindi, restore left-to-right layout.
+
+Do not create an infinite app reload loop when applying RTL.
+
+==================================================
+3. ADD A REAL MAP AND LOCATION SYSTEM
+
+Current problem:
+
+On the Job in Progress screen, the map area says:
+
+“Map view not available”
+
+Businesses cannot see the customer’s real service location, and customers cannot properly see the provider’s location or service destination.
+
+Replace the placeholder with a real map implementation.
+
+Use the location and map solution that matches the current Expo SDK and project architecture.
+
+If the app uses Expo:
+
+Use expo-location for location permissions and coordinates.
+Use a supported map implementation such as react-native-maps.
+If the selected map package requires a development build, configure it correctly for iOS and Android.
+Do not pretend the map works in Expo Go if the native module is unavailable.
+==================================================
+4. REQUEST LOCATION PERMISSION
+
+On first use, during onboarding, show a clear location explanation:
+
+Title:
+“Allow location access”
+
+Description:
+“Torchy uses your location to connect you with nearby businesses, calculate distance, and help providers reach the service address.”
+
+Buttons:
+
+Allow Location
+Choose Manually
+Not Now
+
+When permission is granted:
+
+Retrieve the real device coordinates.
+Reverse geocode the location when possible.
+Save latitude, longitude, city, region, country, and formatted address.
+Do not hardcode Doha, Al Rayyan, Qatar, or any other location.
+
+Use a model such as:
+
+interface ServiceLocation {
+  latitude: number;
+  longitude: number;
+  formattedAddress?: string;
+  label?: string;
+  city?: string;
+  region?: string;
+  country?: string;
+  source: 'device' | 'manual' | 'saved_address' | 'chat_share';
+  visibility: 'approximate' | 'exact';
+}
+==================================================
+5. ATTACH LOCATION TO EVERY REQUEST
+
+Every customer request must have a service location unless the service is explicitly remote.
+
+When creating a request:
+
+Ask the customer to confirm the service location.
+Allow:
+Current Location
+Saved Address
+Manual Pin
+Manual Address
+Store the selected location in the request.
+Do not use the customer profile city alone as a substitute for exact coordinates.
+
+Use:
+
+request.serviceLocation
+
+When an offer is accepted:
+
+job.serviceLocation = request.serviceLocation;
+
+The accepted job must always preserve the correct service location.
+
+==================================================
+6. MAP PRIVACY RULES
+
+Before offer acceptance:
+
+Businesses may see only approximate area information if privacy protection is enabled.
+Do not expose the customer’s exact home coordinates to unrelated businesses.
+
+After offer acceptance:
+
+The accepted provider may see the full service location needed to complete the job.
+The customer may see the provider’s live or updated route status only if the provider explicitly shares or enables it.
+
+Do not continuously track either user without explicit consent.
+
+==================================================
+7. JOB IN PROGRESS MAP
+
+On the Job in Progress screen:
+
+Replace the blank map card.
+Show the actual service address.
+Show a map marker.
+Add an “Open in Maps” button.
+Add a “Share Location” action in chat.
+Display meaningful fallback content if native maps are unavailable.
+
+Fallback must show:
+
+Readable address
+Area name
+Distance if available
+“Open in Apple Maps” or “Open in Google Maps”
+
+Do not only show:
+
+“Map view not available.”
+
+==================================================
+8. PROVIDER LOCATION / STATUS
+
+When a provider changes the job status to:
+
+Provider on the way
+Provider arrived
+Work started
+Job completed
+
+Save the timestamp and update the customer’s screen in real time.
+
+For “Provider on the way”:
+
+Allow the provider to optionally share current location.
+Do not automatically start background tracking.
+If the provider shares location, show it on the customer map.
+If no live provider location exists, show the destination and status without fake movement.
+==================================================
+9. ADD LOCATION SHARING TO CHAT
+
+Inside every valid customer-business conversation, add an attachment button with:
+
+Send Photo
+Send Current Location
+Send Service Location
+Cancel
+
+For location messages:
+
+interface LocationMessage {
+  latitude: number;
+  longitude: number;
+  formattedAddress?: string;
+  label?: string;
+}
+
+Show a confirmation before sending:
+
+“You are about to share this location with {recipientName}.”
+
+Display the received location as a clickable card with:
+
+Address
+Map preview
+Open in Maps button
+
+Do not expose coordinates in push-notification text.
+
+==================================================
+10. FIX BUSINESS CREATION BACK BUTTON
+
+Current problem:
+
+On the Create Business screen, pressing the back arrow produces:
+
+“The action ‘GO_BACK’ was not handled...”
+
+Fix this navigation bug.
+
+The back button must always work.
+
+Required behavior:
+
+If the user reached Create Business from Profile → Switch to Business Mode, pressing Back returns to the customer Profile screen.
+If the user is on step 2 or later of business creation, Back should return to the previous business setup step.
+If there is no navigation history, use an explicit fallback route.
+
+Do not rely only on:
+
+navigation.goBack();
+
+Use safe logic such as:
+
+if (router.canGoBack()) {
+  router.back();
+} else {
+  router.replace('/(tabs)/profile');
+}
+
+or the equivalent for the project’s navigation system.
+
+Prevent duplicate route stacks and broken modal navigation.
+
+Test the back button on every business setup step.
+
+==================================================
+11. FIX PRE-ACCEPTANCE CHAT
+
+Current problem:
+
+A customer can tap Chat before accepting an offer and send a message, but the business account does not see the conversation.
+
+Fix this completely.
+
+Chat must work:
+
+Before offer acceptance
+During offer discussion
+During an active job
+After job completion, unless the conversation is archived
+
+Do not require a job to exist before a conversation exists.
+
+Use one shared conversation record:
+
+interface Conversation {
+  id: string;
+  customerId: string;
+  businessOwnerId: string;
+  businessId: string;
+  requestId: string;
+  offerId?: string;
+  jobId?: string;
+  status:
+    | 'offer_discussion'
+    | 'active_job'
+    | 'completed'
+    | 'closed';
+  createdAt: string;
+  updatedAt: string;
+}
+
+When a customer taps Chat on an offer:
+
+Load the real offer.
+Load customer ID.
+Load business ID.
+Load business owner ID.
+Load request ID.
+Find the existing conversation for that exact offer and request.
+If none exists, create one.
+Open the same conversation for both users.
+
+Do not create two separate conversation records.
+
+==================================================
+12. FIX BUSINESS MESSAGES QUERY
+
+The business Messages screen must show all conversations where:
+
+conversation.businessOwnerId === currentUser.id
+
+Include:
+
+Pre-acceptance offer discussions
+Accepted jobs
+Active jobs
+Completed jobs
+
+Do not filter only by jobId.
+
+The customer Messages screen must show conversations where:
+
+conversation.customerId === currentUser.id
+
+Sort by:
+
+updatedAt DESC
+
+Show:
+
+Other party’s name
+Latest message
+Request context
+Timestamp
+Unread badge
+Offer or job status
+
+Only show “No conversations yet” when there are genuinely zero conversations.
+
+Do not show the empty state while loading.
+
+==================================================
+13. REAL-TIME CHAT DELIVERY
+
+Use the current backend’s real-time system.
+
+Examples:
+
+Supabase Realtime
+Firebase listeners
+WebSockets
+Server-sent events
+
+When a message is sent:
+
+Save it to the backend.
+Update the sender’s chat immediately.
+Update the recipient’s chat immediately.
+Update unread counts.
+Update the conversation preview.
+Send a push notification if allowed.
+
+Do not require app restart or manual refresh.
+
+Prevent duplicate messages.
+
+==================================================
+14. FIX EARNINGS ACCOUNTING
+
+Current problem:
+
+The Earnings screen counts money before the job is completed.
+
+That is incorrect.
+
+Money must not be counted as earned merely because:
+
+An offer was accepted
+A job was created
+A payment is pending
+The provider marked themselves en route
+The customer opened the payment screen
+
+Create clear financial states.
+
+Use:
+
+type JobStatus =
+  | 'accepted'
+  | 'provider_en_route'
+  | 'provider_arrived'
+  | 'work_started'
+  | 'completed'
+  | 'cancelled'
+  | 'disputed';
+
+type PaymentStatus =
+  | 'not_started'
+  | 'pending'
+  | 'authorized'
+  | 'paid'
+  | 'refunded'
+  | 'failed';
+
+type PayoutStatus =
+  | 'not_eligible'
+  | 'pending'
+  | 'available'
+  | 'paid_out'
+  | 'held';
+==================================================
+15. WHEN EARNINGS SHOULD COUNT
+
+A job may count toward business earnings only when:
+
+job.status === 'completed'
+
+and, for online payments:
+
+payment.status === 'paid'
+
+For cash on completion:
+
+Count the earning only after the job is marked completed.
+Mark payment method as cash.
+Use a separate confirmation state if needed.
+Do not count accepted but unfinished jobs.
+
+Recommended condition:
+
+const isEarned =
+  job.status === 'completed' &&
+  (
+    payment.method === 'cash' ||
+    payment.status === 'paid'
+  );
+
+Do not use offer.acceptedAt as the earnings date.
+
+Use:
+
+job.completedAt
+
+as the earnings date.
+
+==================================================
+16. PENDING PAYOUTS MUST BE ACCURATE
+
+Do not show unfinished jobs under Pending Payouts.
+
+Pending Payouts should include only:
+
+Completed jobs
+Valid payment amount
+Payment eligible for payout
+Payout not yet released
+
+For cash jobs, do not show them as platform payout pending unless Torchy actually processes the money.
+
+Create separate sections if needed:
+
+Completed Earnings
+Pending Online Payouts
+Cash Jobs Completed
+Refunded or Disputed
+
+Do not combine unrelated financial states.
+
+==================================================
+17. PREVENT DOUBLE-COUNTING
+
+Each completed job must contribute to earnings exactly once.
+
+Use the job ID or payment ID as a unique accounting reference.
+
+Do not create duplicate earning records after:
+
+Refresh
+App restart
+Repeated completion button press
+Webhook retry
+Payment callback retry
+
+Use idempotent backend logic.
+
+Example:
+
+unique(jobId, earningType)
+==================================================
+18. COMPLETION AUTHORIZATION
+
+Do not let either party silently generate earnings without proper completion logic.
+
+Recommended workflow:
+
+Provider marks work complete.
+Customer confirms completion.
+If needed, allow dispute or report issue.
+Final job status becomes completed.
+Payment status is checked.
+Earnings record is created once.
+Dashboard updates.
+
+At minimum, the backend must validate that the authenticated user belongs to the job.
+
+Do not trust only the mobile client.
+
+==================================================
+19. FIX SWITCH TO CUSTOMER MODE
+
+Current problem:
+
+Pressing “Switch to Customer Mode” returns the user to the business dashboard.
+
+Fix the state and routing.
+
+Use:
+
+type AccountMode = 'customer' | 'business';
+
+The switch handler must:
+
+async function switchToCustomerMode() {
+  setIsSwitchingMode(true);
+
+  await updateAccountMode('customer');
+
+  updateLocalAccountMode('customer');
+
+  await refreshUserSettings();
+
+  router.replace('/(tabs)/home');
+
+  setIsSwitchingMode(false);
+}
+
+Requirements:
+
+Persist customer mode.
+Update the global store immediately.
+Replace the route rather than pushing.
+Clear stale business navigation state.
+Open the customer Home screen.
+Do not redirect back to the business dashboard.
+Preserve the business profile.
+Preserve business history and earnings.
+==================================================
+20. FIX ROUTE GUARDS
+
+Inspect all route guards.
+
+Do not redirect to business mode merely because the user owns a business profile.
+
+Incorrect logic:
+
+if (businessProfile) {
+  redirect('/business/dashboard');
+}
+
+Correct logic:
+
+if (
+  accountMode === 'business' &&
+  businessProfile
+) {
+  redirect('/business/dashboard');
+} else {
+  redirect('/(tabs)/home');
+}
+
+Business profile existence and active account mode are separate.
+
+Prevent route guards from running while the account mode is being switched.
+
+Use a state such as:
+
+isSwitchingAccountMode
+==================================================
+21. FIX DASHBOARD EARNINGS
+
+Current problem:
+
+The Earnings screen shows real completed-job amounts, but the business Dashboard still shows:
+
+USD 0.00
+
+This is inconsistent.
+
+The Dashboard and Earnings screen must use the same source of truth.
+
+Do not calculate them separately from different fields.
+
+Create a shared earnings service or query.
+
+Example:
+
+interface EarningsSummary {
+  currency: string;
+  thisWeek: number;
+  lastWeek: number;
+  thisMonth: number;
+  completedJobsThisWeek: number;
+  pendingPayouts: number;
+  availableBalance: number;
+}
+
+Use the business owner’s selected or market currency.
+
+For Qatar:
+
+QAR
+
+Do not display USD unless the business account is actually configured for USD.
+
+==================================================
+22. WEEKLY DASHBOARD CALCULATION
+
+This week’s earnings must include only eligible completed jobs whose:
+
+completedAt
+
+falls within the current week.
+
+Use the same timezone consistently.
+
+For the user in Qatar, use the correct local timezone when grouping dates.
+
+Do not use:
+
+Request creation date
+Offer date
+Acceptance date
+Payment initiation date
+
+Use completion date.
+
+Example:
+
+const weeklyCompletedJobs = jobs.filter(job =>
+  job.status === 'completed' &&
+  isWithinCurrentWeek(job.completedAt)
+);
+
+Then sum only valid earning amounts.
+
+==================================================
+23. DASHBOARD REFRESH
+
+After a job is completed:
+
+Earnings screen updates.
+Dashboard earnings update.
+Completed job count updates.
+Pending payout amount updates if applicable.
+Graph updates.
+No app restart is required.
+
+Use real-time update, query invalidation, or refetch.
+
+Do not leave stale cached values.
+
+==================================================
+24. CURRENCY CONSISTENCY
+
+Use QAR consistently for Qatar accounts unless the business explicitly chooses another supported currency.
+
+Fix any screen showing:
+
+USD on Dashboard
+QAR on Earnings
+
+Both should use the same backend currency.
+
+Create:
+
+business.currency = 'QAR';
+
+or resolve it from country.
+
+Do not hardcode currency separately in each screen.
+
+==================================================
+25. FIX EMPTY REQUEST TEXT
+
+The Dashboard empty state currently says:
+
+“New customer requests matching your service categories will appear here.”
+
+Categories were removed from Torchy.
+
+Replace that wording with:
+
+“New customer requests matching your business description and service area will appear here.”
+
+Update this translation in every supported language.
+
+Do not reintroduce category-based matching.
+
+==================================================
+26. BACKEND DATA INTEGRITY
+
+Audit all relevant backend tables or collections:
+
+users
+user_settings
+businesses
+requests
+offers
+jobs
+conversations
+messages
+payments
+earnings
+payouts
+locations
+
+Ensure all relationships use stable IDs.
+
+Do not identify users only by display name.
+
+Add indexes where needed for:
+
+businessOwnerId
+customerId
+requestId
+offerId
+jobId
+conversationId
+completedAt
+
+Do not expose another user’s messages, phone number, or exact location.
+
+==================================================
+27. LOADING, ERROR, AND EMPTY STATES
+
+Every affected screen must have:
+
+Loading state
+Error state
+Real populated state
+Honest empty state
+
+Do not display zero or empty content before the backend query finishes.
+
+Examples:
+
+Dashboard should not briefly show QAR 0.00 while loading real earnings.
+Messages should not show “No conversations yet” while loading.
+Maps should not show unavailable before checking location permissions.
+Business setup should not crash on back navigation.
+==================================================
+28. TEST FIRST-LAUNCH LANGUAGE FLOW
+
+Test:
+
+Fresh install.
+Language screen appears.
+Choose Arabic.
+App uses Arabic and RTL.
+Restart app.
+Arabic remains selected.
+Change to Urdu.
+Urdu uses RTL.
+Change to Chinese.
+Chinese layout works.
+Change to Hindi.
+Hindi layout works.
+No raw translation keys appear.
+==================================================
+29. TEST MAP AND LOCATION FLOW
+
+Test:
+
+Customer creates a request.
+Location permission is requested.
+Customer selects current location.
+Coordinates save.
+Business sees approximate location before acceptance.
+Business sends offer.
+Customer accepts.
+Business sees exact service location.
+Job in Progress shows a real map.
+Open in Maps works.
+Customer shares location in chat.
+Provider receives the location card.
+No unrelated business can see the exact location.
+==================================================
+30. TEST BUSINESS BACK BUTTON
+
+Test:
+
+Open Switch to Business Mode.
+Open Create Business.
+Press Back from the first step.
+Customer Profile opens.
+Reopen Create Business.
+Move to a later step.
+Press Back.
+Previous step opens.
+No GO_BACK error appears.
+No broken route stack appears.
+==================================================
+31. TEST PRE-ACCEPTANCE CHAT
+
+Test:
+
+Business sends an offer.
+Customer taps Chat before accepting.
+Customer sends a message.
+Business Messages screen shows the conversation immediately.
+Business replies.
+Customer receives the reply immediately.
+Unread badges update.
+After acceptance, the same conversation links to the job.
+No duplicate chat is created.
+==================================================
+32. TEST EARNINGS
+
+Test:
+
+Business sends an offer for QAR 150.
+Customer accepts.
+Earnings remain unchanged.
+Provider marks en route.
+Earnings remain unchanged.
+Provider arrives.
+Earnings remain unchanged.
+Work starts.
+Earnings remain unchanged.
+Job is completed and confirmed.
+QAR 150 is added exactly once.
+Dashboard updates.
+Earnings screen updates.
+Refresh does not duplicate the amount.
+Restart does not duplicate the amount.
+A cancelled job adds nothing.
+A refunded job is removed or shown correctly.
+Dashboard and Earnings screen show the same total.
+==================================================
+33. TEST CUSTOMER MODE SWITCH
+
+Test:
+
+Start in business mode.
+Tap Switch to Customer Mode.
+Customer Home opens.
+App does not return to Dashboard.
+Restart the app.
+Customer mode remains active.
+Switch back to business mode.
+Dashboard opens.
+Business profile and earnings remain intact.
+==================================================
+FINAL ACCEPTANCE REQUIREMENTS
+
+The task is complete only when:
+
+First-launch language selection works.
+English, Arabic, Spanish, French, Urdu, Chinese, and Hindi are supported.
+Arabic and Urdu use proper RTL.
+Real service locations are saved and displayed.
+The Job in Progress screen shows a usable map or proper map fallback.
+Business creation Back works without GO_BACK errors.
+Pre-acceptance customer messages appear for the business.
+Earnings are not counted before job completion.
+Completed jobs are counted exactly once.
+Switch to Customer Mode opens and stays on customer Home.
+Dashboard earnings and Earnings screen use the same real totals.
+Currency is consistent.
+No hardcoded or fake data is introduced.

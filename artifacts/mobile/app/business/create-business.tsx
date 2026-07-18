@@ -101,7 +101,13 @@ export default function CreateBusinessScreen() {
       <View style={[styles.container, { paddingTop: insets.top }]}>
         {/* Header */}
         <View style={styles.header}>
-          <Pressable style={styles.backBtn} onPress={() => router.back()}>
+          <Pressable style={styles.backBtn} onPress={() => {
+            if (step > 0) { setStep(s => s - 1); return; }
+            if (router.canGoBack()) { router.back(); } else {
+              void setAccountMode("customer");
+              router.replace("/(tabs)/profile" as any);
+            }
+          }}>
             <Feather name={isRTL ? "arrow-right" : "arrow-left"} size={20} color={DARK.text} />
           </Pressable>
           <Text style={styles.headerTitle}>{t.business.createTitle}</Text>

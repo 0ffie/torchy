@@ -3,11 +3,15 @@ import { createInsertSchema } from "drizzle-zod";
 
 import { businesses } from "./businesses";
 import { jobs } from "./jobs";
+import { offers } from "./offers";
+import { serviceRequests } from "./service_requests";
 import { users } from "./users";
 
 export const chatConversations = pgTable("chat_conversations", {
   id: serial("id").primaryKey(),
-  jobId: integer("job_id").notNull().references(() => jobs.id, { onDelete: "cascade" }).unique(),
+  jobId: integer("job_id").references(() => jobs.id, { onDelete: "cascade" }),
+  offerId: integer("offer_id").references(() => offers.id, { onDelete: "cascade" }),
+  requestId: integer("request_id").references(() => serviceRequests.id, { onDelete: "cascade" }),
   customerId: integer("customer_id").notNull().references(() => users.id),
   businessId: integer("business_id").notNull().references(() => businesses.id),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

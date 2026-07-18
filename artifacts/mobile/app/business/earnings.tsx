@@ -97,8 +97,8 @@ export default function EarningsScreen() {
   );
 
   const totalEarnings = useMemo(
-    () => earnings.reduce((s, e) => s + e.amount, 0),
-    [earnings]
+    () => paidEarnings.reduce((s, e) => s + e.amount, 0),
+    [paidEarnings]
   );
 
   const pendingTotal = pendingEarnings.reduce((s, e) => s + e.amount, 0);

@@ -75,19 +75,10 @@ export default function OfferDetailsScreen() {
   };
 
   const handleChat = () => {
-    if (liveRequest && offerId && liveOffer) {
-      findOrCreateConversation({
-        requestId: liveRequest.id,
-        offerId,
-        providerName: liveOffer.businessName,
-        serviceType: liveRequest.serviceType,
-        isVerified: liveOffer.isVerified,
-      });
-    }
     router.push({
-      pathname: "/tracking",
-      params: { requestId, offerId, chatMode: "true" },
-    });
+      pathname: "/chat",
+      params: { offerId, otherPartyName: liveOffer?.businessName ?? "Provider" },
+    } as any);
   };
 
   // ── Error state: offer not found ──────────────────────────────────────────

@@ -9,10 +9,13 @@ import Colors from "@/constants/colors";
 import type { Language } from "@/i18n";
 
 const LANGUAGES: { code: Language; label: string; native: string; flag: string }[] = [
-  { code: "en", label: "English", native: "English", flag: "🇬🇧" },
-  { code: "ar", label: "Arabic", native: "العربية", flag: "🇸🇦" },
-  { code: "es", label: "Spanish", native: "Español", flag: "🇪🇸" },
-  { code: "fr", label: "French", native: "Français", flag: "🇫🇷" },
+  { code: "en", label: "English",  native: "English",  flag: "🇬🇧" },
+  { code: "ar", label: "Arabic",   native: "العربية",  flag: "🇸🇦" },
+  { code: "es", label: "Spanish",  native: "Español",  flag: "🇪🇸" },
+  { code: "fr", label: "French",   native: "Français", flag: "🇫🇷" },
+  { code: "ur", label: "Urdu",     native: "اردو",     flag: "🇵🇰" },
+  { code: "zh", label: "Chinese",  native: "中文",      flag: "🇨🇳" },
+  { code: "hi", label: "Hindi",    native: "हिन्दी",   flag: "🇮🇳" },
 ];
 
 export default function LanguageSettingsScreen() {
