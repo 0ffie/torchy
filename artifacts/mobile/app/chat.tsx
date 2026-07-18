@@ -198,11 +198,10 @@ export default function ChatScreen() {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadFailed, setUploadFailed] = useState(false);
   const [pendingLocation, setPendingLocation] = useState<PendingLocation | null>(null);
-  const [locationStatus, setLocationStatus] = useState<"idle" | "fetching" | "error">("idle");
-  const [locationErrorType, setLocationErrorType] = useState<
-    "permission_denied" | "services_disabled" | "unavailable" | null
-  >(null);
+  const [locationFetching, setLocationFetching] = useState(false);
   const cancelLocationRef = useRef(false);
+  const locationSubscriptionRef = useRef<Location.LocationSubscription | null>(null);
+  const isMountedRef = useRef(true);
   const [viewingImageUrl, setViewingImageUrl] = useState<string | null>(null);
 
   const flatListRef = useRef<FlatList>(null);
@@ -247,6 +246,15 @@ export default function ChatScreen() {
       if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
     };
   }, [accessToken, messagesEndpoint, fetchMessages]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      locationSubscriptionRef.current?.remove();
+      locationSubscriptionRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (messages.length > 0) {
@@ -318,9 +326,25 @@ export default function ChatScreen() {
     }
   }
 
-  async function reverseGeocode(coords: { latitude: number; longitude: number }): Promise<string | null> {
+  // Wraps any promise with a hard timeout that rejects with a named error code.
+  function withTimeout<T>(promise: Promise<T>, ms: number, code: string): Promise<T> {
+    return Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        const t = setTimeout(() => { clearTimeout(t); reject(new Error(code)); }, ms);
+      }),
+    ]);
+  }
+
+  // Reverse-geocode coords to a human label. Never throws — returns null on any failure.
+  async function tryReverseGeocode(coords: { latitude: number; longitude: number }): Promise<string | null> {
     try {
-      const [place] = await Location.reverseGeocodeAsync(coords);
+      const results = await withTimeout(
+        Location.reverseGeocodeAsync(coords),
+        8000,
+        "GEOCODE_TIMEOUT"
+      );
+      const place = results[0];
       if (place) {
         const parts = [place.name, place.street, place.city, place.region].filter(Boolean);
         if (parts.length > 0) return parts.slice(0, 2).join(", ");
@@ -329,132 +353,165 @@ export default function ChatScreen() {
     return null;
   }
 
+  // Tries watchPositionAsync as a last resort, resolves on first fix, rejects on timeout.
+  function getLocationViaWatch(timeoutMs: number): Promise<Location.LocationObject> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        locationSubscriptionRef.current?.remove();
+        locationSubscriptionRef.current = null;
+        reject(new Error("LOCATION_TIMEOUT"));
+      }, timeoutMs);
+
+      Location.watchPositionAsync(
+        { accuracy: Location.Accuracy.Balanced, timeInterval: 1000, distanceInterval: 0 },
+        (pos) => {
+          clearTimeout(timer);
+          locationSubscriptionRef.current?.remove();
+          locationSubscriptionRef.current = null;
+          resolve(pos);
+        }
+      )
+        .then((sub) => { locationSubscriptionRef.current = sub; })
+        .catch((err) => { clearTimeout(timer); reject(err); });
+    });
+  }
+
   async function handleChooseLocation() {
     setShowAttachSheet(false);
     cancelLocationRef.current = false;
-    setLocationStatus("fetching");
-    setLocationErrorType(null);
+    setLocationFetching(true);
+
+    let coords: { latitude: number; longitude: number } | null = null;
+    let isApproximate = false;
 
     try {
-      // 1. Check device location services
-      const servicesEnabled = await Location.hasServicesEnabledAsync();
+      // ── 1. Location services check ───────────────────────────────────────
+      const servicesEnabled = await withTimeout(
+        Location.hasServicesEnabledAsync(), 5000, "SERVICES_CHECK_TIMEOUT"
+      );
       if (!servicesEnabled) {
-        Alert.alert(
-          "Location services are off",
-          "Turn on Location Services in your device settings to share your location.",
-          [
-            { text: "Cancel", style: "cancel" },
-            { text: "Open Settings", onPress: () => Linking.openSettings() },
-          ]
-        );
-        setLocationStatus("error");
-        setLocationErrorType("services_disabled");
-        return;
-      }
-      if (cancelLocationRef.current) { setLocationStatus("idle"); return; }
-
-      // 2. Check permission, request if not yet granted
-      let perm = await Location.getForegroundPermissionsAsync();
-      if (perm.status !== "granted") {
-        perm = await Location.requestForegroundPermissionsAsync();
-      }
-      if (perm.status !== "granted") {
-        Alert.alert(
-          "Location permission needed",
-          "Allow Torchy to access your location so you can share it in chat.",
-          [
-            { text: "Cancel", style: "cancel" },
-            { text: "Open Settings", onPress: () => Linking.openSettings() },
-          ]
-        );
-        setLocationStatus("error");
-        setLocationErrorType("permission_denied");
-        return;
-      }
-      if (cancelLocationRef.current) { setLocationStatus("idle"); return; }
-
-      // 3. Fast path: recent cached location (within 2 min, within 1 km)
-      let gotLocation = false;
-      const lastKnown = await Location.getLastKnownPositionAsync({
-        maxAge: 120_000,
-        requiredAccuracy: 1000,
-      });
-      if (lastKnown && !cancelLocationRef.current) {
-        const label = (await reverseGeocode(lastKnown.coords)) ?? "Shared location";
-        if (!cancelLocationRef.current) {
-          setPendingLocation({
-            latitude: lastKnown.coords.latitude,
-            longitude: lastKnown.coords.longitude,
-            label,
-          });
-          setLocationStatus("idle");
-          gotLocation = true;
+        if (isMountedRef.current && !cancelLocationRef.current) {
+          Alert.alert(
+            "Location services are off",
+            "Turn on Location Services in your device settings to share your location.",
+            [
+              { text: "Cancel", style: "cancel" },
+              { text: "Open Settings", onPress: () => Linking.openSettings() },
+            ]
+          );
         }
+        return;
       }
-      if (cancelLocationRef.current) { setLocationStatus("idle"); return; }
+      if (cancelLocationRef.current) return;
 
-      // 4. Fresh balanced-accuracy fix — updates the confirmation if already shown
+      // ── 2. Permission check / request ────────────────────────────────────
+      let perm = await withTimeout(
+        Location.getForegroundPermissionsAsync(), 5000, "PERMISSION_CHECK_TIMEOUT"
+      );
+      if (perm.status !== "granted") {
+        perm = await withTimeout(
+          Location.requestForegroundPermissionsAsync(), 30000, "PERMISSION_REQUEST_TIMEOUT"
+        );
+      }
+      if (perm.status !== "granted") {
+        if (isMountedRef.current && !cancelLocationRef.current) {
+          Alert.alert(
+            "Location permission needed",
+            "Allow Torchy to access your location so you can share it in chat.",
+            [
+              { text: "Cancel", style: "cancel" },
+              { text: "Open Settings", onPress: () => Linking.openSettings() },
+            ]
+          );
+        }
+        return;
+      }
+      if (cancelLocationRef.current) return;
+
+      // ── 3. Cached location (fast path, up to 5 min old) ─────────────────
+      let cachedCoords: { latitude: number; longitude: number } | null = null;
       try {
-        const fresh = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
-        });
+        const cached = await withTimeout(
+          Location.getLastKnownPositionAsync({ maxAge: 5 * 60_000, requiredAccuracy: 1500 }),
+          5000, "CACHED_TIMEOUT"
+        );
+        if (cached) {
+          cachedCoords = { latitude: cached.coords.latitude, longitude: cached.coords.longitude };
+        }
+      } catch (_) {}
+      if (cancelLocationRef.current) return;
+
+      // ── 4. Fresh balanced-accuracy fix (15 s hard limit) ─────────────────
+      try {
+        const fresh = await withTimeout(
+          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+          15000, "LOCATION_TIMEOUT"
+        );
         if (!cancelLocationRef.current) {
-          const label = (await reverseGeocode(fresh.coords)) ?? "Shared location";
-          if (!cancelLocationRef.current) {
-            setPendingLocation({
-              latitude: fresh.coords.latitude,
-              longitude: fresh.coords.longitude,
-              label,
-            });
-            if (!gotLocation) { setLocationStatus("idle"); gotLocation = true; }
-          }
+          coords = { latitude: fresh.coords.latitude, longitude: fresh.coords.longitude };
         }
       } catch {
-        if (cancelLocationRef.current) { setLocationStatus("idle"); return; }
-        // 5. Retry once at lower accuracy
-        try {
-          const lowAcc = await Location.getCurrentPositionAsync({
-            accuracy: Location.Accuracy.Low,
-          });
-          if (!cancelLocationRef.current) {
-            const label = (await reverseGeocode(lowAcc.coords)) ?? "Shared location";
+        if (cancelLocationRef.current) return;
+
+        // ── 5. Cached as immediate fallback ──────────────────────────────
+        if (cachedCoords) {
+          coords = cachedCoords;
+          isApproximate = true;
+        } else {
+          // ── 6. watchPositionAsync as last resort (15 s) ──────────────
+          try {
+            const watched = await getLocationViaWatch(15000);
             if (!cancelLocationRef.current) {
-              setPendingLocation({
-                latitude: lowAcc.coords.latitude,
-                longitude: lowAcc.coords.longitude,
-                label,
-              });
-              if (!gotLocation) { setLocationStatus("idle"); gotLocation = true; }
+              coords = { latitude: watched.coords.latitude, longitude: watched.coords.longitude };
             }
-          }
-        } catch {
-          if (!gotLocation && !cancelLocationRef.current) {
-            setLocationStatus("error");
-            setLocationErrorType("unavailable");
-            Alert.alert(
-              "Location unavailable",
-              "Could not determine your current location. Make sure GPS is enabled and try again.",
-              [
-                { text: "Cancel", style: "cancel" },
-                { text: "Retry", onPress: handleChooseLocation },
-              ]
-            );
+          } catch {
+            if (cancelLocationRef.current) return;
+            // ── All attempts failed — show fallback options ─────────────
+            if (isMountedRef.current) {
+              Alert.alert(
+                "Couldn't get your current location",
+                "GPS may be slow indoors. Try again or cancel.",
+                [
+                  { text: "Try Again", onPress: handleChooseLocation },
+                  { text: "Cancel", style: "cancel" },
+                ]
+              );
+            }
+            return;
           }
         }
       }
-    } catch {
+
+      if (!coords || cancelLocationRef.current) return;
+
+      // ── 7. Reverse geocode (non-blocking — failures use a safe fallback) ─
+      let label = "Shared location";
+      const geoLabel = await tryReverseGeocode(coords);
       if (!cancelLocationRef.current) {
-        setLocationStatus("error");
-        setLocationErrorType(null);
+        if (geoLabel) label = isApproximate ? `~${geoLabel}` : geoLabel;
+        else if (isApproximate) label = "Recent location";
+      }
+
+      if (cancelLocationRef.current) return;
+
+      // ── 8. Present confirmation sheet ───────────────────────────────────
+      if (isMountedRef.current) {
+        setPendingLocation({ latitude: coords.latitude, longitude: coords.longitude, label });
+      }
+    } catch {
+      if (isMountedRef.current && !cancelLocationRef.current) {
         Alert.alert(
           "Location error",
-          "Something went wrong getting your location. Please try again.",
+          "Something went wrong. Please try again.",
           [
             { text: "Cancel", style: "cancel" },
             { text: "Retry", onPress: handleChooseLocation },
           ]
         );
       }
+    } finally {
+      // ALWAYS clears the loading modal — no code path can leave it stuck.
+      if (isMountedRef.current) setLocationFetching(false);
     }
   }
 
@@ -587,7 +644,7 @@ export default function ChatScreen() {
             onPress={() => setShowAttachSheet(true)}
             style={({ pressed }) => [styles.attachBtn, { opacity: pressed ? 0.7 : 1 }]}
           >
-            {locationStatus === "fetching" ? (
+            {locationFetching ? (
               <ActivityIndicator size="small" color={Colors.light.primary} />
             ) : (
               <Feather name="plus" size={20} color={Colors.light.primary} />
@@ -665,10 +722,10 @@ export default function ChatScreen() {
 
       {/* Getting Location Modal */}
       <Modal
-        visible={locationStatus === "fetching"}
+        visible={locationFetching}
         transparent
         animationType="fade"
-        onRequestClose={() => { cancelLocationRef.current = true; setLocationStatus("idle"); }}
+        onRequestClose={() => { cancelLocationRef.current = true; setLocationFetching(false); }}
       >
         <View style={styles.previewOverlay}>
           <View style={[styles.previewSheet, { paddingBottom: insets.bottom + 16 }]}>
@@ -679,7 +736,7 @@ export default function ChatScreen() {
             </View>
             <Pressable
               style={[styles.previewBtn, styles.previewBtnCancel]}
-              onPress={() => { cancelLocationRef.current = true; setLocationStatus("idle"); }}
+              onPress={() => { cancelLocationRef.current = true; setLocationFetching(false); }}
             >
               <Text style={styles.previewBtnCancelText}>Cancel</Text>
             </Pressable>

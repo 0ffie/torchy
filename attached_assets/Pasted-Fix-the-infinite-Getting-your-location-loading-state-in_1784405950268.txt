@@ -1,0 +1,321 @@
+Fix the infinite “Getting your location…” loading state in Torchy chat.
+
+Current problem:
+
+When the user selects Send Location, the app opens a sheet saying:
+
+“Getting your location…
+This may take a moment indoors.”
+
+The sheet never finishes, never shows an error, and cannot be dismissed.
+
+Do not redesign the chat screen. Fix the asynchronous location flow and guarantee that every attempt ends in success, retry, manual selection, or cancellation.
+
+==================================================
+1. FIND THE HANGING PROMISE
+==================================================
+
+Audit the current Send Location handler and determine exactly which operation remains unresolved.
+
+Inspect:
+
+- Location.hasServicesEnabledAsync()
+- Location.getForegroundPermissionsAsync()
+- Location.requestForegroundPermissionsAsync()
+- Location.getLastKnownPositionAsync()
+- Location.getCurrentPositionAsync()
+- Location.reverseGeocodeAsync()
+- Confirmation modal
+- Backend message insert
+- Loading state cleanup
+
+Add safe development logs before and after each step so it is clear where the flow stops.
+
+Do not log exact coordinates in production.
+
+==================================================
+2. GUARANTEE LOADING CLEANUP
+==================================================
+
+Every code path must clear the loading state.
+
+Use:
+
+```ts
+try {
+  setLocationLoading(true);
+  setLocationError(null);
+
+  // location workflow
+} catch (error) {
+  setLocationError(normalizeLocationError(error));
+} finally {
+  setLocationLoading(false);
+}
+
+Do not return from inside the try block without allowing finally to execute.
+
+Remove any code path where:
+
+setLocationLoading(true);
+
+is called without a guaranteed matching:
+
+setLocationLoading(false);
+==================================================
+3. ADD A REAL TIMEOUT WRAPPER
+
+getCurrentPositionAsync() does not accept the app’s custom UI timeout automatically.
+
+Wrap the fresh-location request with Promise.race.
+
+Example:
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  message: string
+): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) => {
+      const timer = setTimeout(() => {
+        clearTimeout(timer);
+        reject(new Error(message));
+      }, timeoutMs);
+    }),
+  ]);
+}
+
+Use a reasonable timeout such as 12–15 seconds.
+
+Example:
+
+const freshLocation = await withTimeout(
+  Location.getCurrentPositionAsync({
+    accuracy: Location.Accuracy.Balanced,
+  }),
+  15000,
+  'LOCATION_TIMEOUT'
+);
+
+The user interface must never remain indefinitely on the loading sheet.
+
+==================================================
+4. USE CACHED LOCATION FIRST
+
+Before requesting a fresh GPS fix, try:
+
+const cachedLocation =
+  await Location.getLastKnownPositionAsync({
+    maxAge: 5 * 60 * 1000,
+    requiredAccuracy: 1500,
+  });
+
+If a recent cached location exists:
+
+Immediately prepare it as a fallback.
+Continue trying briefly for a fresher location.
+If the fresh request times out, use the cached location instead of failing.
+Clearly label it as an approximate recent location if accuracy is low.
+
+Do not wait forever when usable cached coordinates already exist.
+
+==================================================
+5. USE A SHORT LOCATION SUBSCRIPTION FALLBACK
+
+If no cached position exists and the fresh request times out, briefly use watchPositionAsync.
+
+Subscribe using balanced accuracy and stop after the first acceptable position.
+
+Example structure:
+
+const watchedLocation = await new Promise<Location.LocationObject>(
+  async (resolve, reject) => {
+    let subscription: Location.LocationSubscription | null = null;
+
+    const timeout = setTimeout(() => {
+      subscription?.remove();
+      reject(new Error('LOCATION_TIMEOUT'));
+    }, 15000);
+
+    try {
+      subscription = await Location.watchPositionAsync(
+        {
+          accuracy: Location.Accuracy.Balanced,
+          timeInterval: 1000,
+          distanceInterval: 0,
+        },
+        position => {
+          clearTimeout(timeout);
+          subscription?.remove();
+          resolve(position);
+        }
+      );
+    } catch (error) {
+      clearTimeout(timeout);
+      subscription?.remove();
+      reject(error);
+    }
+  }
+);
+
+Always remove the subscription after success, cancellation, timeout, or component unmount.
+
+Do not leave background tracking active.
+
+==================================================
+6. ADD A CANCEL BUTTON
+
+The “Getting your location…” sheet must include a visible Cancel button.
+
+When Cancel is pressed:
+
+Cancel the current UI operation.
+Remove any active location subscription.
+Close the loading sheet.
+Return to the chat.
+Do not send anything.
+Do not show an error after cancellation.
+
+Use an abort/cancellation flag so a late GPS response does not reopen the confirmation sheet.
+
+==================================================
+7. SHOW FALLBACK OPTIONS AFTER TIMEOUT
+
+If Torchy cannot obtain a fresh location within the timeout, do not leave the user stuck.
+
+Show:
+
+Title:
+“Couldn’t get your current location”
+
+Text:
+“GPS may be slow indoors. Try again, share the service location, or choose a location manually.”
+
+Buttons:
+
+Try Again
+Send Service Location
+Choose Manually
+Cancel
+
+Only show “Send Service Location” when the conversation’s request or job already contains a valid service location.
+
+==================================================
+8. ALLOW MANUAL LOCATION SELECTION
+
+Add a manual fallback that does not depend on GPS.
+
+Allow the user to:
+
+Enter an address
+Search for an area
+Select a saved address
+Drop a pin if a map is available
+
+Store the resulting latitude and longitude when geocoding succeeds.
+
+If coordinates cannot be resolved, allow sending a readable address card only if the backend message model supports it safely.
+
+==================================================
+9. DO NOT BLOCK ON REVERSE GEOCODING
+
+After coordinates are obtained, reverse geocoding must not cause another infinite loading state.
+
+Wrap reverse geocoding in its own timeout and error handling.
+
+If reverse geocoding fails:
+
+Continue to the confirmation screen.
+Use:
+“Shared location”
+Show coordinates only inside the Open in Maps action, not as ugly raw text in the chat bubble.
+
+Do not discard valid coordinates because the address lookup failed.
+
+==================================================
+10. CONFIRM BEFORE SENDING
+
+Once any valid location source succeeds, show:
+
+Title:
+“Share this location?”
+
+Display:
+
+Address or area
+Whether it is current, recent, service, or manually chosen
+Recipient name
+
+Buttons:
+
+Cancel
+Send Location
+
+Do not insert the backend message until the user confirms.
+
+==================================================
+11. BACKEND MESSAGE FAILURE
+
+Location retrieval and location message sending are separate operations.
+
+After confirmation:
+
+Show “Sending location…”
+Insert the real location message.
+If the backend insert fails, close the spinner and show Retry.
+Do not return to “Getting your location…” because the GPS step already succeeded.
+Do not duplicate the message on retry.
+==================================================
+12. COMPONENT UNMOUNT SAFETY
+
+If the user leaves the chat during location retrieval:
+
+Remove any watchPosition subscription.
+Clear all timers.
+Do not update state on an unmounted component.
+Do not reopen a modal on the previous screen.
+
+Use cleanup logic in useEffect.
+
+==================================================
+13. LOCATION FLOW ORDER
+
+Implement this exact order:
+
+Confirm location services are enabled.
+Confirm/request foreground permission.
+Try recent cached location.
+Try fresh balanced-accuracy location for a maximum of 15 seconds.
+If fresh succeeds, use fresh.
+If fresh times out but cached exists, use cached.
+If neither exists, briefly try watchPositionAsync.
+If that also fails, show fallback options.
+Reverse geocode without blocking success.
+Show confirmation.
+Save the persistent location message.
+Clear every loading state.
+==================================================
+14. TEST CASES
+
+Test on a real iPhone in Expo Go:
+
+Location permission granted and outdoors.
+Location permission granted and indoors.
+Cached location available.
+No cached location available.
+Fresh GPS resolves quickly.
+Fresh GPS times out.
+User presses Cancel while loading.
+Location services are disabled.
+Permission is denied.
+Reverse geocoding fails.
+Backend message insertion fails.
+User leaves the chat while loading.
+No loading sheet remains open indefinitely.
+Every timer and subscription is cleaned up.
+
+Final requirement:
+
+The “Getting your location…” sheet must never remain indefinitely. Within a limited time, Torchy must either show a location confirmation, use a safe cached location, present fallback choices, or return the user to chat.
