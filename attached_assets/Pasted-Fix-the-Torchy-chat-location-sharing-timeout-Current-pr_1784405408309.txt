@@ -1,0 +1,123 @@
+Fix the Torchy chat location-sharing timeout.
+
+Current problem:
+
+When the user taps “Send Location,” the app shows:
+
+“Location unavailable — Location request timed out. Make sure location is enabled and try again.”
+
+Do not redesign the chat screen. Fix the actual location retrieval flow.
+
+Requirements:
+
+1. Use the existing `expo-location` package.
+
+2. Before requesting coordinates, check:
+
+- Foreground permission status
+- Whether device location services are enabled
+- Whether the app is running on a real device
+
+Use:
+
+```ts
+const servicesEnabled =
+  await Location.hasServicesEnabledAsync();
+
+const permission =
+  await Location.getForegroundPermissionsAsync();
+If permission is not granted, request it:
+const result =
+  await Location.requestForegroundPermissionsAsync();
+If location services are disabled, show:
+
+Title:
+“Location services are off”
+
+Text:
+“Turn on Location Services in your device settings to share your location.”
+
+Buttons:
+
+Cancel
+Open Settings
+Do not immediately fail because a high-accuracy GPS request takes too long.
+
+First try to retrieve the last known location:
+
+const lastKnown =
+  await Location.getLastKnownPositionAsync({
+    maxAge: 120000,
+    requiredAccuracy: 1000,
+  });
+
+If a recent last-known location exists, use it temporarily and continue to the confirmation screen.
+
+Then request a fresh location using balanced accuracy:
+const freshLocation =
+  await Location.getCurrentPositionAsync({
+    accuracy: Location.Accuracy.Balanced,
+  });
+
+Do not start with the highest possible accuracy because it may take too long indoors.
+
+Implement a fallback strategy:
+Try recent last-known location
+Try fresh balanced-accuracy location
+Retry once using lower accuracy
+Only then show an error
+Do not use a very short timeout.
+
+Allow sufficient time for a real device to obtain a location fix. Do not leave the interface loading forever.
+
+Show a visible loading state:
+
+“Getting your location…”
+
+Include a Cancel button.
+
+If the fresh location succeeds, prefer it over the cached location.
+After coordinates are obtained:
+Reverse geocode when possible
+Show a confirmation screen
+Display the readable address or area
+Let the user press “Send Location”
+Save it as a real location-type chat message
+If reverse geocoding fails, still allow sending coordinates with a generic label:
+
+“Shared location”
+
+Handle these failures separately:
+Permission denied
+Location services disabled
+Request timed out
+No cached location
+GPS unavailable
+Reverse-geocoding failure
+Backend message-send failure
+
+Do not show the same generic error for every case.
+
+Add a Retry button when location retrieval fails.
+Add an optional alternative:
+
+“Send Service Location”
+
+If the conversation is connected to a request or job with an existing service location, allow the user to share that stored location without retrieving their current GPS location.
+
+Test on a physical iPhone through Expo Go:
+Location permission granted
+Precise Location enabled
+Indoor environment
+Outdoor environment
+Cached location available
+Location services disabled
+Permission denied
+Slow GPS response
+
+Final requirement:
+
+The app must not fail immediately when a fresh GPS fix is slow. It must use a recent last-known location when available, retry safely, and then allow the user to confirm and send the location as a persistent chat message.
+
+
+The most important change is using a **cached location first, then requesting a fresh balanced-accuracy location**, instead of timing out while waiting only for a precise GPS result.

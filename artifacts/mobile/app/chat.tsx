@@ -198,7 +198,11 @@ export default function ChatScreen() {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadFailed, setUploadFailed] = useState(false);
   const [pendingLocation, setPendingLocation] = useState<PendingLocation | null>(null);
-  const [isFetchingLocation, setIsFetchingLocation] = useState(false);
+  const [locationStatus, setLocationStatus] = useState<"idle" | "fetching" | "error">("idle");
+  const [locationErrorType, setLocationErrorType] = useState<
+    "permission_denied" | "services_disabled" | "unavailable" | null
+  >(null);
+  const cancelLocationRef = useRef(false);
   const [viewingImageUrl, setViewingImageUrl] = useState<string | null>(null);
 
   const flatListRef = useRef<FlatList>(null);
@@ -314,20 +318,47 @@ export default function ChatScreen() {
     }
   }
 
+  async function reverseGeocode(coords: { latitude: number; longitude: number }): Promise<string | null> {
+    try {
+      const [place] = await Location.reverseGeocodeAsync(coords);
+      if (place) {
+        const parts = [place.name, place.street, place.city, place.region].filter(Boolean);
+        if (parts.length > 0) return parts.slice(0, 2).join(", ");
+      }
+    } catch (_) {}
+    return null;
+  }
+
   async function handleChooseLocation() {
     setShowAttachSheet(false);
-    setIsFetchingLocation(true);
-
-    const timeout = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("timeout")), 10000)
-    );
+    cancelLocationRef.current = false;
+    setLocationStatus("fetching");
+    setLocationErrorType(null);
 
     try {
-      const permResult = await Promise.race([
-        Location.requestForegroundPermissionsAsync(),
-        timeout,
-      ]);
-      if (permResult.status !== "granted") {
+      // 1. Check device location services
+      const servicesEnabled = await Location.hasServicesEnabledAsync();
+      if (!servicesEnabled) {
+        Alert.alert(
+          "Location services are off",
+          "Turn on Location Services in your device settings to share your location.",
+          [
+            { text: "Cancel", style: "cancel" },
+            { text: "Open Settings", onPress: () => Linking.openSettings() },
+          ]
+        );
+        setLocationStatus("error");
+        setLocationErrorType("services_disabled");
+        return;
+      }
+      if (cancelLocationRef.current) { setLocationStatus("idle"); return; }
+
+      // 2. Check permission, request if not yet granted
+      let perm = await Location.getForegroundPermissionsAsync();
+      if (perm.status !== "granted") {
+        perm = await Location.requestForegroundPermissionsAsync();
+      }
+      if (perm.status !== "granted") {
         Alert.alert(
           "Location permission needed",
           "Allow Torchy to access your location so you can share it in chat.",
@@ -336,31 +367,94 @@ export default function ChatScreen() {
             { text: "Open Settings", onPress: () => Linking.openSettings() },
           ]
         );
+        setLocationStatus("error");
+        setLocationErrorType("permission_denied");
         return;
       }
-      const loc = await Promise.race([
-        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-        timeout,
-      ]);
-      let label = `${loc.coords.latitude.toFixed(5)}, ${loc.coords.longitude.toFixed(5)}`;
-      try {
-        const [place] = await Location.reverseGeocodeAsync({
-          latitude: loc.coords.latitude,
-          longitude: loc.coords.longitude,
-        });
-        if (place) {
-          const parts = [place.name, place.street, place.city, place.region].filter(Boolean);
-          if (parts.length > 0) label = parts.slice(0, 2).join(", ");
+      if (cancelLocationRef.current) { setLocationStatus("idle"); return; }
+
+      // 3. Fast path: recent cached location (within 2 min, within 1 km)
+      let gotLocation = false;
+      const lastKnown = await Location.getLastKnownPositionAsync({
+        maxAge: 120_000,
+        requiredAccuracy: 1000,
+      });
+      if (lastKnown && !cancelLocationRef.current) {
+        const label = (await reverseGeocode(lastKnown.coords)) ?? "Shared location";
+        if (!cancelLocationRef.current) {
+          setPendingLocation({
+            latitude: lastKnown.coords.latitude,
+            longitude: lastKnown.coords.longitude,
+            label,
+          });
+          setLocationStatus("idle");
+          gotLocation = true;
         }
-      } catch (_) {}
-      setPendingLocation({ latitude: loc.coords.latitude, longitude: loc.coords.longitude, label });
-    } catch (err) {
-      const msg = err instanceof Error && err.message === "timeout"
-        ? "Location request timed out. Make sure location is enabled and try again."
-        : "Could not get your location. Please try again.";
-      Alert.alert("Location unavailable", msg);
-    } finally {
-      setIsFetchingLocation(false);
+      }
+      if (cancelLocationRef.current) { setLocationStatus("idle"); return; }
+
+      // 4. Fresh balanced-accuracy fix — updates the confirmation if already shown
+      try {
+        const fresh = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+        if (!cancelLocationRef.current) {
+          const label = (await reverseGeocode(fresh.coords)) ?? "Shared location";
+          if (!cancelLocationRef.current) {
+            setPendingLocation({
+              latitude: fresh.coords.latitude,
+              longitude: fresh.coords.longitude,
+              label,
+            });
+            if (!gotLocation) { setLocationStatus("idle"); gotLocation = true; }
+          }
+        }
+      } catch {
+        if (cancelLocationRef.current) { setLocationStatus("idle"); return; }
+        // 5. Retry once at lower accuracy
+        try {
+          const lowAcc = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Low,
+          });
+          if (!cancelLocationRef.current) {
+            const label = (await reverseGeocode(lowAcc.coords)) ?? "Shared location";
+            if (!cancelLocationRef.current) {
+              setPendingLocation({
+                latitude: lowAcc.coords.latitude,
+                longitude: lowAcc.coords.longitude,
+                label,
+              });
+              if (!gotLocation) { setLocationStatus("idle"); gotLocation = true; }
+            }
+          }
+        } catch {
+          if (!gotLocation && !cancelLocationRef.current) {
+            setLocationStatus("error");
+            setLocationErrorType("unavailable");
+            Alert.alert(
+              "Location unavailable",
+              "Could not determine your current location. Make sure GPS is enabled and try again.",
+              [
+                { text: "Cancel", style: "cancel" },
+                { text: "Retry", onPress: handleChooseLocation },
+              ]
+            );
+          }
+        }
+      }
+    } catch {
+      if (!cancelLocationRef.current) {
+        setLocationStatus("error");
+        setLocationErrorType(null);
+        Alert.alert(
+          "Location error",
+          "Something went wrong getting your location. Please try again.",
+          [
+            { text: "Cancel", style: "cancel" },
+            { text: "Retry", onPress: handleChooseLocation },
+          ]
+        );
+      }
     }
   }
 
@@ -493,7 +587,7 @@ export default function ChatScreen() {
             onPress={() => setShowAttachSheet(true)}
             style={({ pressed }) => [styles.attachBtn, { opacity: pressed ? 0.7 : 1 }]}
           >
-            {isFetchingLocation ? (
+            {locationStatus === "fetching" ? (
               <ActivityIndicator size="small" color={Colors.light.primary} />
             ) : (
               <Feather name="plus" size={20} color={Colors.light.primary} />
@@ -567,6 +661,30 @@ export default function ChatScreen() {
             </Pressable>
           </Pressable>
         </Pressable>
+      </Modal>
+
+      {/* Getting Location Modal */}
+      <Modal
+        visible={locationStatus === "fetching"}
+        transparent
+        animationType="fade"
+        onRequestClose={() => { cancelLocationRef.current = true; setLocationStatus("idle"); }}
+      >
+        <View style={styles.previewOverlay}>
+          <View style={[styles.previewSheet, { paddingBottom: insets.bottom + 16 }]}>
+            <View style={styles.locationFetchWrap}>
+              <ActivityIndicator size="large" color={Colors.light.primary} />
+              <Text style={styles.locationFetchTitle}>Getting your location…</Text>
+              <Text style={styles.locationFetchBody}>This may take a moment indoors.</Text>
+            </View>
+            <Pressable
+              style={[styles.previewBtn, styles.previewBtnCancel]}
+              onPress={() => { cancelLocationRef.current = true; setLocationStatus("idle"); }}
+            >
+              <Text style={styles.previewBtnCancelText}>Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
       </Modal>
 
       {/* Image Preview Modal */}
@@ -814,6 +932,10 @@ const styles = StyleSheet.create({
   previewBtnCancelText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: C.navy },
   previewBtnSend: { backgroundColor: C.primary },
   previewBtnSendText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
+
+  locationFetchWrap: { alignItems: "center", gap: 12, paddingVertical: 20 },
+  locationFetchTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: C.navy, textAlign: "center" },
+  locationFetchBody: { fontSize: 13, fontFamily: "Inter_400Regular", color: C.mutedForeground, textAlign: "center" },
 
   locationConfirmCard: { alignItems: "center", gap: 10, paddingVertical: 8 },
   locationConfirmIcon: {
