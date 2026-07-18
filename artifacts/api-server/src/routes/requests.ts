@@ -73,7 +73,7 @@ async function formatRequest(req: typeof serviceRequests.$inferSelect, includeOf
   };
 }
 
-router.post("/requests", requireAuth, requireRole("customer"), async (req, res) => {
+router.post("/requests", requireAuth, async (req, res) => {
   const parsed = CreateRequestSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid request body", details: parsed.error.issues });
@@ -105,7 +105,7 @@ router.post("/requests", requireAuth, requireRole("customer"), async (req, res) 
   }
 });
 
-router.get("/requests", requireAuth, requireRole("customer"), async (req, res) => {
+router.get("/requests", requireAuth, async (req, res) => {
   try {
     const rows = await db
       .select()
@@ -154,7 +154,7 @@ router.get("/requests/:id", requireAuth, async (req, res) => {
       return;
     }
 
-    if (req.user!.role === "customer" && row.customerId !== req.user!.id) {
+    if (row.customerId !== req.user!.id) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
@@ -173,7 +173,7 @@ router.get("/requests/:id", requireAuth, async (req, res) => {
   }
 });
 
-router.patch("/requests/:id", requireAuth, requireRole("customer"), async (req, res) => {
+router.patch("/requests/:id", requireAuth, async (req, res) => {
   const id = parseInt(req.params.id as string, 10);
   if (isNaN(id)) {
     res.status(400).json({ error: "Invalid request ID" });

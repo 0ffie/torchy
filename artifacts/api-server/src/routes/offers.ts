@@ -74,6 +74,11 @@ router.post("/requests/:requestId/offers", requireAuth, requireRole("business"),
       return;
     }
 
+    if (business.ownerId === serviceRequest.customerId) {
+      res.status(403).json({ error: "You cannot submit an offer for your own request." });
+      return;
+    }
+
     const existingOffer = await db
       .select()
       .from(offers)

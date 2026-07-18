@@ -186,7 +186,7 @@ export default function ChatScreen() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState("");
   const [isSending, setIsSending] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
 
   const [showAttachSheet, setShowAttachSheet] = useState(false);
   const [pendingImage, setPendingImage] = useState<PendingImage | null>(null);
@@ -210,7 +210,11 @@ export default function ChatScreen() {
   }, [messagesEndpoint]);
 
   useEffect(() => {
-    if (!accessToken || !messagesEndpoint) return;
+    if (!messagesEndpoint) {
+      setIsLoading(false);
+      return;
+    }
+    if (!accessToken) return;
     setIsLoading(true);
     fetchMessages(accessToken).finally(() => setIsLoading(false));
 

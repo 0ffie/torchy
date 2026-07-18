@@ -1,0 +1,580 @@
+Fix these three production bugs in Torchy without redesigning the existing app.
+
+Keep the current customer UI, business dashboard, colors, navigation, backend structure, and Torchy branding. Do not add fake data or placeholder behavior.
+
+The three problems are:
+
+1. A user who owns a business account cannot create a customer request.
+2. The business-side chat screen gets stuck loading and does not open the conversation.
+3. The Send Location option in chat does not actually send a location.
+
+==================================================
+1. ALLOW BUSINESS OWNERS TO CREATE CUSTOMER REQUESTS
+==================================================
+
+Current problem:
+
+A user who has a business profile can open the customer Home screen and type a request, but the request cannot be submitted properly.
+
+Owning a business must not prevent someone from also using Torchy as a customer.
+
+Account mode and user identity must remain separate concepts.
+
+Use:
+
+```ts
+type AccountMode = 'customer' | 'business';
+
+A single authenticated user may:
+
+Own a business profile
+Receive business requests
+Send business offers
+Also create personal customer requests
+Receive offers from other businesses
+
+Do not block request creation simply because:
+
+businessProfile !== null
+
+Remove incorrect logic such as:
+
+if (businessProfile) {
+  blockCustomerRequest();
+}
+
+Request creation should depend on the active account mode and authenticated user, not whether a business profile exists.
+
+Correct behavior:
+
+if (!currentUser) {
+  redirectToLogin();
+  return;
+}
+
+if (accountMode === 'customer') {
+  allowRequestCreation();
+}
+
+When a business owner switches to customer mode:
+
+Open the customer Home screen
+Allow typing a request
+Allow attaching photos
+Allow selecting a service location
+Allow submitting the request
+Save the request under that user’s customer identity
+Exclude their own business from receiving or bidding on that same request
+
+Use the same user account, but keep customer actions and business actions clearly separated.
+
+==================================================
+2. PREVENT SELF-MATCHING
+
+If a business owner creates a customer request, their own business must not receive that request.
+
+When matching businesses, exclude:
+
+business.ownerUserId === request.customerId
+
+or the equivalent field in the current schema.
+
+Do not allow:
+
+A user to send an offer from their own business to their own customer request
+A user to create a fake conversation with their own business
+A user to earn money from their own request
+
+The request must still be sent to other eligible businesses.
+
+==================================================
+3. FIX CUSTOMER REQUEST SUBMISSION
+
+Trace the complete customer request flow:
+
+Request text input
+AI analysis
+Location selection
+Photo attachment
+Request API call
+Database insert
+Matching process
+Loading screen
+Offers screen
+
+Make sure request submission works for:
+
+Users without a business profile
+Users who own a business but are currently in customer mode
+
+Do not use separate hardcoded request logic for business owners.
+
+Show proper errors if:
+
+Request text is empty
+Location is required but missing
+Backend request fails
+AI analysis fails
+No matching businesses exist
+
+Do not silently fail.
+
+After successful creation:
+
+Save a real request record
+Start matching
+Route to the correct request or offers screen
+Update the Jobs/Requests section
+Preserve the customer’s active account mode
+==================================================
+4. FIX THE BUSINESS CHAT LOADING FOREVER
+
+Current problem:
+
+When a business opens a customer conversation, the chat screen shows a spinner forever and never loads messages.
+
+Audit the business conversation route and query.
+
+The chat screen must load using a stable conversation ID.
+
+Do not query the conversation only through a job ID because pre-acceptance conversations may not have a job yet.
+
+Support conversations linked through:
+
+conversation.id
+conversation.requestId
+conversation.offerId
+conversation.jobId
+conversation.customerId
+conversation.businessId
+conversation.businessOwnerId
+
+The route should use:
+
+/conversations/{conversationId}
+
+not only:
+
+/jobs/{jobId}/chat
+==================================================
+5. LOAD THE SAME CONVERSATION FOR BOTH PARTIES
+
+The customer and business must access the exact same conversation record.
+
+Use a structure such as:
+
+interface Conversation {
+  id: string;
+  customerId: string;
+  businessOwnerId: string;
+  businessId: string;
+  requestId: string;
+  offerId?: string;
+  jobId?: string;
+  status:
+    | 'offer_discussion'
+    | 'active_job'
+    | 'completed'
+    | 'closed';
+  createdAt: string;
+  updatedAt: string;
+}
+
+Business access is allowed when:
+
+conversation.businessOwnerId === currentUser.id
+
+Customer access is allowed when:
+
+conversation.customerId === currentUser.id
+
+Do not compare the wrong ID, such as business ID against user ID.
+
+This may be the reason the business chat query never resolves.
+
+==================================================
+6. FIX CHAT QUERY STATES
+
+The chat screen must have four explicit states:
+
+Loading
+Loaded
+Empty conversation
+Error
+
+Do not leave the spinner visible forever.
+
+Use a timeout or finished-loading state.
+
+Example:
+
+try {
+  setLoading(true);
+
+  const conversation = await loadConversation(conversationId);
+  const messages = await loadMessages(conversationId);
+
+  setConversation(conversation);
+  setMessages(messages);
+} catch (error) {
+  setError(getFriendlyError(error));
+} finally {
+  setLoading(false);
+}
+
+If the conversation does not exist, show:
+
+Title:
+“Conversation unavailable”
+
+Text:
+“This conversation could not be found or you no longer have access to it.”
+
+Button:
+“Go Back”
+
+Do not display an infinite spinner.
+
+==================================================
+7. FIX REAL-TIME CHAT DELIVERY
+
+After initial loading, subscribe to new messages using the project’s existing real-time backend.
+
+Examples:
+
+Supabase Realtime
+Firebase listener
+WebSocket
+Polling fallback
+
+Requirements:
+
+Existing messages load immediately
+New messages appear without restarting
+Business and customer see the same messages
+Unread badges update
+Sending a message updates the conversation preview
+No duplicate messages appear
+
+Ensure the real-time subscription is filtered by:
+
+conversationId
+
+and not by the wrong user or job field.
+
+Clean up subscriptions when the screen closes.
+
+==================================================
+8. FIX MESSAGE SENDING
+
+When either side sends a message:
+
+Validate conversation access
+Save the message to the real backend
+Set the correct sender ID
+Set the correct recipient ID
+Update conversation.updatedAt
+Clear the text input only after successful sending
+Show a retry state if sending fails
+Notify the recipient if notifications are enabled
+
+Use:
+
+interface ChatMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  recipientId: string;
+  type: 'text' | 'image' | 'location';
+  text?: string;
+  imageUrl?: string;
+  location?: SharedLocation;
+  createdAt: string;
+  readAt?: string;
+}
+==================================================
+9. FIX SEND LOCATION
+
+Current problem:
+
+The chat attachment sheet displays “Send Location,” but tapping it does not successfully send a location message.
+
+Implement the complete location-sharing flow.
+
+When “Send Location” is tapped:
+
+Close or update the attachment sheet safely.
+Check foreground location permission.
+If permission has not been requested, show a short explanation.
+Request the real operating-system permission.
+If permission is granted, retrieve the current device coordinates.
+Reverse geocode when available.
+Show a location confirmation preview.
+Send only after the user confirms.
+Save it as a real type: 'location' chat message.
+Display it for both sender and recipient.
+
+Do not automatically share location without confirmation.
+
+==================================================
+10. LOCATION PERMISSION HANDLING
+
+Use expo-location or the current project’s real location module.
+
+Handle:
+
+Permission granted
+Permission denied
+Permission permanently denied
+Location services disabled
+GPS timeout
+Failed reverse geocoding
+Expo Go limitations
+Unsupported platform
+
+If permission is denied, show:
+
+Title:
+“Location permission needed”
+
+Text:
+“Allow location access to share your current location in chat.”
+
+Buttons:
+
+Cancel
+Open Settings
+
+Do not crash or silently do nothing.
+
+==================================================
+11. LOCATION CONFIRMATION
+
+Before sending, show:
+
+Title:
+“Share this location?”
+
+Content:
+
+Readable address or area
+Optional small map preview
+Recipient name
+
+Buttons:
+
+Cancel
+Send Location
+
+The location must only be sent after confirmation.
+
+Use a model such as:
+
+interface SharedLocation {
+  latitude: number;
+  longitude: number;
+  formattedAddress?: string;
+  label?: string;
+}
+==================================================
+12. SAVE THE LOCATION MESSAGE
+
+Create a real backend message:
+
+await createMessage({
+  conversationId,
+  senderId: currentUser.id,
+  recipientId,
+  type: 'location',
+  location: {
+    latitude,
+    longitude,
+    formattedAddress,
+    label: 'Current Location',
+  },
+});
+
+Do not save coordinates only in local state.
+
+Do not create a fake text message such as “Location shared.”
+
+The message must persist after:
+
+Refresh
+App restart
+Logging in on another device
+==================================================
+13. DISPLAY LOCATION MESSAGES
+
+Render location messages as a card containing:
+
+Location icon
+Readable address
+“Open in Maps” button
+Optional map preview
+
+When “Open in Maps” is pressed:
+
+For iOS, open Apple Maps or the available maps application.
+
+For Android, open Google Maps or the available maps application.
+
+Use the real coordinates.
+
+If a map preview is unavailable, still show:
+
+Address
+Location label
+Open in Maps button
+
+Do not show a blank card.
+
+==================================================
+14. SEND SERVICE LOCATION OPTION
+
+In addition to current location, support sending the service location attached to the request or job.
+
+Update the attachment options to:
+
+Take Photo
+Choose from Library
+Send Current Location
+Send Service Location
+Cancel
+
+Only show “Send Service Location” if the current conversation is linked to a request or job with a valid location.
+
+The user must still confirm before sending it.
+
+==================================================
+15. LOCATION PRIVACY AND SECURITY
+
+Only conversation participants may read location messages.
+
+Validate on the backend that:
+
+currentUser.id === conversation.customerId
+
+or:
+
+currentUser.id === conversation.businessOwnerId
+
+Do not expose coordinates in:
+
+Push notification text
+Logs
+Public request lists
+Other businesses’ screens
+
+Do not continuously track the user.
+
+Only share the single location selected by the user.
+
+==================================================
+16. KEYBOARD AND CHAT LAYOUT
+
+Ensure the message input remains usable while the keyboard is open.
+
+Requirements:
+
+Input stays above the keyboard
+Send button remains visible
+Attachment sheet does not conflict with the keyboard
+Loading spinner does not cover the input permanently
+Safe-area spacing works on iPhone
+Chat automatically scrolls to the latest message when appropriate
+
+Do not redesign the screen.
+
+==================================================
+17. LOADING TIMEOUT AND RETRY
+
+If chat loading takes too long, show:
+
+Title:
+“Unable to load conversation”
+
+Text:
+“Check your connection and try again.”
+
+Buttons:
+
+Retry
+Go Back
+
+Do not leave the user watching an infinite spinner.
+
+Use a sensible timeout only for the UI state, while still allowing the backend request to finish safely.
+
+==================================================
+18. TEST BUSINESS OWNER CUSTOMER REQUESTS
+
+Test:
+
+Create a user with a business profile.
+Switch the user to customer mode.
+Open customer Home.
+Type a request.
+Add a service location.
+Submit the request.
+Request saves successfully.
+Other matching businesses receive it.
+The user’s own business does not receive it.
+The user remains in customer mode.
+Offers appear normally.
+==================================================
+19. TEST BUSINESS CHAT
+
+Test:
+
+Customer creates a request.
+Business sends an offer.
+Customer opens Chat First.
+Customer sends a message.
+Business opens Messages.
+Conversation appears.
+Business opens it.
+Spinner disappears.
+Existing messages load.
+Business sends a reply.
+Customer receives it immediately.
+Restart both apps.
+Conversation and messages still exist.
+No duplicate conversation is created.
+==================================================
+20. TEST LOCATION SHARING
+
+Test:
+
+Open a real conversation.
+Tap the plus attachment button.
+Tap Send Current Location.
+Permission explanation appears.
+Grant permission.
+Current coordinates are retrieved.
+Confirmation preview appears.
+Tap Send Location.
+Location card appears for the sender.
+Location card appears for the recipient.
+Open in Maps works.
+Restart the app.
+Location message still exists.
+Deny permission and verify a friendly error appears.
+Disable location services and verify a friendly error appears.
+Verify an unrelated user cannot access the location.
+==================================================
+FINAL ACCEPTANCE REQUIREMENTS
+
+The task is complete only when:
+
+A business owner can switch to customer mode and create a real request.
+Their own business is excluded from matching that request.
+Business chat no longer loads forever.
+Customer and business use the same conversation.
+Existing and new messages appear for both sides.
+Send Location requests real permission.
+Location sharing requires confirmation.
+A real location message is saved to the backend.
+The recipient sees a location card.
+Open in Maps works.
+No fake data, fake locations, or duplicate conversations are introduced.

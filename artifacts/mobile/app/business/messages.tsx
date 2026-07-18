@@ -29,7 +29,9 @@ const DARK = {
 
 interface ConversationItem {
   id: string;
-  jobId: string;
+  jobId: string | null;
+  offerId: string | null;
+  requestId: string | null;
   otherPartyId: string;
   otherPartyName: string;
   otherPartyInitials: string;
@@ -177,7 +179,8 @@ export default function BusinessMessagesScreen() {
                 router.push({
                   pathname: "/chat",
                   params: {
-                    jobId: conv.jobId,
+                    ...(conv.jobId ? { jobId: conv.jobId } : {}),
+                    ...(conv.offerId && !conv.jobId ? { offerId: conv.offerId } : {}),
                     otherPartyName: conv.otherPartyName,
                   },
                 } as any)
