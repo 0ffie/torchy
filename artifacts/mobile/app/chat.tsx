@@ -317,9 +317,17 @@ export default function ChatScreen() {
   async function handleChooseLocation() {
     setShowAttachSheet(false);
     setIsFetchingLocation(true);
+
+    const timeout = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("timeout")), 10000)
+    );
+
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== "granted") {
+      const permResult = await Promise.race([
+        Location.requestForegroundPermissionsAsync(),
+        timeout,
+      ]);
+      if (permResult.status !== "granted") {
         Alert.alert(
           "Location permission needed",
           "Allow Torchy to access your location so you can share it in chat.",
@@ -330,7 +338,10 @@ export default function ChatScreen() {
         );
         return;
       }
-      const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const loc = await Promise.race([
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+        timeout,
+      ]);
       let label = `${loc.coords.latitude.toFixed(5)}, ${loc.coords.longitude.toFixed(5)}`;
       try {
         const [place] = await Location.reverseGeocodeAsync({
@@ -343,8 +354,11 @@ export default function ChatScreen() {
         }
       } catch (_) {}
       setPendingLocation({ latitude: loc.coords.latitude, longitude: loc.coords.longitude, label });
-    } catch (_) {
-      Alert.alert("Error", "Could not get your location. Please try again.");
+    } catch (err) {
+      const msg = err instanceof Error && err.message === "timeout"
+        ? "Location request timed out. Make sure location is enabled and try again."
+        : "Could not get your location. Please try again.";
+      Alert.alert("Location unavailable", msg);
     } finally {
       setIsFetchingLocation(false);
     }
@@ -523,7 +537,8 @@ export default function ChatScreen() {
         onRequestClose={() => setShowAttachSheet(false)}
       >
         <Pressable style={styles.sheetOverlay} onPress={() => setShowAttachSheet(false)}>
-          <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+          <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]} onPress={() => {}}>
+
             <View style={styles.sheetHandle} />
             <Text style={styles.sheetTitle}>Share</Text>
             <Pressable style={styles.sheetOption} onPress={handleTakePhoto}>
@@ -550,7 +565,7 @@ export default function ChatScreen() {
             >
               <Text style={styles.sheetCancelText}>Cancel</Text>
             </Pressable>
-          </View>
+          </Pressable>
         </Pressable>
       </Modal>
 
