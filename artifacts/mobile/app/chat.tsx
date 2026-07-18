@@ -168,13 +168,16 @@ function MessageBubble({
 }
 
 export default function ChatScreen() {
-  const { jobId, offerId, otherPartyName } = useLocalSearchParams<{
+  const { conversationId, jobId, offerId, otherPartyName } = useLocalSearchParams<{
+    conversationId?: string;
     jobId?: string;
     offerId?: string;
     otherPartyName?: string;
   }>();
 
-  const messagesEndpoint = jobId
+  const messagesEndpoint = conversationId
+    ? `/conversations/${conversationId}/messages`
+    : jobId
     ? `/jobs/${jobId}/messages`
     : offerId
     ? `/offers/${offerId}/messages`
@@ -187,6 +190,8 @@ export default function ChatScreen() {
   const [inputText, setInputText] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const loadTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [showAttachSheet, setShowAttachSheet] = useState(false);
   const [pendingImage, setPendingImage] = useState<PendingImage | null>(null);
@@ -210,19 +215,34 @@ export default function ChatScreen() {
   }, [messagesEndpoint]);
 
   useEffect(() => {
+    if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
     if (!messagesEndpoint) {
       setIsLoading(false);
+      setLoadError(false);
       return;
     }
     if (!accessToken) return;
     setIsLoading(true);
-    fetchMessages(accessToken).finally(() => setIsLoading(false));
+    setLoadError(false);
+
+    loadTimeoutRef.current = setTimeout(() => {
+      setIsLoading(false);
+      setLoadError(true);
+    }, 12000);
+
+    fetchMessages(accessToken).finally(() => {
+      if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
+      setIsLoading(false);
+    });
 
     const interval = setInterval(() => {
       if (accessTokenRef.current) fetchMessages(accessTokenRef.current);
     }, 5000);
-    return () => clearInterval(interval);
-  }, [accessToken, jobId, fetchMessages]);
+    return () => {
+      clearInterval(interval);
+      if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
+    };
+  }, [accessToken, messagesEndpoint, fetchMessages]);
 
   useEffect(() => {
     if (messages.length > 0) {
@@ -300,7 +320,14 @@ export default function ChatScreen() {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
-        Alert.alert("Permission needed", "Allow location access to share your location.");
+        Alert.alert(
+          "Location permission needed",
+          "Allow Torchy to access your location so you can share it in chat.",
+          [
+            { text: "Cancel", style: "cancel" },
+            { text: "Open Settings", onPress: () => Linking.openSettings() },
+          ]
+        );
         return;
       }
       const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
@@ -400,6 +427,25 @@ export default function ChatScreen() {
         {isLoading ? (
           <View style={styles.loading}>
             <ActivityIndicator size="large" color={Colors.light.primary} />
+          </View>
+        ) : loadError ? (
+          <View style={styles.emptyWrap}>
+            <Feather name="wifi-off" size={40} color={Colors.light.mutedForeground} />
+            <Text style={styles.emptyTitle}>Couldn't load messages</Text>
+            <Text style={styles.emptyBody}>Check your connection and try again.</Text>
+            <Pressable
+              onPress={() => {
+                if (accessToken) {
+                  setLoadError(false);
+                  setIsLoading(true);
+                  fetchMessages(accessToken).finally(() => setIsLoading(false));
+                }
+              }}
+              style={({ pressed }) => [styles.retryBtn, { opacity: pressed ? 0.8 : 1 }]}
+            >
+              <Feather name="refresh-cw" size={14} color="#fff" />
+              <Text style={styles.retryBtnText}>Retry</Text>
+            </Pressable>
           </View>
         ) : messages.length === 0 ? (
           <View style={styles.emptyWrap}>
@@ -655,6 +701,8 @@ const styles = StyleSheet.create({
   emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, paddingHorizontal: 40 },
   emptyTitle: { fontSize: 18, fontFamily: "Inter_700Bold", color: C.navy, textAlign: "center" },
   emptyBody: { fontSize: 14, fontFamily: "Inter_400Regular", color: C.mutedForeground, textAlign: "center" },
+  retryBtn: { flexDirection: "row", alignItems: "center", gap: 7, backgroundColor: C.primary, borderRadius: 12, paddingHorizontal: 20, paddingVertical: 11, marginTop: 4 },
+  retryBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
   messageList: { paddingHorizontal: 16, paddingVertical: 12, gap: 4 },
 

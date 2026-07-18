@@ -179,8 +179,7 @@ export default function BusinessMessagesScreen() {
                 router.push({
                   pathname: "/chat",
                   params: {
-                    ...(conv.jobId ? { jobId: conv.jobId } : {}),
-                    ...(conv.offerId && !conv.jobId ? { offerId: conv.offerId } : {}),
+                    conversationId: conv.id,
                     otherPartyName: conv.otherPartyName,
                   },
                 } as any)

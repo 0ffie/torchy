@@ -1,0 +1,625 @@
+Fix the Torchy chat system completely. Do not redesign the app and do not add fake conversations, fake locations, placeholder messages, or hardcoded data.
+
+There are three current production bugs:
+
+1. On the customer side, the conversation screen opens but does not load the real conversation or message history correctly.
+2. The Send Location option appears in the attachment sheet, but tapping it does not actually send a location.
+3. On the business side, opening a conversation from Messages can remain stuck loading indefinitely.
+
+Keep the existing Torchy colors, typography, chat layout, attachment sheet, navigation, and backend unless a structural fix is required.
+
+==================================================
+1. AUDIT THE ENTIRE CHAT FLOW
+==================================================
+
+Inspect the complete messaging architecture:
+
+- Customer conversation creation
+- Business conversation creation
+- Chat First flow
+- Offer-linked chats
+- Job-linked chats
+- Conversation list queries
+- Conversation detail route
+- Message insert logic
+- Message fetch logic
+- Real-time subscriptions
+- Unread counts
+- Attachment sending
+- Location permissions
+- Location message rendering
+- Loading and error states
+
+First determine which backend is currently used:
+
+- Supabase
+- Firebase
+- Custom Node/Express backend
+- Replit Database
+- Another system
+
+Use the existing backend. Do not create a second competing chat system.
+
+==================================================
+2. USE ONE SHARED CONVERSATION
+==================================================
+
+The customer and business must always open the same conversation record.
+
+Use a stable structure similar to:
+
+```ts
+interface Conversation {
+  id: string;
+  customerId: string;
+  businessOwnerId: string;
+  businessId: string;
+  requestId: string;
+  offerId?: string;
+  jobId?: string;
+  status:
+    | 'offer_discussion'
+    | 'active_job'
+    | 'completed'
+    | 'closed';
+  createdAt: string;
+  updatedAt: string;
+}
+
+The customer and business must not receive separate conversation IDs for the same request and offer.
+
+When Chat First is opened:
+
+Load the real request.
+Load the real offer.
+Resolve:
+customerId
+businessId
+businessOwnerId
+requestId
+offerId
+Search for one existing conversation with those exact relationships.
+Create it only if it does not already exist.
+Route both parties to:
+/conversations/{conversationId}
+
+Do not route one side with an offer ID and the other side with a job ID.
+
+==================================================
+3. FIX CUSTOMER CONVERSATION LOADING
+
+Current problem:
+
+The customer conversation screen sometimes opens with “No messages yet” even though messages already exist, or it does not load the correct conversation context.
+
+Fix the customer-side conversation query.
+
+Customer access must be validated with:
+
+conversation.customerId === currentUser.id
+
+Do not compare against:
+
+business ID
+business owner ID
+offer creator ID
+job provider ID
+
+Load messages using:
+
+message.conversationId === conversation.id
+
+Sort messages by:
+
+createdAt ASC
+
+Do not rely on local-only messages.
+
+Do not show “No messages yet” until:
+
+The conversation query has completed
+The message query has completed
+The backend confirms there are zero messages
+
+Use explicit states:
+
+type ChatState =
+  | 'loading'
+  | 'loaded'
+  | 'empty'
+  | 'error';
+==================================================
+4. FIX BUSINESS CHAT LOADING FOREVER
+
+Current problem:
+
+The business Messages screen can open a conversation, but the chat stays on a loading spinner forever.
+
+Fix all code paths that can leave loading active.
+
+Use:
+
+try {
+  setLoading(true);
+
+  const conversation = await loadConversation(conversationId);
+  const messages = await loadMessages(conversationId);
+
+  setConversation(conversation);
+  setMessages(messages);
+} catch (error) {
+  setError(normalizeChatError(error));
+} finally {
+  setLoading(false);
+}
+
+The finally block must always execute.
+
+Do not return early before clearing loading.
+
+Audit for problems such as:
+
+Missing conversation ID
+Wrong route parameter
+Comparing businessId with currentUser.id
+Waiting for a job ID that does not exist
+Real-time subscription promise never resolving
+Message query blocked by authorization
+State update after component unmount
+Infinite retry loop
+Route redirect loop
+
+Business access must be validated with:
+
+conversation.businessOwnerId === currentUser.id
+
+Do not use:
+
+conversation.businessId === currentUser.id
+
+unless the authenticated user ID and business record ID are genuinely the same, which they usually are not.
+
+==================================================
+5. FIX BUSINESS MESSAGES LIST
+
+The business Messages list must load all conversations where:
+
+conversation.businessOwnerId === currentUser.id
+
+Include:
+
+Offer discussion conversations
+Pre-acceptance conversations
+Active job conversations
+Completed job conversations
+
+Do not require jobId to exist.
+
+Sort by:
+
+updatedAt DESC
+
+Each row must display:
+
+Customer name
+Latest message
+Request or offer context
+Timestamp
+Unread count
+
+Only show the empty state when the query genuinely returns zero conversations.
+
+Do not show an empty state while loading.
+
+==================================================
+6. FIX CUSTOMER MESSAGES LIST
+
+The customer Messages list must load all conversations where:
+
+conversation.customerId === currentUser.id
+
+Include:
+
+Offer discussions before acceptance
+Active jobs
+Completed jobs
+
+Sort by:
+
+updatedAt DESC
+
+When the customer taps a conversation, pass the real conversation.id.
+
+Do not create another conversation when opening an existing row.
+
+==================================================
+7. MESSAGE MODEL
+
+Use a real persisted message model:
+
+interface ChatMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  recipientId: string;
+  type: 'text' | 'image' | 'location';
+  text?: string;
+  imageUrl?: string;
+  location?: {
+    latitude: number;
+    longitude: number;
+    formattedAddress?: string;
+    label?: string;
+  };
+  createdAt: string;
+  readAt?: string;
+}
+
+All messages must be stored in the backend.
+
+Do not store messages only in component state.
+
+==================================================
+8. FIX MESSAGE SENDING
+
+When sending a text message:
+
+Validate that the user belongs to the conversation.
+Resolve the correct recipient.
+Insert the message in the backend.
+Update conversation.updatedAt.
+Show the message immediately using optimistic UI if appropriate.
+Reconcile with the server response.
+Clear the input only after the send operation succeeds or is safely queued.
+Show a retry option if it fails.
+Update unread count for the recipient.
+Send a push notification if permission exists.
+
+Do not silently fail.
+
+Do not create duplicate messages after retries.
+
+==================================================
+9. REAL-TIME DELIVERY
+
+Use the current backend’s real-time mechanism.
+
+Examples:
+
+Supabase Realtime
+Firebase listeners
+WebSocket
+Server-sent events
+
+Subscribe using:
+
+conversationId
+
+Requirements:
+
+Customer receives business replies immediately.
+Business receives customer messages immediately.
+Existing history loads before or alongside the live subscription.
+No refresh is required.
+No app restart is required.
+No duplicate events appear.
+Subscription cleans up when leaving the screen.
+
+Do not let the initial loading spinner depend on the real-time subscription successfully connecting.
+
+The historical message query must complete independently.
+
+==================================================
+10. LOADING TIMEOUT AND RETRY
+
+If the initial chat load takes too long, stop showing an endless spinner.
+
+After a sensible UI timeout, show:
+
+Title:
+“Unable to load conversation”
+
+Text:
+“Check your connection and try again.”
+
+Buttons:
+
+Retry
+Go Back
+
+Retry must rerun the real query.
+
+Do not create a new conversation on every retry.
+
+==================================================
+11. FIX SEND LOCATION BUTTON
+
+Current problem:
+
+The attachment sheet displays “Send Location,” but tapping it does not complete the action.
+
+Implement the entire location-sharing flow.
+
+When the user taps Send Location:
+
+Close or safely transition the attachment sheet.
+Check foreground location permission.
+If permission has not been requested, show a clear explanation.
+Request permission through the operating system.
+If granted, retrieve the current device coordinates.
+Reverse geocode if available.
+Show a confirmation preview.
+Send only after the user confirms.
+Save the location as a real backend message.
+Render it for both customer and business.
+
+Do not automatically share location.
+
+==================================================
+12. LOCATION PERMISSION HANDLING
+
+Use the currently supported Expo location API, such as expo-location, if that matches the project.
+
+Handle all states:
+
+Permission granted
+Permission denied
+Permission permanently denied
+Location services disabled
+GPS timeout
+Reverse-geocoding failure
+Unsupported platform
+Expo Go limitation
+Development build requirement
+
+If permission is denied, show:
+
+Title:
+“Location permission needed”
+
+Text:
+“Allow Torchy to access your location so you can share it in chat.”
+
+Buttons:
+
+Cancel
+Open Settings
+
+Do not silently do nothing.
+
+==================================================
+13. LOCATION CONFIRMATION SCREEN
+
+Before sending, show a confirmation modal or sheet:
+
+Title:
+“Share this location?”
+
+Display:
+
+Readable address or area
+Recipient name
+Optional small map preview
+
+Buttons:
+
+Cancel
+Send Location
+
+Use a real location object:
+
+interface SharedLocation {
+  latitude: number;
+  longitude: number;
+  formattedAddress?: string;
+  label?: string;
+}
+==================================================
+14. SAVE LOCATION AS A REAL MESSAGE
+
+The final backend insert should resemble:
+
+await createMessage({
+  conversationId,
+  senderId: currentUser.id,
+  recipientId,
+  type: 'location',
+  location: {
+    latitude,
+    longitude,
+    formattedAddress,
+    label: 'Current Location',
+  },
+});
+
+Do not save only the text:
+
+Location shared
+
+Do not keep the location only in local memory.
+
+The location message must still exist after:
+
+App restart
+Account logout/login
+Opening the conversation on another device
+==================================================
+15. RENDER LOCATION MESSAGES
+
+Display a location message as a proper card containing:
+
+Location icon
+Address or area
+“Open in Maps” button
+Optional map thumbnail
+
+For iOS:
+
+Open Apple Maps or an available maps app
+
+For Android:
+
+Open Google Maps or an available maps app
+
+Use the real coordinates.
+
+If a map thumbnail cannot render, still show the address and Open in Maps button.
+
+Do not show a blank bubble.
+
+==================================================
+16. LOCATION PRIVACY
+
+Only the two conversation participants may read the location message.
+
+The backend must validate that:
+
+currentUser.id === conversation.customerId
+
+or:
+
+currentUser.id === conversation.businessOwnerId
+
+Do not expose location coordinates in:
+
+Push notification text
+Public request lists
+Logs
+Other businesses’ conversations
+
+Do not continuously track the user.
+
+Share only the location the user explicitly confirms.
+
+==================================================
+17. ATTACHMENT SHEET
+
+Keep the current attachment sheet design.
+
+Make these actions functional:
+
+Take Photo
+Choose from Library
+Send Current Location
+Cancel
+
+Optionally add:
+
+Send Service Location
+
+only when the conversation is attached to a request or job that already has a valid service location.
+
+Every action must have a working onPress.
+
+Do not leave visually active buttons without behavior.
+
+==================================================
+18. KEYBOARD AND SAFE AREA
+
+Fix chat layout behavior on iPhone:
+
+Input remains visible above keyboard
+Send button remains tappable
+Attachment button remains tappable
+Keyboard does not cover the latest message
+Chat scrolls appropriately
+Bottom safe area is respected
+Attachment sheet does not appear behind the keyboard
+
+Do not redesign the screen.
+
+==================================================
+19. ERROR LOGGING
+
+Add safe development logs for:
+
+Conversation ID received by route
+Current user ID
+Conversation access result
+Message query started/completed
+Message count returned
+Real-time subscription connected/failed
+Location permission result
+Location fetch success/failure
+Message insert success/failure
+
+Never log:
+
+Full location coordinates in production
+Auth tokens
+API keys
+Passwords
+Private message contents in production logs
+==================================================
+20. TEST CUSTOMER CHAT
+
+Test this exact flow:
+
+Customer opens an offer.
+Customer taps Chat.
+Conversation opens.
+Loading finishes.
+Existing messages appear.
+Customer sends “Hello.”
+Message appears immediately.
+Business receives it.
+Customer closes and reopens chat.
+Message history still appears.
+Customer does not see a false empty state.
+App restart preserves the conversation.
+==================================================
+21. TEST BUSINESS CHAT
+
+Test:
+
+Business opens Messages.
+Customer conversation appears.
+Business taps the row.
+Correct conversation ID is passed.
+Loading spinner disappears.
+Existing customer messages appear.
+Business replies.
+Customer receives the reply.
+Business closes and reopens chat.
+History still exists.
+No infinite spinner appears.
+No duplicate conversation is created.
+==================================================
+22. TEST LOCATION SHARING
+
+Test:
+
+Open a valid conversation.
+Tap the plus button.
+Tap Send Location.
+Permission explanation appears if needed.
+Grant permission.
+Device location is retrieved.
+Confirmation preview appears.
+Tap Send Location.
+Sender sees a location card.
+Recipient sees the same location card.
+Open in Maps works.
+Restart the app.
+Location message remains.
+Deny permission.
+Friendly permission error appears.
+Disable location services.
+Friendly location-services error appears.
+An unrelated account cannot access the message.
+==================================================
+FINAL ACCEPTANCE REQUIREMENTS
+
+The task is complete only when:
+
+The customer conversation loads the correct message history.
+The customer no longer sees an incorrect empty conversation.
+Business conversations do not load forever.
+Both sides use the same conversation ID.
+Messages persist and deliver in real time.
+Send Location requests real permission.
+The user confirms before sharing.
+The location is saved as a real message.
+Both sides see a usable location card.
+Open in Maps works.
+No fake messages, fake locations, or duplicate conversations are introduced

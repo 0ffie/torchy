@@ -304,6 +304,145 @@ router.post("/jobs/:jobId/messages", requireAuth, async (req, res) => {
   }
 });
 
+// ── Stable conversationId-based routes (used by all clients) ─────────────
+
+router.get("/conversations/:conversationId/messages", requireAuth, async (req, res) => {
+  const conversationId = parseInt(req.params["conversationId"] as string, 10);
+  if (isNaN(conversationId)) {
+    res.status(400).json({ error: "Invalid conversation ID" });
+    return;
+  }
+
+  try {
+    const [conv] = await db
+      .select()
+      .from(chatConversations)
+      .where(eq(chatConversations.id, conversationId))
+      .limit(1);
+
+    if (!conv) {
+      res.status(404).json({ error: "Conversation not found" });
+      return;
+    }
+
+    const [business] = await db
+      .select()
+      .from(businesses)
+      .where(eq(businesses.id, conv.businessId))
+      .limit(1);
+
+    const isCustomer = conv.customerId === req.user!.id;
+    const isBusiness = business?.ownerId === req.user!.id;
+
+    if (!isCustomer && !isBusiness) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    await db
+      .update(chatMessages)
+      .set({ readAt: new Date() })
+      .where(
+        and(
+          eq(chatMessages.conversationId, conv.id),
+          isNull(chatMessages.readAt),
+          eq(chatMessages.senderRole, isCustomer ? "business" : "customer")
+        )
+      );
+
+    const msgs = await db
+      .select()
+      .from(chatMessages)
+      .where(eq(chatMessages.conversationId, conv.id));
+
+    res.json(msgs.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map(formatMessage));
+  } catch (err) {
+    req.log.error({ err }, "Failed to fetch conversation messages");
+    res.status(500).json({ error: "Failed to fetch conversation messages" });
+  }
+});
+
+router.post("/conversations/:conversationId/messages", requireAuth, async (req, res) => {
+  const conversationId = parseInt(req.params["conversationId"] as string, 10);
+  if (isNaN(conversationId)) {
+    res.status(400).json({ error: "Invalid conversation ID" });
+    return;
+  }
+
+  const parsed = SendMessageSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid message", details: parsed.error.issues });
+    return;
+  }
+
+  try {
+    const [conv] = await db
+      .select()
+      .from(chatConversations)
+      .where(eq(chatConversations.id, conversationId))
+      .limit(1);
+
+    if (!conv) {
+      res.status(404).json({ error: "Conversation not found" });
+      return;
+    }
+
+    const [business] = await db
+      .select()
+      .from(businesses)
+      .where(eq(businesses.id, conv.businessId))
+      .limit(1);
+
+    const isCustomer = conv.customerId === req.user!.id;
+    const isBusiness = business?.ownerId === req.user!.id;
+
+    if (!isCustomer && !isBusiness) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    const { type, body, imageUrl, location } = parsed.data;
+
+    const [inserted] = await db
+      .insert(chatMessages)
+      .values({
+        conversationId: conv.id,
+        senderId: req.user!.id,
+        senderRole: isCustomer ? "customer" : "business",
+        type,
+        body: body ?? null,
+        imageUrl: imageUrl ?? null,
+        locationLat: location ? location.latitude.toString() : null,
+        locationLng: location ? location.longitude.toString() : null,
+        locationLabel: location?.label ?? null,
+      })
+      .returning();
+
+    const [senderInfo] = await db.select().from(users).where(eq(users.id, req.user!.id)).limit(1);
+    const senderName = senderInfo?.name ?? (isCustomer ? "Customer" : "Provider");
+
+    const notifBody =
+      type === "image" ? `${senderName} sent you a photo.`
+      : type === "location" ? `${senderName} shared a location.`
+      : (body ?? "").slice(0, 100);
+    const notifTitle = `New message from ${senderName}`;
+    const notifData = { conversationId: conv.id.toString() };
+
+    if (isCustomer) {
+      if (business) {
+        await createNotification(business.ownerId, "new_message", notifTitle, notifBody, notifData);
+      }
+    } else {
+      await createNotification(conv.customerId, "new_message", notifTitle, notifBody, notifData);
+    }
+
+    res.status(201).json(formatMessage(inserted!));
+  } catch (err) {
+    req.log.error({ err }, "Failed to send conversation message");
+    res.status(500).json({ error: "Failed to send conversation message" });
+  }
+});
+
 // ── Pre-acceptance offer-based chat ────────────────────────────────────────
 
 router.get("/offers/:offerId/messages", requireAuth, async (req, res) => {

@@ -20,7 +20,9 @@ import Colors from "@/constants/colors";
 
 interface ConversationItem {
   id: string;
-  jobId: string;
+  jobId: string | null;
+  offerId: string | null;
+  requestId: string | null;
   otherPartyId: string;
   otherPartyName: string;
   otherPartyInitials: string;
@@ -149,7 +151,7 @@ export default function MessagesScreen() {
     router.push({
       pathname: "/chat",
       params: {
-        jobId: conv.jobId,
+        conversationId: conv.id,
         otherPartyName: conv.otherPartyName,
       },
     } as any);
