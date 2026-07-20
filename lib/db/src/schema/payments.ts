@@ -12,6 +12,8 @@ export const payments = pgTable("payments", {
   method: text("method", { enum: ["cash", "tap", "apple_pay", "card", "google_pay"] }),
   transactionId: text("transaction_id"),
   provider: text("provider"),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  markedPaidBy: integer("marked_paid_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

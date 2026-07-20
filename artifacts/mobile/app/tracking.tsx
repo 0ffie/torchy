@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
+  Alert,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -56,7 +58,40 @@ interface PaymentData {
   method?: string | null;
   amount: number;
   currency: string;
+  paidAt?: string | null;
 }
+
+interface ContactData {
+  name: string;
+  phone: string | null;
+}
+
+interface RatingData {
+  score: number;
+  review: string | null;
+}
+
+const STAR_LABELS = ["Poor", "Fair", "Good", "Very Good", "Excellent"];
+
+function StarPicker({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  return (
+    <View style={ratingStyles.starRow}>
+      {[1, 2, 3, 4, 5].map((s) => (
+        <Pressable key={s} onPress={() => onChange(s)} hitSlop={6}>
+          <Feather
+            name="star"
+            size={32}
+            color={s <= value ? "#FFB020" : Colors.light.border}
+          />
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+const ratingStyles = StyleSheet.create({
+  starRow: { flexDirection: "row", gap: 8, justifyContent: "center" },
+});
 
 export default function TrackingScreen() {
   const router = useRouter();
@@ -67,7 +102,7 @@ export default function TrackingScreen() {
     jobId: string;
   }>();
   const { requests, updateConversationMessage } = useTorchy();
-  const { accessToken } = useAuth();
+  const { accessToken, user } = useAuth();
 
   const [jobData, setJobData] = useState<JobData | null>(null);
   const [paymentData, setPaymentData] = useState<PaymentData | null>(null);
@@ -76,14 +111,22 @@ export default function TrackingScreen() {
   const scrollRef = useRef<ScrollView>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  const [callingLoading, setCallingLoading] = useState(false);
+
+  const [showRatingSheet, setShowRatingSheet] = useState(false);
+  const [ratingScore, setRatingScore] = useState(0);
+  const [ratingReview, setRatingReview] = useState("");
+  const [ratingSubmitting, setRatingSubmitting] = useState(false);
+  const [existingRating, setExistingRating] = useState<RatingData | null>(null);
+  const [ratingChecked, setRatingChecked] = useState(false);
+
   const liveRequest = requests.find((r) => r.id === requestId);
   const liveOffer = liveRequest?.offers.find((o) => o.id === offerId);
   const providerName = jobData?.businessName ?? liveOffer?.businessName ?? "Provider";
   const etaMinutes = liveOffer?.etaMinutes ?? 0;
 
-  const currentStep = jobData
-    ? (JOB_STATUS_TO_STEP[jobData.status] ?? 0)
-    : 0;
+  const isCompleted = jobData?.status === "completed";
+  const currentStep = jobData ? (JOB_STATUS_TO_STEP[jobData.status] ?? 0) : 0;
 
   const fetchJob = useCallback(async () => {
     if (!accessToken || !jobId) return;
@@ -105,6 +148,19 @@ export default function TrackingScreen() {
     }
   }, [accessToken, jobId]);
 
+  const fetchExistingRating = useCallback(async () => {
+    if (!accessToken || !jobId || user?.role !== "customer") return;
+    const api = buildApiClient(accessToken);
+    try {
+      const rating = await api.get<RatingData>(`/jobs/${jobId}/rating`);
+      setExistingRating(rating);
+    } catch (_) {
+      setExistingRating(null);
+    } finally {
+      setRatingChecked(true);
+    }
+  }, [accessToken, jobId, user?.role]);
+
   useEffect(() => {
     if (!jobId) return;
     fetchJob();
@@ -122,7 +178,81 @@ export default function TrackingScreen() {
     if (jobData?.status === "completed" || jobData?.status === "cancelled") {
       if (intervalRef.current) clearInterval(intervalRef.current);
     }
-  }, [jobData?.status]);
+    if (jobData?.status === "completed" && user?.role === "customer" && !ratingChecked) {
+      fetchExistingRating();
+    }
+  }, [jobData?.status, user?.role, ratingChecked, fetchExistingRating]);
+
+  async function openPhoneDialer() {
+    if (!accessToken || !jobId) return;
+    setCallingLoading(true);
+    try {
+      const api = buildApiClient(accessToken);
+      const contact = await api.get<ContactData>(`/jobs/${jobId}/contact`);
+      const { name, phone } = contact;
+
+      if (!phone) {
+        Alert.alert(
+          "Phone number unavailable",
+          `${name || "This user"} has not added a phone number to their profile.`,
+          [
+            { text: "Send Message", onPress: () => router.push({ pathname: "/chat" as any, params: { jobId } }) },
+            { text: "OK", style: "cancel" },
+          ]
+        );
+        return;
+      }
+
+      const cleaned = phone.replace(/[^\d+]/g, "");
+      const phoneUrl = `tel:${cleaned}`;
+      const supported = await Linking.canOpenURL(phoneUrl);
+
+      if (!supported) {
+        Alert.alert(
+          "Calling unavailable",
+          "Phone calls are not supported on this device. Try sending a message instead.",
+          [
+            { text: "Send Message", onPress: () => router.push({ pathname: "/chat" as any, params: { jobId } }) },
+            { text: "OK", style: "cancel" },
+          ]
+        );
+        return;
+      }
+
+      Alert.alert(
+        `Call ${name}?`,
+        "This will open your phone app.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Call", onPress: () => Linking.openURL(phoneUrl) },
+        ]
+      );
+    } catch {
+      Alert.alert("Error", "Could not retrieve contact information. Please try again.");
+    } finally {
+      setCallingLoading(false);
+    }
+  }
+
+  async function submitRating() {
+    if (!accessToken || !jobId || ratingScore === 0) return;
+    setRatingSubmitting(true);
+    try {
+      const api = buildApiClient(accessToken);
+      const result = await api.post<{ rating: RatingData }>(`/jobs/${jobId}/rating`, {
+        score: ratingScore,
+        review: ratingReview.trim() || undefined,
+      });
+      setExistingRating(result.rating);
+      setShowRatingSheet(false);
+      Alert.alert("Thank you!", "Your review has been submitted.");
+    } catch (err: any) {
+      const msg = err?.message ?? "Failed to submit rating. Please try again.";
+      Alert.alert("Error", msg);
+    } finally {
+      setRatingSubmitting(false);
+    }
+  }
 
   const sendMessage = () => {
     const text = inputText.trim();
@@ -165,7 +295,9 @@ export default function TrackingScreen() {
           </Text>
         </View>
         <Pressable
-          style={[styles.callBtn, { backgroundColor: Colors.light.primary + "15" }]}
+          style={[styles.callBtn, { backgroundColor: Colors.light.primary + "15", opacity: callingLoading ? 0.5 : 1 }]}
+          onPress={openPhoneDialer}
+          disabled={callingLoading}
         >
           <Feather name="phone" size={18} color={Colors.light.primary} />
         </Pressable>
@@ -204,6 +336,11 @@ export default function TrackingScreen() {
         {paymentData && (
           <View style={styles.paymentRow}>
             <PaymentStatusBadge status={paymentData.status} />
+            {paymentData.paidAt && (
+              <Text style={styles.paidAtText}>
+                Paid {new Date(paymentData.paidAt).toLocaleDateString()}
+              </Text>
+            )}
           </View>
         )}
 
@@ -256,6 +393,45 @@ export default function TrackingScreen() {
             </View>
           ))}
         </View>
+
+        {/* Rating section — visible to customers after completion */}
+        {isCompleted && user?.role === "customer" && ratingChecked && (
+          <View style={styles.ratingCard}>
+            {existingRating ? (
+              <>
+                <Text style={styles.ratingTitle}>Your Review</Text>
+                <View style={styles.ratingStarRow}>
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <Feather
+                      key={s}
+                      name="star"
+                      size={20}
+                      color={s <= existingRating.score ? "#FFB020" : Colors.light.border}
+                    />
+                  ))}
+                  <Text style={styles.ratingScoreText}>
+                    {STAR_LABELS[(existingRating.score - 1)]}
+                  </Text>
+                </View>
+                {existingRating.review ? (
+                  <Text style={styles.ratingReviewText}>{existingRating.review}</Text>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <Text style={styles.ratingTitle}>How was your service?</Text>
+                <Text style={styles.ratingSubtitle}>Rate your experience with {providerName}</Text>
+                <Pressable
+                  style={({ pressed }) => [styles.rateBtn, { opacity: pressed ? 0.85 : 1 }]}
+                  onPress={() => setShowRatingSheet(true)}
+                >
+                  <Feather name="star" size={15} color="#fff" />
+                  <Text style={styles.rateBtnText}>Rate Service</Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        )}
 
         {/* Chat */}
         <View style={styles.chatSection}>
@@ -317,37 +493,91 @@ export default function TrackingScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.bottomActions}>
-          {showPayNow && (
+        {!isCompleted && (
+          <View style={styles.bottomActions}>
+            {showPayNow && (
+              <Pressable
+                onPress={() =>
+                  router.push({
+                    pathname: "/payment" as any,
+                    params: { jobId },
+                  })
+                }
+                style={({ pressed }) => [styles.payNowBtn, { opacity: pressed ? 0.85 : 1 }]}
+              >
+                <Feather name="credit-card" size={15} color="#fff" />
+                <Text style={styles.payNowBtnText}>Pay Now</Text>
+              </Pressable>
+            )}
             <Pressable
               onPress={() =>
                 router.push({
-                  pathname: "/payment" as any,
-                  params: { jobId },
+                  pathname: "/review",
+                  params: { requestId, offerId, jobId },
                 })
               }
-              style={({ pressed }) => [styles.payNowBtn, { opacity: pressed ? 0.85 : 1 }]}
+              style={({ pressed }) => [styles.completeBtn, { opacity: pressed ? 0.85 : 1 }]}
             >
-              <Feather name="credit-card" size={15} color="#fff" />
-              <Text style={styles.payNowBtnText}>Pay Now</Text>
+              <Feather name="check-circle" size={16} color={Colors.light.success} />
+              <Text style={[styles.completeBtnText, { color: Colors.light.success }]}>
+                Mark Job Complete
+              </Text>
             </Pressable>
-          )}
-          <Pressable
-            onPress={() =>
-              router.push({
-                pathname: "/review",
-                params: { requestId, offerId },
-              })
-            }
-            style={({ pressed }) => [styles.completeBtn, { opacity: pressed ? 0.85 : 1 }]}
-          >
-            <Feather name="check-circle" size={16} color={Colors.light.success} />
-            <Text style={[styles.completeBtnText, { color: Colors.light.success }]}>
-              Mark Job Complete
-            </Text>
-          </Pressable>
-        </View>
+          </View>
+        )}
       </View>
+
+      {/* Rating Sheet Modal */}
+      {showRatingSheet && (
+        <View style={styles.ratingSheetOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowRatingSheet(false)} />
+          <View style={[styles.ratingSheet, { paddingBottom: insets.bottom + 20 }]}>
+            <View style={styles.ratingSheetHandle} />
+            <Text style={styles.ratingSheetTitle}>How was your service?</Text>
+            <Text style={styles.ratingSheetSub}>Rate your experience with {providerName}</Text>
+
+            <StarPicker value={ratingScore} onChange={setRatingScore} />
+            {ratingScore > 0 && (
+              <Text style={styles.starLabel}>{STAR_LABELS[ratingScore - 1]}</Text>
+            )}
+
+            <TextInput
+              style={styles.reviewInput}
+              value={ratingReview}
+              onChangeText={setRatingReview}
+              placeholder="Leave an optional written review…"
+              placeholderTextColor={Colors.light.mutedForeground}
+              multiline
+              numberOfLines={3}
+              textAlignVertical="top"
+              maxLength={500}
+            />
+            <Text style={styles.charCount}>{ratingReview.length}/500</Text>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.submitRatingBtn,
+                {
+                  backgroundColor: ratingScore > 0 ? Colors.light.primary : Colors.light.border,
+                  opacity: pressed || ratingSubmitting ? 0.85 : 1,
+                },
+              ]}
+              onPress={submitRating}
+              disabled={ratingScore === 0 || ratingSubmitting}
+            >
+              <Text style={styles.submitRatingBtnText}>
+                {ratingSubmitting ? "Submitting…" : "Submit Review"}
+              </Text>
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [styles.notNowBtn, { opacity: pressed ? 0.7 : 1 }]}
+              onPress={() => setShowRatingSheet(false)}
+            >
+              <Text style={styles.notNowText}>Not Now</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -427,6 +657,12 @@ const styles = StyleSheet.create({
   etaStatus: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
   paymentRow: {
     alignItems: "flex-start",
+    gap: 4,
+  },
+  paidAtText: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.mutedForeground,
   },
   timeline: {
     backgroundColor: Colors.light.card,
@@ -465,6 +701,54 @@ const styles = StyleSheet.create({
     color: Colors.light.mutedForeground,
     paddingTop: 1,
     paddingBottom: 16,
+  },
+  ratingCard: {
+    backgroundColor: Colors.light.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    padding: 16,
+    gap: 8,
+  },
+  ratingTitle: {
+    fontSize: 15,
+    fontFamily: "Inter_700Bold",
+    color: Colors.light.navy,
+  },
+  ratingSubtitle: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.mutedForeground,
+  },
+  ratingStarRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  ratingScoreText: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    color: Colors.light.mutedForeground,
+    marginLeft: 6,
+  },
+  ratingReviewText: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.navy,
+    fontStyle: "italic",
+    lineHeight: 18,
+  },
+  rateBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: Colors.light.primary,
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    alignSelf: "flex-start",
+    marginTop: 4,
+  },
+  rateBtnText: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+    color: "#fff",
   },
   chatSection: { gap: 10 },
   chatTitle: {
@@ -568,4 +852,82 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   completeBtnText: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  ratingSheetOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "flex-end",
+    zIndex: 100,
+  },
+  ratingSheet: {
+    backgroundColor: Colors.light.card,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 24,
+    gap: 12,
+  },
+  ratingSheetHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: Colors.light.border,
+    alignSelf: "center",
+    marginBottom: 4,
+  },
+  ratingSheetTitle: {
+    fontSize: 20,
+    fontFamily: "Inter_700Bold",
+    color: Colors.light.navy,
+    textAlign: "center",
+  },
+  ratingSheetSub: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.mutedForeground,
+    textAlign: "center",
+  },
+  starLabel: {
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+    color: "#FFB020",
+    textAlign: "center",
+    marginTop: -4,
+  },
+  reviewInput: {
+    backgroundColor: Colors.light.input,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    padding: 14,
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.navy,
+    minHeight: 80,
+    lineHeight: 20,
+  },
+  charCount: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.mutedForeground,
+    textAlign: "right",
+    marginTop: -8,
+  },
+  submitRatingBtn: {
+    borderRadius: 14,
+    paddingVertical: 15,
+    alignItems: "center",
+  },
+  submitRatingBtnText: {
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
+    color: "#fff",
+  },
+  notNowBtn: {
+    alignItems: "center",
+    paddingVertical: 10,
+  },
+  notNowText: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.mutedForeground,
+  },
 });

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Modal,
   Pressable,
@@ -68,9 +69,38 @@ function JobDetailModal({
 }) {
   const { updateJobStatus, markJobPaid } = useBusiness();
   const { t } = useI18n();
+  const [paidLoading, setPaidLoading] = useState(false);
+  const [paidSuccess, setPaidSuccess] = useState(false);
+
   if (!job) return null;
 
   const nextStatuses = VALID_NEXT_STATUSES[job.status];
+  const canMarkPaid = job.status === "completed" && !job.isPaid && !paidSuccess;
+
+  function confirmMarkPaid() {
+    Alert.alert(
+      "Mark payment as received?",
+      `Confirm that you received ${job!.currency} ${job!.price.toFixed(2)} from the customer.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Confirm Payment",
+          onPress: async () => {
+            setPaidLoading(true);
+            try {
+              await markJobPaid(job!.id);
+              setPaidSuccess(true);
+              setTimeout(onClose, 800);
+            } catch {
+              Alert.alert("Error", "We couldn't update the payment. Please try again.");
+            } finally {
+              setPaidLoading(false);
+            }
+          },
+        },
+      ]
+    );
+  }
 
   return (
     <Modal visible={visible} animationType="slide" transparent>
@@ -103,8 +133,8 @@ function JobDetailModal({
             </View>
             <View style={modal.infoItem}>
               <Text style={modal.infoLabel}>{t.business.payment}</Text>
-              <Text style={[modal.infoValue, { color: job.isPaid ? DARK.success : DARK.amber }]}>
-                {job.isPaid ? t.business.paid : t.business.pendingPayment}
+              <Text style={[modal.infoValue, { color: (job.isPaid || paidSuccess) ? DARK.success : DARK.amber }]}>
+                {(job.isPaid || paidSuccess) ? t.business.paid : t.business.pendingPayment}
               </Text>
             </View>
           </View>
@@ -131,17 +161,28 @@ function JobDetailModal({
             </View>
           )}
 
-          {job.status === "completed" && !job.isPaid && (
+          {canMarkPaid && (
             <Pressable
-              style={modal.paidBtn}
-              onPress={() => {
-                markJobPaid(job.id);
-                onClose();
-              }}
+              style={[modal.paidBtn, (paidLoading) && { opacity: 0.7 }]}
+              onPress={confirmMarkPaid}
+              disabled={paidLoading}
             >
-              <Feather name="check-circle" size={16} color="#fff" />
-              <Text style={modal.paidBtnText}>{t.business.markAsPaid}</Text>
+              {paidLoading ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Feather name="check-circle" size={16} color="#fff" />
+              )}
+              <Text style={modal.paidBtnText}>
+                {paidLoading ? "Updating Payment..." : t.business.markAsPaid}
+              </Text>
             </Pressable>
+          )}
+
+          {paidSuccess && (
+            <View style={modal.paidSuccessRow}>
+              <Feather name="check-circle" size={16} color={DARK.success} />
+              <Text style={modal.paidSuccessText}>Payment marked as paid.</Text>
+            </View>
           )}
         </View>
       </View>
@@ -201,6 +242,16 @@ const modal = StyleSheet.create({
     paddingVertical: 14,
   },
   paidBtnText: { fontSize: 15, fontFamily: "Inter_700Bold", color: "#fff" },
+  paidSuccessRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: DARK.success + "22",
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  paidSuccessText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: DARK.success },
 });
 
 export default function JobsScreen() {

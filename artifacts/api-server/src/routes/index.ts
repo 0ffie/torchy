@@ -12,6 +12,7 @@ import notificationsRouter from "./notificationsRouter";
 import devicesRouter from "./devices";
 import uploadRouter from "./upload";
 import paymentsRouter from "./payments";
+import ratingsRouter from "./ratings";
 
 const router: IRouter = Router();
 
@@ -28,5 +29,6 @@ router.use(notificationsRouter);
 router.use(devicesRouter);
 router.use(uploadRouter);
 router.use(paymentsRouter);
+router.use(ratingsRouter);
 
 export default router;

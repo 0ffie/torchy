@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { db, jobs, offers, serviceRequests, businesses, users } from "@workspace/db";
+import { db, jobs, offers, serviceRequests, businesses, users, payments } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middleware/requireAuth";
 import { createNotification } from "../lib/notifications";
@@ -208,6 +208,129 @@ router.patch("/jobs/:id/status", requireAuth, requireRole("business"), async (re
   } catch (err) {
     req.log.error({ err }, "Failed to update job status");
     res.status(500).json({ error: "Failed to update job status" });
+  }
+});
+
+router.get("/jobs/:id/contact", requireAuth, async (req, res) => {
+  const id = parseInt(req.params.id as string, 10);
+  if (isNaN(id)) {
+    res.status(400).json({ error: "Invalid job ID" });
+    return;
+  }
+
+  try {
+    const [job] = await db.select().from(jobs).where(eq(jobs.id, id)).limit(1);
+    if (!job) {
+      res.status(404).json({ error: "Job not found" });
+      return;
+    }
+
+    if (req.user!.role === "customer") {
+      if (job.customerId !== req.user!.id) {
+        res.status(403).json({ error: "Forbidden" });
+        return;
+      }
+      const [business] = await db.select().from(businesses).where(eq(businesses.id, job.businessId)).limit(1);
+      res.json({
+        name: business?.name ?? "Provider",
+        phone: business?.phone ?? null,
+      });
+    } else {
+      const [business] = await db.select().from(businesses).where(eq(businesses.ownerId, req.user!.id)).limit(1);
+      if (!business || job.businessId !== business.id) {
+        res.status(403).json({ error: "Forbidden" });
+        return;
+      }
+      const [customer] = await db.select().from(users).where(eq(users.id, job.customerId)).limit(1);
+      res.json({
+        name: customer?.name ?? "Customer",
+        phone: customer?.phone ?? null,
+      });
+    }
+  } catch (err) {
+    req.log.error({ err }, "Failed to fetch contact info");
+    res.status(500).json({ error: "Failed to fetch contact" });
+  }
+});
+
+router.post("/jobs/:id/mark-paid", requireAuth, requireRole("business"), async (req, res) => {
+  const id = parseInt(req.params.id as string, 10);
+  if (isNaN(id)) {
+    res.status(400).json({ error: "Invalid job ID" });
+    return;
+  }
+
+  try {
+    const [job] = await db.select().from(jobs).where(eq(jobs.id, id)).limit(1);
+    if (!job) {
+      res.status(404).json({ error: "Job not found" });
+      return;
+    }
+
+    const [business] = await db.select().from(businesses).where(eq(businesses.ownerId, req.user!.id)).limit(1);
+    if (!business || job.businessId !== business.id) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    if (job.status !== "completed") {
+      res.status(409).json({ error: "Job must be completed before marking as paid" });
+      return;
+    }
+
+    const [offer] = await db.select().from(offers).where(eq(offers.id, job.offerId)).limit(1);
+    const amount = offer?.price ?? 0;
+    const currency = offer?.currency ?? "QAR";
+
+    const [existing] = await db.select().from(payments).where(eq(payments.jobId, id)).limit(1);
+
+    if (existing && existing.status === "paid") {
+      res.json({
+        id: existing.id.toString(),
+        jobId: existing.jobId.toString(),
+        amount: existing.amount,
+        currency: existing.currency,
+        status: existing.status,
+        method: existing.method ?? null,
+        paidAt: existing.paidAt?.toISOString() ?? null,
+        markedPaidBy: existing.markedPaidBy?.toString() ?? null,
+        createdAt: existing.createdAt.toISOString(),
+        updatedAt: existing.updatedAt.toISOString(),
+      });
+      return;
+    }
+
+    const now = new Date();
+
+    let payment;
+    if (existing) {
+      [payment] = await db
+        .update(payments)
+        .set({ status: "paid", method: "cash", paidAt: now, markedPaidBy: req.user!.id, updatedAt: now })
+        .where(eq(payments.id, existing.id))
+        .returning();
+    } else {
+      [payment] = await db
+        .insert(payments)
+        .values({ jobId: id, amount, currency, status: "paid", method: "cash", paidAt: now, markedPaidBy: req.user!.id })
+        .returning();
+    }
+
+    res.json({
+      id: payment!.id.toString(),
+      jobId: payment!.jobId.toString(),
+      amount: payment!.amount,
+      currency: payment!.currency,
+      status: payment!.status,
+      method: payment!.method ?? null,
+      paidAt: payment!.paidAt?.toISOString() ?? null,
+      markedPaidBy: payment!.markedPaidBy?.toString() ?? null,
+      createdAt: payment!.createdAt.toISOString(),
+      updatedAt: payment!.updatedAt.toISOString(),
+    });
+  } catch (err) {
+    req.log.error({ err }, "Failed to mark job as paid");
+    res.status(500).json({ error: "Failed to mark as paid" });
   }
 });
 

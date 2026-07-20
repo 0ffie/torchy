@@ -504,6 +504,10 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
 
   const markJobPaid = useCallback(
     async (jobId: string) => {
+      const token = accessTokenRef.current;
+      if (!token) throw new Error("Not authenticated");
+      const api = buildApiClient(token);
+      await api.post<unknown>(`/jobs/${jobId}/mark-paid`, {});
       setJobs((prev) => prev.map((j) => (j.id === jobId ? { ...j, isPaid: true } : j)));
       const job = jobs.find((j) => j.id === jobId);
       if (job && userIdKey) {
@@ -521,8 +525,14 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         setNotifications(nextNotifs);
         await save(NOTIF_KEY(userIdKey), nextNotifs);
       }
+      if (token) {
+        await Promise.all([
+          fetchStats(token),
+          fetchEarnings(token),
+        ]);
+      }
     },
-    [jobs, business, notifications, userIdKey, save]
+    [jobs, business, notifications, userIdKey, save, fetchStats, fetchEarnings]
   );
 
   const markNotificationRead = useCallback(

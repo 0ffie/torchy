@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import {
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,8 +14,10 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import Colors from "@/constants/colors";
 import { useI18n } from "@/context/I18nContext";
+import { useAuth } from "@/context/AuthContext";
+import { buildApiClient } from "@/lib/api";
 
-const RATING_KEYS = ["quality", "communication", "punctuality", "professionalism"] as const;
+const STAR_LABELS = ["Poor", "Fair", "Good", "Very Good", "Excellent"];
 
 function StarRow({
   value,
@@ -45,30 +48,49 @@ const starStyles = StyleSheet.create({
 export default function ReviewScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { requestId } = useLocalSearchParams<{ requestId: string }>();
+  const { requestId, offerId, jobId } = useLocalSearchParams<{
+    requestId: string;
+    offerId: string;
+    jobId: string;
+  }>();
   const { t } = useI18n();
+  const { accessToken } = useAuth();
 
-  const ratingCategories = [
-    { key: "quality", label: t.review.quality },
-    { key: "communication", label: t.review.communication },
-    { key: "punctuality", label: t.review.punctuality },
-    { key: "professionalism", label: t.review.professionalism },
-  ];
-
-  const [ratings, setRatings] = useState<Record<string, number>>({
-    quality: 0,
-    communication: 0,
-    punctuality: 0,
-    professionalism: 0,
-  });
+  const [overallRating, setOverallRating] = useState(0);
   const [comment, setComment] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async () => {
-    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    router.replace("/(tabs)");
+    if (overallRating === 0) return;
+
+    if (jobId && accessToken) {
+      setSubmitting(true);
+      try {
+        const api = buildApiClient(accessToken);
+        await api.post(`/jobs/${jobId}/rating`, {
+          score: overallRating,
+          review: comment.trim() || undefined,
+        });
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        router.replace("/(tabs)" as any);
+      } catch (err: any) {
+        const isDuplicate = err?.message?.toLowerCase().includes("already rated");
+        if (isDuplicate) {
+          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          router.replace("/(tabs)" as any);
+        } else {
+          Alert.alert("Could not submit review", "Please try again.");
+        }
+      } finally {
+        setSubmitting(false);
+      }
+    } else {
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.replace("/(tabs)" as any);
+    }
   };
 
-  const allRated = Object.values(ratings).every((r) => r > 0);
+  const starLabel = overallRating > 0 ? STAR_LABELS[overallRating - 1] : null;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -85,23 +107,13 @@ export default function ReviewScreen() {
           <Text style={styles.completedSub}>{t.review.subtitle}</Text>
         </View>
 
-        {/* Rating card */}
+        {/* Overall rating */}
         <View style={styles.ratingCard}>
-          {ratingCategories.map((cat, i) => (
-            <View
-              key={cat.key}
-              style={[
-                styles.ratingRow,
-                i < ratingCategories.length - 1 && styles.ratingBorder,
-              ]}
-            >
-              <Text style={styles.ratingLabel}>{cat.label}</Text>
-              <StarRow
-                value={ratings[cat.key]}
-                onChange={(v) => setRatings((prev) => ({ ...prev, [cat.key]: v }))}
-              />
-            </View>
-          ))}
+          <Text style={styles.ratingQuestion}>How was your overall service?</Text>
+          <StarRow value={overallRating} onChange={setOverallRating} />
+          {starLabel && (
+            <Text style={styles.starLabel}>{starLabel}</Text>
+          )}
         </View>
 
         {/* Comment */}
@@ -109,30 +121,40 @@ export default function ReviewScreen() {
           <TextInput
             style={styles.commentInput}
             value={comment}
-            onChangeText={setComment}
+            onChangeText={(t) => t.length <= 500 && setComment(t)}
             placeholder={t.review.commentPlaceholder}
             placeholderTextColor={Colors.light.mutedForeground}
             multiline
             numberOfLines={4}
             textAlignVertical="top"
           />
+          <Text style={styles.charCount}>{comment.length}/500</Text>
         </View>
+
+        <Pressable
+          style={({ pressed }) => [styles.notNowBtn, { opacity: pressed ? 0.7 : 1 }]}
+          onPress={() => router.replace("/(tabs)" as any)}
+        >
+          <Text style={styles.notNowText}>Not Now</Text>
+        </Pressable>
       </ScrollView>
 
       {/* Submit button */}
       <View style={[styles.bottomBar, { paddingBottom: insets.bottom > 0 ? insets.bottom : 20 }]}>
         <Pressable
           onPress={handleSubmit}
-          disabled={!allRated}
+          disabled={overallRating === 0 || submitting}
           style={({ pressed }) => [
             styles.submitBtn,
             {
-              backgroundColor: allRated ? Colors.light.navy : Colors.light.border,
-              opacity: pressed ? 0.88 : 1,
+              backgroundColor: overallRating > 0 ? Colors.light.navy : Colors.light.border,
+              opacity: pressed || submitting ? 0.88 : 1,
             },
           ]}
         >
-          <Text style={styles.submitBtnText}>{t.review.submit}</Text>
+          <Text style={styles.submitBtnText}>
+            {submitting ? "Submitting…" : t.review.submit}
+          </Text>
         </Pressable>
       </View>
     </View>
@@ -181,27 +203,25 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1,
     borderColor: Colors.light.border,
-    overflow: "hidden",
-  },
-  ratingRow: {
-    flexDirection: "row",
+    padding: 20,
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 18,
-    paddingVertical: 16,
+    gap: 14,
   },
-  ratingBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.light.border,
-  },
-  ratingLabel: {
-    fontSize: 14,
-    fontFamily: "Inter_500Medium",
+  ratingQuestion: {
+    fontSize: 16,
+    fontFamily: "Inter_600SemiBold",
     color: Colors.light.navy,
+    textAlign: "center",
+  },
+  starLabel: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    color: "#FFB020",
   },
   commentWrap: {
     marginHorizontal: 16,
     marginTop: 14,
+    gap: 6,
   },
   commentInput: {
     backgroundColor: Colors.light.card,
@@ -214,6 +234,22 @@ const styles = StyleSheet.create({
     color: Colors.light.navy,
     minHeight: 110,
     lineHeight: 22,
+  },
+  charCount: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.mutedForeground,
+    textAlign: "right",
+  },
+  notNowBtn: {
+    alignItems: "center",
+    paddingVertical: 14,
+    marginTop: 4,
+  },
+  notNowText: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.mutedForeground,
   },
   bottomBar: {
     position: "absolute",

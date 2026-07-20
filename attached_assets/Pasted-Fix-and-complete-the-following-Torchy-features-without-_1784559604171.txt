@@ -1,0 +1,703 @@
+Fix and complete the following Torchy features without redesigning the app.
+
+Keep the existing Torchy branding, colors, customer interface, business dashboard, navigation, backend, and database structure where possible.
+
+Do not introduce fake calls, fake payments, fake ratings, hardcoded reviews, mock earnings, or placeholder data.
+
+The required changes are:
+
+1. Make the phone button on the Job in Progress screen call the real company or customer.
+2. Make the “Mark as Paid” button work correctly.
+3. Allow the customer to rate the business after a completed job.
+4. Update the Torchy app version from 1.0 to 1.1 everywhere it is configured or displayed.
+
+==================================================
+1. FIX THE PHONE BUTTON
+==================================================
+
+Current problem:
+
+On the customer’s Job in Progress screen, the phone icon in the top-right corner does nothing.
+
+Make the button functional.
+
+Required behavior:
+
+- A customer must be able to call the accepted business/provider.
+- A business/provider must be able to call the customer.
+- Calling must only become available after an offer has been accepted.
+- Use the real phone number stored in the other party’s profile.
+- Never hardcode a phone number.
+- Never expose an unrelated user’s phone number.
+
+Use the active job relationships to identify the correct recipient:
+
+```ts
+job.customerId
+job.businessId
+job.businessOwnerId
+
+Customer view:
+
+recipient = business
+phoneNumber = business.phoneNumber
+
+Business view:
+
+recipient = customer
+phoneNumber = customer.phoneNumber
+
+Use React Native Linking:
+
+import {
+  Alert,
+  Linking,
+} from 'react-native';
+
+Implement logic similar to:
+
+async function openPhoneDialer(
+  phoneNumber?: string,
+  recipientName?: string
+) {
+  if (!phoneNumber) {
+    Alert.alert(
+      'Phone number unavailable',
+      `${recipientName || 'This user'} has not added a phone number.`
+    );
+    return;
+  }
+
+  const cleanedNumber =
+    phoneNumber.replace(/[^\d+]/g, '');
+
+  const phoneUrl = `tel:${cleanedNumber}`;
+
+  const supported =
+    await Linking.canOpenURL(phoneUrl);
+
+  if (!supported) {
+    Alert.alert(
+      'Calling unavailable',
+      'Phone calls are not supported on this device.'
+    );
+    return;
+  }
+
+  Alert.alert(
+    `Call ${recipientName || 'this person'}?`,
+    'This will open your phone app.',
+    [
+      {
+        text: 'Cancel',
+        style: 'cancel',
+      },
+      {
+        text: 'Call',
+        onPress: () =>
+          Linking.openURL(phoneUrl),
+      },
+    ]
+  );
+}
+
+Requirements:
+
+Add a real onPress to the phone icon.
+Disable repeated taps while loading.
+Show a loading state while retrieving the recipient.
+Show a friendly message if the phone number is missing.
+Add a “Send Message” fallback if calling is unavailable.
+Open the existing conversation when Send Message is selected.
+Do not automatically place the call without confirmation.
+On iPhone, open the native phone dialer.
+On Android, open the native phone dialer.
+On simulators, web previews, or unsupported devices, show a proper error instead of crashing.
+
+Store phone numbers in international E.164 format when possible, such as:
+
++974XXXXXXXX
+==================================================
+2. SECURE PHONE NUMBER ACCESS
+
+Do not return the other party’s phone number unless the authenticated user belongs to the job.
+
+Backend authorization must verify that:
+
+currentUser.id === job.customerId
+
+or:
+
+currentUser.id === job.businessOwnerId
+
+Do not expose phone numbers:
+
+Before offer acceptance
+To businesses that were not selected
+In logs
+In public request data
+In push-notification text
+==================================================
+3. FIX “MARK AS PAID”
+
+Current problem:
+
+A completed job shows:
+
+Status: Completed
+Payment: Pending
+Button: Mark as Paid
+
+but pressing “Mark as Paid” does not update the payment.
+
+Make this action fully functional.
+
+This button is intended for payments completed outside the app, such as cash on completion.
+
+When the authorized business presses “Mark as Paid”:
+
+Load the real completed job.
+Confirm the business owns the job.
+Confirm the job status is completed.
+Confirm the payment is still pending.
+Show a confirmation dialog.
+Update the backend payment status.
+Create or update the earnings record exactly once.
+Refresh the Job Details screen.
+Refresh the Jobs list.
+Refresh the Earnings screen.
+Refresh the Dashboard earnings.
+Remove or disable the Mark as Paid button.
+
+Use a confirmation such as:
+
+Title:
+
+Mark payment as received?
+
+Description:
+
+Confirm that you received QAR {amount} from the customer.
+
+Buttons:
+
+Cancel
+Confirm Payment
+
+Do not update the payment before confirmation.
+
+==================================================
+4. PAYMENT DATA MODEL
+
+Use clear payment states:
+
+type PaymentStatus =
+  | 'not_started'
+  | 'pending'
+  | 'paid'
+  | 'failed'
+  | 'refunded'
+  | 'disputed';
+
+For external or cash payments, store:
+
+interface PaymentRecord {
+  id: string;
+  jobId: string;
+  customerId: string;
+  businessId: string;
+  businessOwnerId: string;
+  amount: number;
+  currency: string;
+  method:
+    | 'cash'
+    | 'apple_pay'
+    | 'google_pay'
+    | 'card'
+    | 'other';
+  status: PaymentStatus;
+  paidAt?: string;
+  markedPaidBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+When the business confirms an external payment:
+
+payment.status = 'paid';
+payment.paidAt = new Date().toISOString();
+payment.markedPaidBy = currentUser.id;
+
+Use QAR for Qatar businesses unless the account is configured for another currency.
+
+==================================================
+5. DO NOT ALLOW EARLY PAYMENT CONFIRMATION
+
+“Mark as Paid” must only be available when:
+
+job.status === 'completed'
+
+and:
+
+payment.status === 'pending'
+
+Do not allow it while the job is:
+
+Accepted
+Provider en route
+Provider arrived
+Work started
+Cancelled
+Disputed
+
+Do not count an unfinished job as paid or earned.
+
+==================================================
+6. PREVENT DOUBLE PAYMENT AND DOUBLE EARNINGS
+
+Pressing Mark as Paid multiple times must not create duplicate payments or duplicate earnings.
+
+The backend operation must be idempotent.
+
+Use a database transaction or equivalent safe operation.
+
+Example rules:
+
+if (payment.status === 'paid') {
+  return existingPayment;
+}
+
+Create one earning record per job:
+
+unique(jobId)
+
+or:
+
+unique(jobId, earningType)
+
+Do not duplicate earnings after:
+
+Repeated taps
+App refresh
+App restart
+Network retry
+API retry
+Real-time event replay
+==================================================
+7. EARNINGS AFTER PAYMENT
+
+A job should count toward earnings only when:
+
+job.status === 'completed'
+
+and:
+
+payment.status === 'paid'
+
+For a completed cash job, Mark as Paid should make the amount eligible to count as earnings.
+
+Use the same shared earnings query for:
+
+Business Dashboard
+Earnings screen
+Weekly total
+Monthly total
+Completed-job count
+
+Do not calculate Dashboard and Earnings totals separately.
+
+==================================================
+8. MARK AS PAID UI STATES
+
+The button must have:
+
+Real onPress
+Loading state
+Disabled state during the request
+Success feedback
+Error feedback
+Protection from repeated tapping
+
+While processing, change the button text to:
+
+Updating Payment...
+
+After success, show:
+
+Payment marked as paid.
+
+Then update the payment label from:
+
+Pending
+
+to:
+
+Paid
+
+Show the payment date when appropriate.
+
+If the update fails, show:
+
+We couldn’t update the payment. Please try again.
+
+Do not silently fail.
+
+==================================================
+9. CUSTOMER RATING AFTER JOB COMPLETION
+
+After a job has been completed, allow the customer to rate the service provider.
+
+The rating should become available only when:
+
+job.status === 'completed'
+
+The customer must only be able to rate a business connected to their own completed job.
+
+Do not allow:
+
+A business to rate itself
+An unrelated user to submit a rating
+A user to rate before job completion
+Multiple ratings for the same job
+Hardcoded ratings
+==================================================
+10. RATING FLOW
+
+After completion, show a rating prompt to the customer.
+
+Title:
+
+How was your service?
+
+Description:
+
+Rate your experience with {businessName}.
+
+Include:
+
+1–5 stars
+Optional written review
+Submit Review button
+Not Now button
+
+Suggested labels:
+
+1 star: Poor
+2 stars: Fair
+3 stars: Good
+4 stars: Very Good
+5 stars: Excellent
+
+The written review should be optional.
+
+Use a maximum review length such as 500 characters.
+
+==================================================
+11. RATING DATA MODEL
+
+Use a real persisted rating model:
+
+interface BusinessRating {
+  id: string;
+  jobId: string;
+  customerId: string;
+  businessId: string;
+  businessOwnerId: string;
+  score: number;
+  review?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+Enforce:
+
+unique(jobId, customerId)
+
+This prevents duplicate reviews for the same job.
+
+Validate:
+
+score >= 1 && score <= 5
+==================================================
+12. UPDATE BUSINESS RATING
+
+After a valid rating is submitted:
+
+Save it to the backend.
+Recalculate the business’s average rating.
+Update the total review count.
+Refresh the business profile.
+Refresh offer cards where ratings appear.
+Refresh completed job details.
+Do not hardcode values such as 4.9.
+
+Use real calculations:
+
+averageRating =
+  sum(allBusinessRatings.score) /
+  allBusinessRatings.length;
+
+Display the result with sensible rounding, such as one decimal place.
+
+Example:
+
+4.8 (27 reviews)
+
+If there are no ratings, show:
+
+New
+
+or:
+
+No ratings yet
+
+Do not show a fake rating.
+
+==================================================
+13. RATING PROMPT TIMING
+
+Show the rating prompt:
+
+Immediately after the customer confirms completion, or
+The next time the customer opens the completed job
+
+If the customer presses Not Now:
+
+Do not mark the job as rated.
+Allow them to rate later from the completed job details.
+Do not repeatedly show an aggressive popup every time the app opens.
+
+Add a button in completed job details:
+
+Rate Service
+
+After a review is submitted, replace it with:
+
+View Your Review
+
+or:
+
+Edit Review
+
+Only allow editing if that matches the intended product behavior.
+
+==================================================
+14. RATING MODERATION
+
+For written reviews:
+
+Trim whitespace.
+Reject empty review text if a review is required.
+Limit length.
+Add a report/moderation mechanism if public reviews are displayed.
+Do not allow abusive content to be distributed without moderation tools.
+Keep reviews connected to verified completed jobs.
+==================================================
+15. UPDATE APP VERSION TO 1.1
+
+Update Torchy’s public app version from:
+
+1.0
+
+or:
+
+1.0.0
+
+to:
+
+1.1
+
+or the correct semantic version format:
+
+1.1.0
+
+Use the correct format required by the Expo and native project configuration.
+
+Update every relevant source of truth, including:
+
+app.json
+app.config.js
+app.config.ts
+package.json, if it stores the app version
+iOS version
+Android version
+Profile/About screen
+Settings footer
+Any version displayed inside the app
+
+For Expo, update:
+
+{
+  "expo": {
+    "version": "1.1.0"
+  }
+}
+
+For iOS, ensure:
+
+CFBundleShortVersionString = 1.1.0
+
+For Android, ensure the public version name is:
+
+1.1.0
+==================================================
+16. INCREMENT THE BUILD NUMBER
+
+Do not only change the public version.
+
+Also increment the internal build identifiers so Apple and Google accept the new upload.
+
+For iOS:
+
+buildNumber
+
+must be higher than the previous uploaded build.
+
+For Android:
+
+versionCode
+
+must be higher than the previous build.
+
+Example only:
+
+{
+  "expo": {
+    "version": "1.1.0",
+    "ios": {
+      "buildNumber": "2"
+    },
+    "android": {
+      "versionCode": 2
+    }
+  }
+}
+
+Inspect the current build numbers first.
+
+Do not blindly set them to 2 if a higher build has already been uploaded.
+
+Always increment from the current real value.
+
+==================================================
+17. VERSION DISPLAY
+
+Do not hardcode the version separately in the Profile screen.
+
+Read it from the app configuration using the appropriate Expo constants API.
+
+Example:
+
+import Constants from 'expo-constants';
+
+const appVersion =
+  Constants.expoConfig?.version;
+
+Display:
+
+Version 1.1.0
+
+This prevents the visible version from becoming inconsistent with the real build configuration.
+
+==================================================
+18. VERSION AUTOMATION
+
+Set up a safe versioning approach for future releases.
+
+Do not automatically increase the public version every time the app starts.
+
+Do not mutate the version from inside the mobile app.
+
+The version must be changed during development/build configuration.
+
+If EAS is used, configure build-number auto-increment where appropriate, while keeping the public version manually controlled.
+
+The current requested release should be:
+
+1.1.0
+==================================================
+19. TEST PHONE CALLING
+
+Test:
+
+Customer account has a valid phone number.
+Business account has a valid phone number.
+Business sends an offer.
+Customer accepts.
+Customer opens Job in Progress.
+Customer taps phone icon.
+Correct business name appears.
+Customer confirms.
+Native dialer opens with the business number.
+Business opens the same job.
+Business taps phone icon.
+Correct customer name appears.
+Native dialer opens with the customer number.
+Missing phone number shows a friendly message.
+Unrelated account cannot access either number.
+==================================================
+20. TEST MARK AS PAID
+
+Test:
+
+Create a QAR 150 job.
+Accept the offer.
+Leave the job unfinished.
+Confirm Mark as Paid is unavailable.
+Complete the job.
+Open Job Details.
+Payment shows Pending.
+Tap Mark as Paid.
+Confirmation dialog appears.
+Confirm payment.
+Payment changes to Paid.
+paidAt is stored.
+Earnings increase by QAR 150 once.
+Dashboard updates.
+Earnings screen updates.
+Repeated tapping does not duplicate earnings.
+Restarting the app preserves Paid status.
+==================================================
+21. TEST CUSTOMER RATINGS
+
+Test:
+
+Complete a real job.
+Open the job as the customer.
+Rating prompt appears.
+Select 5 stars.
+Add an optional review.
+Submit.
+Rating persists.
+Business average updates.
+Review count increases by one.
+Offer cards reflect the new rating.
+Customer cannot rate the same job twice.
+Unrelated user cannot rate the business through that job.
+An incomplete job cannot be rated.
+==================================================
+22. TEST VERSION UPDATE
+
+Verify:
+
+App configuration shows 1.1.0.
+In-app About/Profile screen shows 1.1.0.
+iOS build number is incremented.
+Android version code is incremented.
+No screen still shows 1.0 or 1.0.0.
+The build is accepted as a newer version.
+The version does not change automatically when the app launches.
+==================================================
+FINAL ACCEPTANCE REQUIREMENTS
+
+The task is complete only when:
+
+The phone icon opens the real native dialer with the correct authorized number.
+The Mark as Paid button updates the real backend payment.
+A paid completed job is counted in earnings exactly once.
+Customers can rate businesses after completed jobs.
+Ratings are tied to real completed jobs.
+Business average rating and review count update from real data.
+Torchy’s version is updated from 1.0 to 1.1.0.
+iOS and Android build identifiers are incremented.
+No fake calls, fake payments, fake earnings, or fake ratings are introduced.

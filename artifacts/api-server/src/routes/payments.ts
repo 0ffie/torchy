@@ -22,6 +22,8 @@ function formatPayment(p: typeof payments.$inferSelect) {
     method: p.method ?? null,
     provider: p.provider ?? null,
     transactionId: p.transactionId ?? null,
+    paidAt: p.paidAt?.toISOString() ?? null,
+    markedPaidBy: p.markedPaidBy?.toString() ?? null,
     createdAt: p.createdAt.toISOString(),
     updatedAt: p.updatedAt.toISOString(),
   };

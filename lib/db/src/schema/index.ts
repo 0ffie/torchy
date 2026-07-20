@@ -6,5 +6,6 @@ export * from "./jobs";
 export * from "./chat";
 export * from "./notifications";
 export * from "./payments";
+export * from "./ratings";
 export * from "./refresh_tokens";
 export * from "./push_devices";
