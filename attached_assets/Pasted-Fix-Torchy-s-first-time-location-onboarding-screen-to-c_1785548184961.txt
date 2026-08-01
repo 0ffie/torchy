@@ -1,0 +1,157 @@
+Fix Torchy’s first-time location onboarding screen to comply with Apple App Review Guideline 5.1.1(iv).
+
+Do not redesign the screen. Keep the current Torchy colors, icon, typography, spacing, and Step 2 of 3 layout.
+
+CURRENT PROBLEM
+
+The custom location explanation screen currently contains:
+
+- Continue
+- Enter Location Manually
+
+Apple previously rejected the app because users could delay or bypass the native location permission request from the custom pre-permission screen.
+
+REQUIRED CHANGES
+
+1. Remove the “Enter Location Manually” button from this pre-permission screen.
+
+2. The screen must contain only one primary action:
+
+“Continue”
+
+3. When the user taps Continue, immediately trigger the native iOS foreground location permission request.
+
+There must be no additional custom popup, confirmation screen, alternative option, or delay between tapping Continue and displaying the native iOS permission dialog.
+
+Use the existing Expo Location implementation.
+
+Example:
+
+```ts
+import * as Location from 'expo-location';
+
+async function handleLocationContinue() {
+  try {
+    const currentPermission =
+      await Location.getForegroundPermissionsAsync();
+
+    if (currentPermission.status === 'granted') {
+      await completeLocationStep();
+      return;
+    }
+
+    if (currentPermission.canAskAgain) {
+      const result =
+        await Location.requestForegroundPermissionsAsync();
+
+      if (result.status === 'granted') {
+        await saveCurrentLocationIfAvailable();
+      }
+
+      await completeLocationStep();
+      return;
+    }
+
+    await completeLocationStep();
+  } catch (error) {
+    console.error('Location permission error:', error);
+    await completeLocationStep();
+  }
+}
+Do not use custom button labels such as:
+Allow Location
+Grant Permission
+Enable Location
+Accept
+
+The button must remain labeled:
+
+“Continue”
+
+Do not automatically request location when the screen first appears.
+
+The native permission dialog must appear only after the user presses Continue.
+
+If the user selects “Don’t Allow” in the native iOS permission dialog:
+Respect the decision.
+Do not repeatedly request permission.
+Continue onboarding to the next step.
+Do not trap the user on the location screen.
+Move manual location entry to a later, contextual screen.
+
+Manual location should only appear when the user later creates a service request or tries to use a feature requiring a service location.
+
+At that point, provide options such as:
+
+Enter Address Manually
+Choose Saved Address
+Open Settings
+Cancel
+
+Do not show these alternatives on the initial pre-permission explanation screen.
+
+If permission was previously denied and can no longer be requested, show this only when the user attempts to use a location-dependent feature:
+
+Title:
+“Location access is needed”
+
+Description:
+“Enable location access in Settings, or enter the service address manually.”
+
+Buttons:
+
+Enter Address Manually
+Open Settings
+Cancel
+
+Use:
+
+import { Linking } from 'react-native';
+
+await Linking.openSettings();
+Preserve the explanation text:
+
+Title:
+“Use your location”
+
+Description:
+“Torchy uses your location to find nearby service providers, calculate distance, and attach the correct service location to your requests.”
+
+Primary button:
+“Continue”
+
+Keep the privacy note visible:
+
+“Your location is only used to match you with nearby service providers and is never shared without your consent.”
+
+Ensure the screen remains responsive on:
+iPhone
+iPhone Plus or Max
+iPad mini
+iPad Air 11-inch
+Larger iPads
+
+Use SafeAreaView and a scrollable layout so the Continue button is always visible and tappable.
+
+Test this exact flow:
+Fresh install
+Location explanation screen appears
+Only Continue is shown
+No manual-location button appears
+User taps Continue
+Native iOS location permission dialog appears immediately
+User grants permission
+Onboarding continues
+Repeat with permission denied
+Onboarding still continues
+Manual location remains available later during request creation
+No permission screen becomes stuck
+
+FINAL ACCEPTANCE REQUIREMENTS
+
+The initial location explanation screen has only one action: Continue.
+“Enter Location Manually” is removed from this screen.
+Continue immediately triggers the native iOS location permission dialog.
+Denying permission does not block onboarding.
+Manual location entry is offered later only when a service location is actually needed.
+The layout works correctly on iPad Air 11-inch.
