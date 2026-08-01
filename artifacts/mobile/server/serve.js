@@ -15,6 +15,7 @@ const path = require("path");
 
 const STATIC_ROOT = path.resolve(__dirname, "..", "static-build");
 const TEMPLATE_PATH = path.resolve(__dirname, "templates", "landing-page.html");
+const DELETE_ACCOUNT_PATH = path.resolve(__dirname, "templates", "delete-account.html");
 const basePath = (process.env.BASE_PATH || "/").replace(/\/+$/, "");
 
 const MIME_TYPES = {
@@ -105,6 +106,7 @@ function serveStaticFile(urlPath, res) {
 }
 
 const landingPageTemplate = fs.readFileSync(TEMPLATE_PATH, "utf-8");
+const deleteAccountHtml = fs.readFileSync(DELETE_ACCOUNT_PATH, "utf-8");
 const appName = getAppName();
 
 const server = http.createServer((req, res) => {
@@ -113,6 +115,13 @@ const server = http.createServer((req, res) => {
 
   if (basePath && pathname.startsWith(basePath)) {
     pathname = pathname.slice(basePath.length) || "/";
+  }
+
+  // Delete Account page — publicly accessible, no auth required
+  if (pathname === "/delete-account" || pathname === "/delete-account/") {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end(deleteAccountHtml);
+    return;
   }
 
   if (pathname === "/" || pathname === "/manifest") {

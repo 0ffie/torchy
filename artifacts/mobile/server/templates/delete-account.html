@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Delete Your Torchy Account</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Request permanent deletion of your Torchy account and associated personal data." />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg width='180' height='180' viewBox='0 0 180 180' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='180' height='180' rx='36' fill='%23FF3C00'/%3E%3C/svg%3E" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        margin: 0;
+        padding: 0;
+        background: #fff;
+        color: #222;
+        line-height: 1.6;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      /* ── Header ── */
+      header {
+        border-bottom: 1px solid #eee;
+        padding: 16px 24px;
+      }
+      .header-inner {
+        max-width: 720px;
+        margin: 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .logo-mark {
+        width: 32px;
+        height: 32px;
+        background: #FF3C00;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .logo-mark svg {
+        width: 18px;
+        height: 18px;
+        fill: #fff;
+      }
+      .logo-name {
+        font-size: 18px;
+        font-weight: 700;
+        color: #111;
+        text-decoration: none;
+        letter-spacing: -0.3px;
+      }
+
+      /* ── Main content ── */
+      main {
+        flex: 1;
+        padding: 40px 24px 60px;
+      }
+      .wrapper {
+        max-width: 680px;
+        margin: 0 auto;
+      }
+
+      /* Page heading */
+      .page-heading {
+        margin-bottom: 32px;
+      }
+      .page-heading h1 {
+        font-size: 28px;
+        font-weight: 700;
+        color: #111;
+        margin: 0 0 8px;
+        letter-spacing: -0.4px;
+        line-height: 1.25;
+      }
+      .page-heading p {
+        font-size: 16px;
+        color: #555;
+        margin: 0;
+      }
+
+      /* Request button */
+      .delete-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: #FF3C00;
+        color: #fff;
+        text-decoration: none;
+        font-size: 16px;
+        font-weight: 600;
+        padding: 14px 28px;
+        border-radius: 10px;
+        border: none;
+        cursor: pointer;
+        transition: opacity 0.15s, transform 0.1s;
+        margin-bottom: 40px;
+        line-height: 1.2;
+      }
+      .delete-btn:hover {
+        opacity: 0.9;
+      }
+      .delete-btn:active {
+        transform: scale(0.98);
+      }
+      .delete-btn svg {
+        width: 18px;
+        height: 18px;
+        fill: none;
+        stroke: #fff;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex-shrink: 0;
+      }
+
+      /* Sections */
+      .section {
+        margin-bottom: 36px;
+      }
+      .section h2 {
+        font-size: 16px;
+        font-weight: 700;
+        color: #111;
+        margin: 0 0 14px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        font-size: 13px;
+      }
+      .card {
+        background: #fafafa;
+        border: 1px solid #e8e8e8;
+        border-radius: 12px;
+        padding: 20px 24px;
+      }
+
+      /* Numbered steps */
+      ol.steps {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      ol.steps li {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        font-size: 15px;
+        color: #333;
+        line-height: 1.5;
+      }
+      .step-num {
+        flex-shrink: 0;
+        width: 24px;
+        height: 24px;
+        background: #FF3C00;
+        color: #fff;
+        border-radius: 50%;
+        font-size: 12px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-top: 1px;
+      }
+      ol.steps li a {
+        color: #FF3C00;
+        text-decoration: none;
+        font-weight: 500;
+        word-break: break-all;
+      }
+      ol.steps li a:hover {
+        text-decoration: underline;
+      }
+
+      /* Bullet list */
+      ul.data-list {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      ul.data-list li {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        font-size: 15px;
+        color: #333;
+        line-height: 1.5;
+      }
+      ul.data-list li::before {
+        content: "";
+        flex-shrink: 0;
+        width: 6px;
+        height: 6px;
+        background: #FF3C00;
+        border-radius: 50%;
+        margin-top: 8px;
+      }
+
+      /* Retention notice */
+      .notice {
+        background: #FFF8F5;
+        border: 1px solid #FFD5C5;
+        border-radius: 10px;
+        padding: 16px 20px;
+        font-size: 14px;
+        color: #6B3020;
+        line-height: 1.6;
+      }
+      .notice strong {
+        color: #CC3300;
+      }
+
+      /* Contact */
+      .contact-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 15px;
+        color: #333;
+      }
+      .contact-row a {
+        color: #FF3C00;
+        text-decoration: none;
+        font-weight: 500;
+      }
+      .contact-row a:hover {
+        text-decoration: underline;
+      }
+      .contact-row svg {
+        width: 18px;
+        height: 18px;
+        stroke: #FF3C00;
+        fill: none;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex-shrink: 0;
+      }
+
+      /* Divider */
+      .divider {
+        border: none;
+        border-top: 1px solid #eee;
+        margin: 32px 0;
+      }
+
+      /* ── Footer ── */
+      footer {
+        border-top: 1px solid #eee;
+        padding: 20px 24px;
+        text-align: center;
+      }
+      .footer-inner {
+        max-width: 720px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+      .footer-links {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+      .footer-links a {
+        font-size: 13px;
+        color: #888;
+        text-decoration: none;
+      }
+      .footer-links a:hover {
+        color: #444;
+        text-decoration: underline;
+      }
+      .footer-copy {
+        font-size: 12px;
+        color: #aaa;
+      }
+
+      /* ── Responsive ── */
+      @media (min-width: 600px) {
+        main {
+          padding: 56px 32px 72px;
+        }
+        .page-heading h1 {
+          font-size: 34px;
+        }
+      }
+
+      /* ── Dark mode ── */
+      @media (prefers-color-scheme: dark) {
+        body { background: #0d0d0d; color: #e0e0e0; }
+        header { border-color: #222; }
+        .logo-name { color: #f0f0f0; }
+        .page-heading h1 { color: #f5f5f5; }
+        .page-heading p { color: #999; }
+        .section h2 { color: #bbb; }
+        .card { background: #1a1a1a; border-color: #2a2a2a; }
+        ol.steps li { color: #ccc; }
+        ul.data-list li { color: #ccc; }
+        .notice { background: #1f1008; border-color: #5a2500; color: #f0b090; }
+        .notice strong { color: #ff7a50; }
+        .contact-row { color: #ccc; }
+        .divider { border-color: #222; }
+        footer { border-color: #222; }
+        .footer-links a { color: #666; }
+        .footer-links a:hover { color: #aaa; }
+        .footer-copy { color: #555; }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Header -->
+    <header>
+      <div class="header-inner">
+        <div class="logo-mark">
+          <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 2C8.5 2 6 5 6 8c0 4 4 7 6 10 2-3 6-6 6-10 0-3-2.5-6-6-6zm0 8a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/>
+          </svg>
+        </div>
+        <a href="/" class="logo-name">Torchy</a>
+      </div>
+    </header>
+
+    <!-- Main -->
+    <main>
+      <div class="wrapper">
+        <div class="page-heading">
+          <h1>Delete Your Torchy Account</h1>
+          <p>Users can request the permanent deletion of their Torchy account and associated personal data.</p>
+        </div>
+
+        <!-- CTA button -->
+        <a
+          class="delete-btn"
+          href="mailto:Nawafalathba06@gmail.com?subject=Torchy%20Account%20Deletion%20Request"
+          aria-label="Request account deletion by email"
+        >
+          <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="2,4 12,13 22,4"/></svg>
+          Request Account Deletion
+        </a>
+
+        <!-- How to request -->
+        <div class="section">
+          <h2>How to request account deletion</h2>
+          <div class="card">
+            <ol class="steps">
+              <li>
+                <span class="step-num">1</span>
+                <span>Send an email from the email address registered with your Torchy account to <a href="mailto:Nawafalathba06@gmail.com">Nawafalathba06@gmail.com</a>.</span>
+              </li>
+              <li>
+                <span class="step-num">2</span>
+                <span>Use the subject: <strong>Torchy Account Deletion Request</strong>.</span>
+              </li>
+              <li>
+                <span class="step-num">3</span>
+                <span>Include your full name and registered email address.</span>
+              </li>
+              <li>
+                <span class="step-num">4</span>
+                <span>We may contact you to verify ownership of the account.</span>
+              </li>
+              <li>
+                <span class="step-num">5</span>
+                <span>After verification, your account and associated personal data will be permanently deleted.</span>
+              </li>
+            </ol>
+          </div>
+        </div>
+
+        <hr class="divider" />
+
+        <!-- Data that will be deleted -->
+        <div class="section">
+          <h2>Data that will be deleted</h2>
+          <div class="card">
+            <ul class="data-list">
+              <li>Account and profile information</li>
+              <li>Name, email address, and phone number</li>
+              <li>Saved locations</li>
+              <li>Service requests</li>
+              <li>Messages and uploaded content</li>
+              <li>Other personal information associated with the account</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Retention notice -->
+        <div class="notice">
+          <strong>Note:</strong> Some limited information may be retained when legally required, including fraud-prevention, dispute, security, or financial records. Any retained data will be stored only for the legally required period.
+        </div>
+
+        <hr class="divider" />
+
+        <!-- Contact -->
+        <div class="section">
+          <h2>Support</h2>
+          <div class="card">
+            <div class="contact-row">
+              <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="2,4 12,13 22,4"/></svg>
+              <span>For support, contact: <a href="mailto:Nawafalathba06@gmail.com">Nawafalathba06@gmail.com</a></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+      <div class="footer-inner">
+        <div class="footer-links">
+          <a href="/">Home</a>
+          <a href="/delete-account">Delete Account</a>
+        </div>
+        <p class="footer-copy">&copy; Torchy. All rights reserved.</p>
+      </div>
+    </footer>
+  </body>
+</html>
