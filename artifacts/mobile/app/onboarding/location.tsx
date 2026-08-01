@@ -3,15 +3,17 @@ import {
   ActivityIndicator,
   Alert,
   Keyboard,
+  KeyboardAvoidingView,
   Linking,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as Location from "expo-location";
@@ -20,7 +22,6 @@ import Colors from "@/constants/colors";
 
 export default function OnboardingLocationScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { updateProfile } = useProfile();
   const [loading, setLoading] = useState(false);
   const [showManual, setShowManual] = useState(false);
@@ -33,7 +34,12 @@ export default function OnboardingLocationScreen() {
     router.replace("/onboarding/notifications" as any);
   };
 
-  const handleAllow = async () => {
+  // Apple-compliant permission flow:
+  // 1. Check current status first
+  // 2. If already granted → proceed directly
+  // 3. If canAskAgain → request native dialog, then handle result
+  // 4. If permanently denied → guide to Settings, offer manual entry
+  const handleContinue = async () => {
     if (Platform.OS === "web") {
       await proceed();
       return;
@@ -41,28 +47,57 @@ export default function OnboardingLocationScreen() {
 
     setLoading(true);
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
+      const current = await Location.getForegroundPermissionsAsync();
 
-      if (status !== "granted") {
-        const canAsk = await Location.getForegroundPermissionsAsync();
-        if (!canAsk.canAskAgain) {
-          Alert.alert(
-            "Location access denied",
-            "Open Settings to enable location so Torchy can find nearby businesses.",
-            [
-              { text: "Open Settings", onPress: () => Linking.openSettings() },
-              { text: "Skip", onPress: () => proceed() },
-            ]
-          );
-        } else {
-          Alert.alert("Permission needed", "Location access is needed to find nearby businesses.", [
-            { text: "OK", onPress: () => proceed() },
-          ]);
-        }
-        setLoading(false);
+      if (current.status === "granted") {
+        // Already have permission — get location and continue
+        await fetchAndProceed();
         return;
       }
 
+      if (!current.canAskAgain) {
+        // Permanently denied — offer Settings or manual entry
+        setLoading(false);
+        Alert.alert(
+          "Location access is needed",
+          "Turn on location access in Settings to use your current location. You can also enter the service address manually.",
+          [
+            { text: "Enter Address Manually", onPress: () => setShowManual(true) },
+            { text: "Open Settings", onPress: () => Linking.openSettings() },
+            { text: "Cancel", style: "cancel", onPress: () => proceed() },
+          ]
+        );
+        return;
+      }
+
+      // canAskAgain — show native iOS permission dialog
+      const result = await Location.requestForegroundPermissionsAsync();
+
+      if (result.status === "granted") {
+        await fetchAndProceed();
+      } else {
+        // Denied — don't block, allow manual entry or skip
+        setLoading(false);
+        Alert.alert(
+          "Location not available",
+          "You can enter your location manually or continue without it.",
+          [
+            { text: "Enter Manually", onPress: () => setShowManual(true) },
+            { text: "Skip for now", style: "cancel", onPress: () => proceed() },
+          ]
+        );
+      }
+    } catch {
+      setLoading(false);
+      Alert.alert("Error", "Could not get your location. You can set it manually.", [
+        { text: "Enter Manually", onPress: () => setShowManual(true) },
+        { text: "Skip", onPress: () => proceed() },
+      ]);
+    }
+  };
+
+  const fetchAndProceed = async () => {
+    try {
       const pos = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
@@ -98,10 +133,8 @@ export default function OnboardingLocationScreen() {
         country: country ?? "",
       });
     } catch {
-      Alert.alert("Error", "Could not get your location. You can set it manually.", [
-        { text: "Enter Manually", onPress: () => { setLoading(false); setShowManual(true); } },
-        { text: "Skip", onPress: () => proceed() },
-      ]);
+      // GPS timed out but permission was granted — still proceed
+      await proceed({ locationSource: "device" as const });
     } finally {
       setLoading(false);
     }
@@ -129,136 +162,174 @@ export default function OnboardingLocationScreen() {
 
   if (showManual) {
     return (
-      <View style={[styles.container, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 32 }]}>
-        <Pressable onPress={() => setShowManual(false)} style={styles.backBtn}>
-          <Feather name="arrow-left" size={20} color={Colors.light.navy} />
-        </Pressable>
+      <SafeAreaView style={styles.safeArea}>
+        <KeyboardAvoidingView
+          style={styles.keyboardView}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View style={styles.contentContainer}>
+              <Pressable
+                onPress={() => setShowManual(false)}
+                style={styles.backBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Go back to location explanation"
+              >
+                <Feather name="arrow-left" size={20} color={Colors.light.navy} />
+              </Pressable>
 
-        <View style={styles.textBlock}>
-          <Text style={styles.title}>Enter your location</Text>
-          <Text style={styles.body}>We'll use this to find service providers near you.</Text>
-        </View>
+              <View style={styles.textBlock}>
+                <Text style={styles.title}>Enter your location</Text>
+                <Text style={styles.body}>We'll use this to find service providers near you.</Text>
+              </View>
 
-        <View style={styles.manualCard}>
-          <View style={styles.fieldWrap}>
-            <Text style={styles.fieldLabel}>City</Text>
-            <TextInput
-              style={[styles.fieldInput, manualErrors.city && styles.fieldInputError]}
-              value={manualCity}
-              onChangeText={(v) => { setManualCity(v); setManualErrors((p) => ({ ...p, city: undefined })); }}
-              placeholder="e.g. New York"
-              placeholderTextColor={Colors.light.mutedForeground}
-              autoCapitalize="words"
-              autoCorrect={false}
-            />
-            {manualErrors.city && <Text style={styles.errorText}>{manualErrors.city}</Text>}
+              <View style={styles.manualCard}>
+                <View style={styles.fieldWrap}>
+                  <Text style={styles.fieldLabel}>City</Text>
+                  <TextInput
+                    style={[styles.fieldInput, manualErrors.city && styles.fieldInputError]}
+                    value={manualCity}
+                    onChangeText={(v) => { setManualCity(v); setManualErrors((p) => ({ ...p, city: undefined })); }}
+                    placeholder="e.g. New York"
+                    placeholderTextColor={Colors.light.mutedForeground}
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                  />
+                  {manualErrors.city && <Text style={styles.errorText}>{manualErrors.city}</Text>}
+                </View>
+                <View style={[styles.fieldWrap, { borderTopWidth: 1, borderTopColor: Colors.light.border }]}>
+                  <Text style={styles.fieldLabel}>Country</Text>
+                  <TextInput
+                    style={[styles.fieldInput, manualErrors.country && styles.fieldInputError]}
+                    value={manualCountry}
+                    onChangeText={(v) => { setManualCountry(v); setManualErrors((p) => ({ ...p, country: undefined })); }}
+                    placeholder="e.g. United States"
+                    placeholderTextColor={Colors.light.mutedForeground}
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                  />
+                  {manualErrors.country && <Text style={styles.errorText}>{manualErrors.country}</Text>}
+                </View>
+              </View>
+            </View>
+
+            <View style={styles.actions}>
+              <Pressable
+                onPress={handleManualSave}
+                disabled={loading}
+                style={({ pressed }) => [styles.primaryBtn, { opacity: pressed || loading ? 0.85 : 1 }]}
+                accessibilityRole="button"
+                accessibilityLabel="Confirm manual location"
+              >
+                {loading ? (
+                  <ActivityIndicator color="#fff" size="small" />
+                ) : (
+                  <>
+                    <Feather name="check" size={18} color="#fff" />
+                    <Text style={styles.primaryBtnText}>Confirm Location</Text>
+                  </>
+                )}
+              </Pressable>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.contentContainer}>
+          <View style={styles.stepBadge}>
+            <Text style={styles.stepText}>Step 2 of 3</Text>
           </View>
-          <View style={[styles.fieldWrap, { borderTopWidth: 1, borderTopColor: Colors.light.border }]}>
-            <Text style={styles.fieldLabel}>Country</Text>
-            <TextInput
-              style={[styles.fieldInput, manualErrors.country && styles.fieldInputError]}
-              value={manualCountry}
-              onChangeText={(v) => { setManualCountry(v); setManualErrors((p) => ({ ...p, country: undefined })); }}
-              placeholder="e.g. United States"
-              placeholderTextColor={Colors.light.mutedForeground}
-              autoCapitalize="words"
-              autoCorrect={false}
-            />
-            {manualErrors.country && <Text style={styles.errorText}>{manualErrors.country}</Text>}
+
+          <View style={styles.iconWrap}>
+            <View style={styles.iconCircle}>
+              <Feather name="map-pin" size={48} color={Colors.light.primary} />
+            </View>
+            <View style={[styles.ring, { width: 140, height: 140 }]} />
+            <View style={[styles.ring, { width: 190, height: 190, opacity: 0.4 }]} />
+          </View>
+
+          <View style={styles.textBlock}>
+            <Text style={styles.title}>Use your location</Text>
+            <Text style={styles.body}>
+              Torchy uses your location to find nearby service providers, calculate distance, and attach the correct service location to your requests.
+            </Text>
           </View>
         </View>
 
         <View style={styles.actions}>
+          {/* Primary action — neutral label, triggers native permission dialog */}
           <Pressable
-            onPress={handleManualSave}
+            onPress={handleContinue}
             disabled={loading}
             style={({ pressed }) => [styles.primaryBtn, { opacity: pressed || loading ? 0.85 : 1 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Continue to location permission"
           >
             {loading ? (
               <ActivityIndicator color="#fff" size="small" />
             ) : (
               <>
-                <Feather name="check" size={18} color="#fff" />
-                <Text style={styles.primaryBtnText}>Confirm Location</Text>
+                <Feather name="map-pin" size={18} color="#fff" />
+                <Text style={styles.primaryBtnText}>Continue</Text>
               </>
             )}
           </Pressable>
+
+          {/* Enter address manually — never blocked */}
+          <Pressable
+            onPress={() => setShowManual(true)}
+            style={({ pressed }) => [styles.outlineBtn, { opacity: pressed ? 0.7 : 1 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Enter location manually"
+          >
+            <Feather name="edit-2" size={16} color={Colors.light.navy} />
+            <Text style={styles.outlineBtnText}>Enter Location Manually</Text>
+          </Pressable>
+
+          <Text style={styles.privacy}>
+            Your location is only used to match you with nearby service providers and is never shared without your consent.
+          </Text>
         </View>
-      </View>
-    );
-  }
-
-  return (
-    <View style={[styles.container, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 32 }]}>
-      <View style={styles.stepBadge}>
-        <Text style={styles.stepText}>Step 2 of 3</Text>
-      </View>
-
-      <View style={styles.iconWrap}>
-        <View style={styles.iconCircle}>
-          <Feather name="map-pin" size={48} color={Colors.light.primary} />
-        </View>
-        <View style={[styles.ring, { width: 140, height: 140 }]} />
-        <View style={[styles.ring, { width: 190, height: 190, opacity: 0.4 }]} />
-      </View>
-
-      <View style={styles.textBlock}>
-        <Text style={styles.title}>Allow location access</Text>
-        <Text style={styles.body}>
-          Torchy uses your location to find nearby businesses, calculate service distance, and attach the correct service area to your requests.
-        </Text>
-      </View>
-
-      <View style={styles.actions}>
-        <Pressable
-          onPress={handleAllow}
-          disabled={loading}
-          style={({ pressed }) => [styles.primaryBtn, { opacity: pressed || loading ? 0.85 : 1 }]}
-        >
-          {loading ? (
-            <ActivityIndicator color="#fff" size="small" />
-          ) : (
-            <>
-              <Feather name="map-pin" size={18} color="#fff" />
-              <Text style={styles.primaryBtnText}>Allow Location</Text>
-            </>
-          )}
-        </Pressable>
-
-        <Pressable
-          onPress={() => setShowManual(true)}
-          style={({ pressed }) => [styles.outlineBtn, { opacity: pressed ? 0.7 : 1 }]}
-        >
-          <Feather name="edit-2" size={16} color={Colors.light.navy} />
-          <Text style={styles.outlineBtnText}>Choose Manually</Text>
-        </Pressable>
-
-        <Pressable
-          onPress={() => proceed()}
-          style={({ pressed }) => [styles.secondaryBtn, { opacity: pressed ? 0.7 : 1 }]}
-        >
-          <Text style={styles.secondaryBtnText}>Not Now</Text>
-        </Pressable>
-      </View>
-
-      <Text style={styles.privacy}>
-        Your location is only used to match you with nearby service providers and is never shared without your consent.
-      </Text>
-    </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  safeArea: {
     flex: 1,
     backgroundColor: Colors.light.background,
-    paddingHorizontal: 28,
+  },
+  keyboardView: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: 24,
+    paddingVertical: 24,
+    justifyContent: "space-between",
+  },
+  contentContainer: {
+    width: "100%",
+    maxWidth: 560,
+    alignSelf: "center",
     alignItems: "center",
   },
   backBtn: {
     alignSelf: "flex-start",
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     borderRadius: 10,
     backgroundColor: Colors.light.card,
     borderWidth: 1,
@@ -320,7 +391,7 @@ const styles = StyleSheet.create({
     color: Colors.light.mutedForeground,
     textAlign: "center",
     lineHeight: 24,
-    maxWidth: 300,
+    maxWidth: 400,
   },
   manualCard: {
     width: "100%",
@@ -348,6 +419,7 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     color: Colors.light.navy,
     paddingVertical: 4,
+    minHeight: 28,
   },
   fieldInputError: { color: "#EF4444" },
   errorText: {
@@ -357,8 +429,11 @@ const styles = StyleSheet.create({
   },
   actions: {
     width: "100%",
+    maxWidth: 560,
+    alignSelf: "center",
     gap: 12,
-    marginBottom: 24,
+    paddingTop: 8,
+    paddingBottom: 12,
   },
   primaryBtn: {
     flexDirection: "row",
@@ -368,6 +443,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.light.primary,
     borderRadius: 14,
     paddingVertical: 16,
+    minHeight: 56,
     shadowColor: Colors.light.primary,
     shadowOpacity: 0.3,
     shadowRadius: 12,
@@ -386,6 +462,7 @@ const styles = StyleSheet.create({
     gap: 8,
     borderRadius: 14,
     paddingVertical: 15,
+    minHeight: 52,
     borderWidth: 1.5,
     borderColor: Colors.light.border,
     backgroundColor: Colors.light.card,
@@ -395,15 +472,6 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_600SemiBold",
     color: Colors.light.navy,
   },
-  secondaryBtn: {
-    alignItems: "center",
-    paddingVertical: 14,
-  },
-  secondaryBtnText: {
-    fontSize: 15,
-    fontFamily: "Inter_500Medium",
-    color: Colors.light.mutedForeground,
-  },
   privacy: {
     fontSize: 12,
     fontFamily: "Inter_400Regular",
@@ -411,5 +479,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 18,
     paddingHorizontal: 8,
+    paddingTop: 4,
   },
 });

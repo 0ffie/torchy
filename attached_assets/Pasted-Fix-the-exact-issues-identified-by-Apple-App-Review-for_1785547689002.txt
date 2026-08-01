@@ -1,0 +1,487 @@
+Fix the exact issues identified by Apple App Review for Torchy version 1.1 (2).
+
+Do not redesign the app. Keep the existing Torchy branding, onboarding style, colors, typography, navigation, and backend behavior.
+
+Apple reported two specific rejection issues:
+
+1. The custom location pre-permission screen uses an “Allow Location” button and includes a “Not Now” option.
+2. On iPad Air 11-inch, the notification permission buttons were not visible, so the reviewer could not continue.
+
+Fix these issues exactly and test the full onboarding flow on both iPhone and iPad.
+
+==================================================
+1. FIX THE LOCATION PERMISSION FLOW
+==================================================
+
+Current problem:
+
+Before showing the native iOS location permission dialog, Torchy displays a custom explanation screen containing:
+
+- “Allow Location”
+- “Not Now”
+
+Apple rejected this flow.
+
+Apple requires the custom explanation screen to use neutral wording and then proceed directly to the native operating-system permission request.
+
+Required changes:
+
+- Rename the custom “Allow Location” button to:
+  “Continue”
+
+- Remove the “Not Now” button from the custom location explanation screen.
+
+- Do not use button labels that imply permission has already been granted, including:
+  - Allow Location
+  - Grant Access
+  - Enable Location
+  - Accept
+
+- The custom screen is only an explanation. It must not imitate the native iOS permission alert.
+
+Correct flow:
+
+1. Show a short explanation of why Torchy needs location.
+2. Show one primary button labeled “Continue.”
+3. When the user taps Continue, immediately trigger the native iOS foreground location permission request.
+4. Let the native iOS dialog provide the actual permission choices.
+
+Use the existing `expo-location` implementation.
+
+Example:
+
+```ts
+async function continueToLocationPermission() {
+  const currentPermission =
+    await Location.getForegroundPermissionsAsync();
+
+  if (currentPermission.status === 'granted') {
+    await continueOnboarding();
+    return;
+  }
+
+  if (currentPermission.canAskAgain) {
+    const result =
+      await Location.requestForegroundPermissionsAsync();
+
+    if (result.status === 'granted') {
+      await continueOnboarding();
+    } else {
+      handleLocationDenied(result);
+    }
+
+    return;
+  }
+
+  showLocationSettingsScreen();
+}
+
+Do not insert another custom confirmation dialog between the Continue button and the native permission request.
+
+==================================================
+2. LOCATION EXPLANATION COPY
+
+Use clear wording such as:
+
+Title:
+“Use your location”
+
+Description:
+“Torchy uses your location to find nearby service providers, calculate distance, and attach the correct service location to your requests.”
+
+Primary button:
+“Continue”
+
+Do not include a custom “Not Now” button on this pre-permission screen.
+
+==================================================
+3. HANDLE A DENIED LOCATION PERMISSION
+
+If the user denies permission through the native iOS dialog, respect the decision.
+
+Do not repeatedly show the permission request automatically.
+
+If location is optional at that stage:
+
+Continue onboarding.
+Let the user choose or enter a location manually later.
+
+If the user later opens a feature that genuinely requires location, show an informational screen such as:
+
+Title:
+“Location access is needed”
+
+Description:
+“Turn on location access in Settings to use your current location. You can also enter the service address manually.”
+
+Buttons:
+
+Enter Address Manually
+Open Settings
+Cancel
+
+Use:
+
+Linking.openSettings();
+
+Do not pressure the user to grant permission.
+
+Do not display misleading wording.
+
+==================================================
+4. SUPPORT MANUAL LOCATION ENTRY
+
+Location denial must not make the app unusable when a manual address can work.
+
+Allow users to:
+
+Enter an address manually
+Choose a saved address
+Select a location later
+Continue onboarding without granting current-location access, where appropriate
+
+Do not block account creation merely because location permission was denied.
+
+Only require a service location when the user creates a request that needs one.
+
+==================================================
+5. FIX THE NOTIFICATION PERMISSION SCREEN
+
+Apple reported that on iPad Air 11-inch, the following buttons were not visible:
+
+“Allow Notifications”
+“Not Now”
+
+The reviewer was unable to proceed.
+
+Make the notification permission screen fully responsive.
+
+Keep the custom pre-permission explanation, but ensure it fits and remains usable on every supported screen.
+
+Use neutral wording for the primary custom button.
+
+Recommended notification screen:
+
+Title:
+“Stay updated”
+
+Description:
+“Receive notifications when businesses respond, messages arrive, or your job status changes.”
+
+Buttons:
+
+Continue
+Not Now
+
+When the user taps Continue:
+
+Immediately trigger the native notification permission request.
+
+When the user taps Not Now:
+
+Skip the native notification request.
+Continue onboarding.
+Do not block the app.
+
+Do not label the custom button “Allow Notifications.” Use “Continue” instead.
+
+==================================================
+6. RESPONSIVE IPAD LAYOUT
+
+The onboarding and permission screens must work on:
+
+Small iPhones
+Standard iPhones
+iPhone Plus or Max
+iPad mini
+iPad Air 11-inch
+Larger iPads
+Portrait orientation
+Landscape orientation, if supported
+
+Remove layout assumptions based only on iPhone dimensions.
+
+Do not use fixed screen heights such as:
+
+height: 700
+
+Do not position buttons using absolute bottom values that can place them off-screen.
+
+Avoid patterns like:
+
+position: 'absolute',
+bottom: 40
+
+unless safely contained inside a responsive layout.
+
+==================================================
+7. USE SAFE AREAS AND SCROLLING
+
+Wrap onboarding permission screens in:
+
+SafeAreaView
+KeyboardAvoidingView when relevant
+ScrollView or another scrollable layout
+
+Recommended structure:
+
+<SafeAreaView style={{ flex: 1 }}>
+  <ScrollView
+    contentContainerStyle={{
+      flexGrow: 1,
+      paddingHorizontal: 24,
+      paddingVertical: 24,
+    }}
+    keyboardShouldPersistTaps="handled"
+  >
+    <View style={{ flex: 1 }}>
+      {/* icon, title, description */}
+    </View>
+
+    <View
+      style={{
+        width: '100%',
+        paddingTop: 24,
+        paddingBottom: 12,
+      }}
+    >
+      {/* buttons */}
+    </View>
+  </ScrollView>
+</SafeAreaView>
+
+Requirements:
+
+Buttons must remain visible or reachable by scrolling.
+Content must not be clipped.
+Bottom controls must respect the safe area.
+Text must not overlap.
+Buttons must not be hidden behind the home indicator.
+Buttons must not be hidden below the viewport.
+Large text accessibility settings must remain usable.
+==================================================
+8. USE RESPONSIVE WIDTHS
+
+On iPad, do not stretch onboarding content awkwardly across the full screen.
+
+Use a centered content container with an appropriate maximum width.
+
+Example:
+
+<View
+  style={{
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+  }}
+>
+
+Buttons should use:
+
+width: '100%'
+
+inside that centered container.
+
+Do not use hardcoded pixel widths designed only for an iPhone.
+
+==================================================
+9. TEST TEXT SCALING
+
+Test with larger system font sizes.
+
+Ensure:
+
+Titles wrap correctly.
+Descriptions remain readable.
+Buttons increase in height when text wraps.
+No text is cut off.
+The user can scroll to every button.
+Button labels remain centered.
+
+Do not set unnecessarily restrictive fixed heights on text containers or buttons.
+
+Use minimum heights rather than exact heights.
+
+==================================================
+10. NATIVE PERMISSION REQUEST TIMING
+
+Do not request location and notification permissions simultaneously.
+
+Request them sequentially.
+
+Suggested onboarding order:
+
+Language selection
+Account or profile onboarding
+Location explanation
+Native location permission request
+Notification explanation
+Native notification permission request
+Continue to the app
+
+Do not trigger permission requests immediately on app launch without context.
+
+Do not request a second permission while the first native permission dialog is still active.
+
+==================================================
+11. PREVENT BLOCKED ONBOARDING
+
+Every permission state must have a valid route forward.
+
+Location:
+
+Granted → continue
+Denied → continue with manual location support
+Permanently denied → offer manual entry and Settings
+Services disabled → offer manual entry and Settings
+
+Notifications:
+
+Granted → continue
+Denied → continue
+Not Now → continue
+Permanently denied → continue and allow enabling later in Settings
+
+The onboarding process must never become stuck.
+
+==================================================
+12. FIX IPAD MODALS AND BOTTOM SHEETS
+
+Audit all permission modals and bottom sheets.
+
+On iPad:
+
+Do not assume the modal occupies an iPhone-sized screen.
+Ensure modal content fits inside the visible area.
+Ensure the dismiss and primary controls are visible.
+Use scrolling when modal content exceeds available height.
+Avoid placing buttons outside the modal content bounds.
+Handle iPad modal presentation correctly.
+Do not leave a transparent overlay blocking interaction after dismissal.
+==================================================
+13. ADD ACCESSIBILITY LABELS
+
+Add appropriate accessibility roles and labels.
+
+Examples:
+
+<Pressable
+  accessibilityRole="button"
+  accessibilityLabel="Continue to location permission"
+>
+
+and:
+
+<Pressable
+  accessibilityRole="button"
+  accessibilityLabel="Skip notification permission"
+>
+
+Ensure buttons have a sufficient touch target.
+
+==================================================
+14. TEST THE EXACT APPLE REVIEW DEVICE
+
+Test using an iPad Air 11-inch simulator or equivalent dimensions.
+
+Apple’s review environment was:
+
+Device: iPad Air 11-inch (M3)
+iPadOS: 26.5.2
+App version: 1.1 (2)
+
+Run the complete onboarding flow on an iPad-sized simulator.
+
+Verify:
+
+Location explanation appears.
+The only primary action is “Continue.”
+There is no custom “Not Now” option on the location explanation.
+Tapping Continue immediately opens the native location permission request.
+Denying location does not trap the user.
+Notification explanation appears.
+Continue and Not Now are fully visible.
+Both buttons are tappable.
+No button is below the screen.
+The screen can scroll when needed.
+The reviewer can complete onboarding.
+The customer home screen opens afterward.
+==================================================
+15. TEST IPHONE DEVICES
+
+Also test:
+
+Small iPhone screen
+Standard iPhone screen
+Large iPhone screen
+
+Confirm:
+
+No layout regressions
+No clipped buttons
+No overlapping text
+Native permission dialogs appear correctly
+Onboarding proceeds correctly after denial
+==================================================
+16. CHECK ALL OTHER PERMISSION SCREENS
+
+Audit every custom permission explanation screen, including:
+
+Location
+Notifications
+Camera
+Photo library
+Microphone
+Speech recognition
+
+For every permission:
+
+Use neutral custom button wording such as “Continue.”
+Do not make the custom button look like the actual permission choice.
+Let the native operating-system dialog control the real permission decision.
+Ensure buttons are visible on iPad.
+Respect denial.
+Provide Settings guidance only when permission can no longer be requested.
+Do not trap the user.
+==================================================
+17. DO NOT CHANGE UNRELATED FEATURES
+
+Do not modify:
+
+Chat behavior
+Business matching
+Job status logic
+Payments
+Earnings
+Ratings
+Existing backend schemas
+
+unless required to prevent onboarding from breaking.
+
+This task is specifically for Apple’s permission-flow and iPad-layout rejection.
+
+==================================================
+18. APP REVIEW NOTES
+
+After implementing the fixes, prepare this summary for App Review notes:
+
+“We updated the location permission flow so the custom explanation uses a neutral Continue button and proceeds directly to the native iOS permission request. We removed the custom Not Now option from the location pre-permission screen.
+
+We also revised the notification permission and onboarding layouts to support iPad screens. The notification Continue and Not Now controls are now visible, accessible, and scrollable on iPad Air 11-inch and other supported screen sizes.”
+
+==================================================
+FINAL ACCEPTANCE REQUIREMENTS
+
+The task is complete only when:
+
+The custom location button says “Continue,” not “Allow Location.”
+The location explanation has no custom “Not Now” button.
+Continue immediately opens the native iOS location permission dialog.
+Denying location is respected.
+Manual location entry remains available where appropriate.
+The notification explanation uses “Continue,” not “Allow Notifications.”
+Notification Continue and Not Now buttons are visible on iPad.
+All onboarding screens are responsive and scrollable.
+No permission screen blocks the reviewer.
+The full onboarding flow is tested on an iPad Air 11-inch-sized simulator.
+No unrelated features are redesigned or broken.

@@ -5,11 +5,12 @@ import {
   Linking,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -24,7 +25,6 @@ export const PUSH_TOKEN_KEY = "torchy_push_token";
 
 export default function OnboardingNotificationsScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { updateProfile } = useProfile();
   const { accessToken } = useAuth();
   const { t } = useI18n();
@@ -35,7 +35,7 @@ export default function OnboardingNotificationsScreen() {
     router.replace("/" as any);
   };
 
-  const handleAllow = async () => {
+  const handleContinue = async () => {
     if (Platform.OS === "web") {
       await finishOnboarding();
       return;
@@ -53,6 +53,7 @@ export default function OnboardingNotificationsScreen() {
       }
 
       if (finalStatus !== "granted") {
+        // Notification denial is non-blocking — user can enable later in Settings
         Alert.alert(
           t.onboarding.notificationsDisabled,
           t.onboarding.notificationsDisabledBody,
@@ -90,74 +91,96 @@ export default function OnboardingNotificationsScreen() {
   };
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 32 }]}>
-      <View style={styles.stepBadge}>
-        <Text style={styles.stepText}>{t.onboarding.step3of3}</Text>
-      </View>
-
-      <View style={styles.iconWrap}>
-        <View style={styles.iconCircle}>
-          <Feather name="bell" size={48} color={Colors.light.primary} />
-        </View>
-        <View style={[styles.ring, { width: 140, height: 140 }]} />
-        <View style={[styles.ring, { width: 190, height: 190, opacity: 0.4 }]} />
-      </View>
-
-      <View style={styles.textBlock}>
-        <Text style={styles.title}>{t.onboarding.stayUpdatedTitle}</Text>
-        <Text style={styles.body}>{t.onboarding.stayUpdatedBody}</Text>
-      </View>
-
-      <View style={styles.exampleList}>
-        {([
-          { icon: "tag", text: t.onboarding.exOfferReceived },
-          { icon: "message-circle", text: t.onboarding.exProviderMessage },
-          { icon: "check-circle", text: t.onboarding.exServiceComplete },
-        ] as { icon: string; text: string }[]).map((item, i) => (
-          <View
-            key={item.icon}
-            style={[styles.exampleRow, i < 2 && styles.exampleRowBorder]}
-          >
-            <View style={styles.exampleIcon}>
-              <Feather name={item.icon as any} size={16} color={Colors.light.primary} />
-            </View>
-            <Text style={styles.exampleText}>{item.text}</Text>
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.contentContainer}>
+          <View style={styles.stepBadge}>
+            <Text style={styles.stepText}>{t.onboarding.step3of3}</Text>
           </View>
-        ))}
-      </View>
 
-      <View style={styles.actions}>
-        <Pressable
-          onPress={handleAllow}
-          disabled={loading}
-          style={({ pressed }) => [styles.primaryBtn, { opacity: pressed || loading ? 0.85 : 1 }]}
-        >
-          {loading ? (
-            <ActivityIndicator color="#fff" size="small" />
-          ) : (
-            <>
-              <Feather name="bell" size={18} color="#fff" />
-              <Text style={styles.primaryBtnText}>{t.onboarding.allowNotifications}</Text>
-            </>
-          )}
-        </Pressable>
+          <View style={styles.iconWrap}>
+            <View style={styles.iconCircle}>
+              <Feather name="bell" size={48} color={Colors.light.primary} />
+            </View>
+            <View style={[styles.ring, { width: 140, height: 140 }]} />
+            <View style={[styles.ring, { width: 190, height: 190, opacity: 0.4 }]} />
+          </View>
 
-        <Pressable
-          onPress={finishOnboarding}
-          style={({ pressed }) => [styles.secondaryBtn, { opacity: pressed ? 0.7 : 1 }]}
-        >
-          <Text style={styles.secondaryBtnText}>{t.onboarding.notNow}</Text>
-        </Pressable>
-      </View>
-    </View>
+          <View style={styles.textBlock}>
+            <Text style={styles.title}>{t.onboarding.stayUpdatedTitle}</Text>
+            <Text style={styles.body}>{t.onboarding.stayUpdatedBody}</Text>
+          </View>
+
+          <View style={styles.exampleList}>
+            {([
+              { icon: "tag", text: t.onboarding.exOfferReceived },
+              { icon: "message-circle", text: t.onboarding.exProviderMessage },
+              { icon: "check-circle", text: t.onboarding.exServiceComplete },
+            ] as { icon: string; text: string }[]).map((item, i) => (
+              <View
+                key={item.icon}
+                style={[styles.exampleRow, i < 2 && styles.exampleRowBorder]}
+              >
+                <View style={styles.exampleIcon}>
+                  <Feather name={item.icon as any} size={16} color={Colors.light.primary} />
+                </View>
+                <Text style={styles.exampleText}>{item.text}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+
+        {/* Buttons pinned to bottom of scroll — always reachable on any screen size */}
+        <View style={styles.actions}>
+          <Pressable
+            onPress={handleContinue}
+            disabled={loading}
+            style={({ pressed }) => [styles.primaryBtn, { opacity: pressed || loading ? 0.85 : 1 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Continue to enable notifications"
+          >
+            {loading ? (
+              <ActivityIndicator color="#fff" size="small" />
+            ) : (
+              <>
+                <Feather name="bell" size={18} color="#fff" />
+                <Text style={styles.primaryBtnText}>{t.common.continue}</Text>
+              </>
+            )}
+          </Pressable>
+
+          <Pressable
+            onPress={finishOnboarding}
+            style={({ pressed }) => [styles.secondaryBtn, { opacity: pressed ? 0.7 : 1 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Skip notification permission"
+          >
+            <Text style={styles.secondaryBtnText}>{t.onboarding.notNow}</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  safeArea: {
     flex: 1,
     backgroundColor: Colors.light.background,
-    paddingHorizontal: 28,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: 24,
+    paddingVertical: 24,
+    justifyContent: "space-between",
+  },
+  contentContainer: {
+    width: "100%",
+    maxWidth: 560,
+    alignSelf: "center",
     alignItems: "center",
   },
   stepBadge: {
@@ -199,6 +222,7 @@ const styles = StyleSheet.create({
     gap: 12,
     alignItems: "center",
     marginBottom: 24,
+    width: "100%",
   },
   title: {
     fontSize: 26,
@@ -212,7 +236,7 @@ const styles = StyleSheet.create({
     color: Colors.light.mutedForeground,
     textAlign: "center",
     lineHeight: 24,
-    maxWidth: 300,
+    maxWidth: 400,
   },
   exampleList: {
     width: "100%",
@@ -221,7 +245,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.light.border,
     overflow: "hidden",
-    marginBottom: 32,
+    marginBottom: 16,
   },
   exampleRow: {
     flexDirection: "row",
@@ -243,13 +267,18 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   exampleText: {
+    flex: 1,
     fontSize: 14,
     fontFamily: "Inter_500Medium",
     color: Colors.light.navy,
   },
   actions: {
     width: "100%",
+    maxWidth: 560,
+    alignSelf: "center",
     gap: 12,
+    paddingTop: 8,
+    paddingBottom: 12,
   },
   primaryBtn: {
     flexDirection: "row",
@@ -259,6 +288,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.light.primary,
     borderRadius: 14,
     paddingVertical: 16,
+    minHeight: 56,
     shadowColor: Colors.light.primary,
     shadowOpacity: 0.3,
     shadowRadius: 12,
@@ -273,6 +303,8 @@ const styles = StyleSheet.create({
   secondaryBtn: {
     alignItems: "center",
     paddingVertical: 14,
+    minHeight: 48,
+    justifyContent: "center",
   },
   secondaryBtnText: {
     fontSize: 15,
