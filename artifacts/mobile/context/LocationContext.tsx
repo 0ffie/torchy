@@ -74,11 +74,9 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
         } else if (status === "denied") {
           setPermissionStatus("denied");
         } else {
-          // undetermined
+          // undetermined — do not show any modal or request permission automatically.
+          // The onboarding Step 2 screen is the sole entry point for first-time location permission.
           setPermissionStatus("undetermined");
-          if (introSeen !== "true") {
-            setShowIntro(true);
-          }
         }
       } catch (_) {}
     })();

@@ -26,7 +26,6 @@ import { AccountModeProvider, useAccountMode } from "@/context/AccountModeContex
 import { I18nProvider } from "@/context/I18nContext";
 import { ONBOARDING_KEY } from "@/app/onboarding";
 import { LANG_SELECTED_KEY } from "@/app/language-select";
-import { LocationIntroModal } from "@/components/LocationIntroModal";
 
 if (process.env.EXPO_PUBLIC_DOMAIN) {
   setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
@@ -122,7 +121,6 @@ function RootLayoutNav({ onboarded, langSelected }: { onboarded: boolean; langSe
 
   return (
     <>
-      <LocationIntroModal />
       <Stack screenOptions={{ headerShown: false, animation: "slide_from_right" }}>
         {/* Auth */}
         <Stack.Screen name="auth/login" options={{ headerShown: false, animation: "fade" }} />

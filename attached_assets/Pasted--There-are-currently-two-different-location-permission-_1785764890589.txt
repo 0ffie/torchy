@@ -1,0 +1,257 @@
+
+
+There are currently two different location permission requests:
+
+1. An old custom location modal appears immediately when the app opens, before login. It says:
+   - “Allow Location”
+   - “Not Now”
+
+2. The correct new onboarding screen appears later as Step 2 of 3. It says:
+   - “Use your location”
+   - “Continue”
+
+The old startup modal is still active and must be removed completely.
+
+Do not redesign the new onboarding screens.
+
+==================================================
+1. REMOVE THE OLD STARTUP LOCATION MODAL
+==================================================
+
+Delete or disable the custom modal that appears immediately when the app launches or when the login screen opens.
+
+It currently contains:
+
+- “Allow location access”
+- “Allow Location”
+- “Not Now”
+
+This modal must never appear again.
+
+Search the project for all components and strings related to:
+
+- “Allow location access”
+- “Allow Location”
+- “Not Now”
+- startup location prompt
+- location permission modal
+- requestForegroundPermissionsAsync
+- getCurrentPositionAsync
+- permission request inside the root layout
+- permission request inside the login screen
+- permission request inside app initialization
+- permission request inside authentication state listeners
+
+Remove the old location-request logic from:
+
+- App root
+- Root layout
+- Splash initialization
+- Login screen
+- Authentication provider
+- Home screen initialization
+- Global permission hooks
+
+Do not merely hide the modal visually. Remove the code that triggers the permission request.
+
+==================================================
+2. DO NOT REQUEST LOCATION ON APP LAUNCH
+==================================================
+
+Torchy must not request native location permission:
+
+- When the app starts
+- While the splash screen is visible
+- On the login screen
+- Before authentication
+- Immediately after authentication without user action
+- When the customer Home screen first renders
+
+The native operating-system permission dialog must only appear after the user explicitly presses Continue on the Step 2 location explanation screen.
+
+Incorrect behavior to remove:
+
+```ts
+useEffect(() => {
+  Location.requestForegroundPermissionsAsync();
+}, []);
+
+Also remove equivalent automatic requests from initialization functions.
+
+==================================================
+3. KEEP ONLY THE NEW STEP 2 LOCATION FLOW
+
+The only first-time onboarding permission flow must be:
+
+User signs in or completes the previous onboarding step.
+Step 2 of 3 appears:
+Title: “Use your location”
+One button: “Continue”
+User presses Continue.
+The native iOS location permission dialog appears immediately.
+The app handles the result and continues onboarding.
+
+The Step 2 screen must not contain:
+
+Not Now
+Allow Location
+Enter Location Manually
+Grant Access
+Enable Location
+
+Keep the existing Step 2 design shown in the current app.
+
+==================================================
+4. CENTRALIZE LOCATION PERMISSION LOGIC
+
+Create one shared permission function and use it only from approved user actions.
+
+Example:
+
+async function requestLocationFromOnboarding() {
+  const existing =
+    await Location.getForegroundPermissionsAsync();
+
+  if (existing.status === 'granted') {
+    await completeLocationOnboardingStep();
+    return;
+  }
+
+  if (existing.canAskAgain) {
+    const result =
+      await Location.requestForegroundPermissionsAsync();
+
+    await saveLocationPermissionResult(result.status);
+    await completeLocationOnboardingStep();
+    return;
+  }
+
+  await completeLocationOnboardingStep();
+}
+
+Do not call this function automatically from an effect.
+
+It must be called only by the Step 2 Continue button.
+
+==================================================
+5. PREVENT DUPLICATE REQUESTS
+
+Add a guard so the native permission request cannot be triggered twice from repeated taps.
+
+Example:
+
+if (isRequestingLocationPermission) {
+  return;
+}
+
+Disable the Continue button while the native request is being opened.
+
+Persist onboarding progress so Step 2 does not reopen unnecessarily after it has already been completed.
+
+Suggested fields:
+
+locationOnboardingShown: boolean
+locationOnboardingCompleted: boolean
+
+Do not confuse these fields with the actual operating-system permission status.
+
+==================================================
+6. LOCATION REQUESTS LATER IN THE APP
+
+Later location-dependent features may still request access contextually, including:
+
+Creating a service request
+Sharing current location in chat
+Updating a service address
+
+But they must first check the existing permission status.
+
+If permission is granted:
+
+Use location.
+
+If permission can still be requested:
+
+Show a neutral contextual explanation.
+Use Continue.
+Then show the native prompt.
+
+If permission was permanently denied:
+
+Offer Open Settings.
+Offer manual address entry when possible.
+
+Do not restore the old global launch modal.
+
+==================================================
+7. NOTIFICATION SCREEN
+
+Keep the existing Step 3 notification screen.
+
+The iPad screenshots show that:
+
+Continue is visible.
+Not Now is visible.
+The screen can be completed.
+
+Do not remove Not Now from the notification screen. Apple’s complaint about removing Not Now applied specifically to the location pre-permission flow described in the review.
+
+Continue must open the native notification permission request.
+
+Not Now must skip it and finish onboarding.
+
+==================================================
+8. IPAD LAYOUT
+
+Keep the current responsive iPad implementation.
+
+Verify on an iPad Air 11-inch-sized layout:
+
+Step 2 Continue remains visible.
+Step 3 Continue remains visible.
+Step 3 Not Now remains visible.
+The user can complete onboarding.
+No old modal overlays the login screen.
+The home screen opens successfully.
+
+Optionally use a centered maximum-width container on iPad, but do not redesign or delay this required bug fix.
+
+==================================================
+9. TEST THIS EXACT FRESH-INSTALL FLOW
+
+Clear all local app data or reinstall the app before testing.
+
+Test:
+
+Launch Torchy.
+Confirm no location modal appears on the login screen.
+Confirm no native location permission dialog appears automatically.
+Sign in or complete account setup.
+Reach Step 2 of 3.
+Confirm only Continue appears.
+Tap Continue.
+Confirm the native location permission dialog appears exactly once.
+Select Don’t Allow.
+Confirm onboarding continues to Step 3.
+Confirm notification Continue and Not Now are visible.
+Finish onboarding.
+Confirm the Home screen opens.
+Reopen the app.
+Confirm the startup location modal does not return.
+Repeat after reinstalling and grant location.
+Confirm the native location prompt still appears only once.
+==================================================
+FINAL ACCEPTANCE REQUIREMENTS
+
+The fix is complete only when:
+
+No location modal appears when Torchy first launches.
+No location request appears on the login screen.
+No native permission request is triggered automatically.
+The old “Allow Location / Not Now” modal is completely removed.
+The Step 2 Continue button is the only first-time trigger.
+The native location permission dialog appears exactly once after Continue.
+Step 3 notification controls remain visible on iPad.
+The user can complete onboarding and reach Home.
+
+After Replit finishes, reinstall or clear Expo Go’s project data before testing. Otherwise, cached onboarding and permission state may make it look like the old flow still exists.
