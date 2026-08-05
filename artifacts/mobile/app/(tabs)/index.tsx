@@ -285,20 +285,13 @@ export default function HomeScreen() {
               setShowMicModal(false);
               await AsyncStorage.setItem("torchy_mic_permission_asked", "true");
               setMicPermissionAsked(true);
+              // Immediately trigger the native iOS/Android microphone permission dialog.
+              // Apple HIG: explanation screen first → Continue → native system dialog.
+              // No custom "Allow"/"Not Now" before the OS prompt.
               startMic();
             }}
           >
-            <Text style={styles.modalAllowText}>{t.home.micPermissionAllow}</Text>
-          </Pressable>
-          <Pressable
-            style={({ pressed }) => [styles.modalDenyBtn, { opacity: pressed ? 0.7 : 1 }]}
-            onPress={async () => {
-              setShowMicModal(false);
-              await AsyncStorage.setItem("torchy_mic_permission_asked", "true");
-              setMicPermissionAsked(true);
-            }}
-          >
-            <Text style={styles.modalDenyText}>{t.home.micPermissionDeny}</Text>
+            <Text style={styles.modalAllowText}>{t.common.continue}</Text>
           </Pressable>
         </Pressable>
       </Pressable>
