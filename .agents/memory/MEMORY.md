@@ -11,3 +11,5 @@
 - [Onboarding gate architecture](onboarding-gate.md) — Two-layer onboarding: AsyncStorage ONBOARDING_KEY for intro slides; API onboardingCompleted for profile setup. AuthGate waits for profileLoaded before routing; expo-notifications must be ~0.32.x for SDK 54.
 - [ProfileContext API integration](profile-context-api.md) — ProfileContext fetches from GET /api/profile using accessToken+authLoading from useAuth; settings/addresses stay in AsyncStorage; updateProfile calls PATCH /api/profile and accepts ProfileUpdate (includes onboarding flags + location fields).
 - [Locale file sync discipline](locale-sync.md) — when adding keys to en.ts, must also add to ar/es/fr; TypeScript enforces via `const X: Translations =` type annotation
+- [DB schema rebuild discipline](db-schema-rebuild.md) — after editing lib/db/src/schema, run `tsc --build` inside lib/db to regenerate dist/*.d.ts before running api-server typecheck
+- [Chat audio messages](chat-audio-messages.md) — expo-av Audio.Recording for voice; audioUrl+audioDurationMs columns in chat_messages; upload.ts accepts audio/*; 15 MB file size limit

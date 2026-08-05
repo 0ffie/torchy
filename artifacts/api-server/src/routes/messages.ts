@@ -10,12 +10,14 @@ const router = Router();
 // Only allow URLs that were produced by our own upload endpoint.
 // This prevents a malicious participant from sending an external URL that
 // causes the recipient's client to leak its JWT to a third-party server.
-const TRUSTED_IMAGE_URL = /^\/api\/files\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{2,6}$/i;
+const TRUSTED_FILE_URL = /^\/api\/files\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{2,6}$/i;
 
 const SendMessageSchema = z.object({
-  type: z.enum(["text", "image", "location"]).default("text"),
+  type: z.enum(["text", "image", "location", "audio"]).default("text"),
   body: z.string().max(4000).optional(),
-  imageUrl: z.string().regex(TRUSTED_IMAGE_URL, "imageUrl must reference a file uploaded via /api/upload").optional(),
+  imageUrl: z.string().regex(TRUSTED_FILE_URL, "imageUrl must reference a file uploaded via /api/upload").optional(),
+  audioUrl: z.string().regex(TRUSTED_FILE_URL, "audioUrl must reference a file uploaded via /api/upload").optional(),
+  audioDurationMs: z.number().int().min(0).max(120_000).optional(),
   location: z.object({
     latitude: z.number(),
     longitude: z.number(),
@@ -30,6 +32,9 @@ const SendMessageSchema = z.object({
   }
   if (data.type === "location" && !data.location) {
     ctx.addIssue({ code: "custom", message: "Location messages require location data", path: ["location"] });
+  }
+  if (data.type === "audio" && !data.audioUrl) {
+    ctx.addIssue({ code: "custom", message: "Audio messages require audioUrl", path: ["audioUrl"] });
   }
 });
 
@@ -80,6 +85,8 @@ function formatMessage(msg: typeof chatMessages.$inferSelect) {
     type: msg.type,
     body: msg.body,
     imageUrl: msg.imageUrl,
+    audioUrl: msg.audioUrl,
+    audioDurationMs: msg.audioDurationMs,
     locationLat: msg.locationLat,
     locationLng: msg.locationLng,
     locationLabel: msg.locationLabel,
@@ -92,6 +99,7 @@ function lastMessageText(msg: typeof chatMessages.$inferSelect | undefined): str
   if (!msg) return null;
   if (msg.type === "image") return "📷 Photo";
   if (msg.type === "location") return "📍 Location";
+  if (msg.type === "audio") return "🎤 Voice message";
   return msg.body ?? "";
 }
 
@@ -259,7 +267,7 @@ router.post("/jobs/:jobId/messages", requireAuth, async (req, res) => {
 
     const conv = await getOrCreateConversation(jobId, job.customerId, job.businessId);
 
-    const { type, body, imageUrl, location } = parsed.data;
+    const { type, body, imageUrl, audioUrl, audioDurationMs, location } = parsed.data;
 
     const [inserted] = await db
       .insert(chatMessages)
@@ -270,6 +278,8 @@ router.post("/jobs/:jobId/messages", requireAuth, async (req, res) => {
         type,
         body: body ?? null,
         imageUrl: imageUrl ?? null,
+        audioUrl: audioUrl ?? null,
+        audioDurationMs: audioDurationMs ?? null,
         locationLat: location ? location.latitude.toString() : null,
         locationLng: location ? location.longitude.toString() : null,
         locationLabel: location?.label ?? null,
@@ -282,6 +292,7 @@ router.post("/jobs/:jobId/messages", requireAuth, async (req, res) => {
     const notifBody =
       type === "image" ? `${senderName} sent you a photo.`
       : type === "location" ? `${senderName} shared a location.`
+      : type === "audio" ? `${senderName} sent you a voice message.`
       : (body ?? "").slice(0, 100);
 
     const notifTitle = `New message from ${senderName}`;
@@ -401,7 +412,7 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req, 
       return;
     }
 
-    const { type, body, imageUrl, location } = parsed.data;
+    const { type, body, imageUrl, audioUrl, audioDurationMs, location } = parsed.data;
 
     const [inserted] = await db
       .insert(chatMessages)
@@ -412,6 +423,8 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req, 
         type,
         body: body ?? null,
         imageUrl: imageUrl ?? null,
+        audioUrl: audioUrl ?? null,
+        audioDurationMs: audioDurationMs ?? null,
         locationLat: location ? location.latitude.toString() : null,
         locationLng: location ? location.longitude.toString() : null,
         locationLabel: location?.label ?? null,
@@ -424,6 +437,7 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req, 
     const notifBody =
       type === "image" ? `${senderName} sent you a photo.`
       : type === "location" ? `${senderName} shared a location.`
+      : type === "audio" ? `${senderName} sent you a voice message.`
       : (body ?? "").slice(0, 100);
     const notifTitle = `New message from ${senderName}`;
     const notifData = { conversationId: conv.id.toString() };
@@ -537,7 +551,7 @@ router.post("/offers/:offerId/messages", requireAuth, async (req, res) => {
 
     const conv = await getOrCreateOfferConversation(offerId, offer.requestId, request.customerId, offer.businessId);
 
-    const { type, body, imageUrl, location } = parsed.data;
+    const { type, body, imageUrl, audioUrl, audioDurationMs, location } = parsed.data;
 
     const [inserted] = await db
       .insert(chatMessages)
@@ -548,6 +562,8 @@ router.post("/offers/:offerId/messages", requireAuth, async (req, res) => {
         type,
         body: body ?? null,
         imageUrl: imageUrl ?? null,
+        audioUrl: audioUrl ?? null,
+        audioDurationMs: audioDurationMs ?? null,
         locationLat: location ? location.latitude.toString() : null,
         locationLng: location ? location.longitude.toString() : null,
         locationLabel: location?.label ?? null,
@@ -560,6 +576,7 @@ router.post("/offers/:offerId/messages", requireAuth, async (req, res) => {
     const notifBody =
       type === "image" ? `${senderName} sent you a photo.`
       : type === "location" ? `${senderName} shared a location.`
+      : type === "audio" ? `${senderName} sent you a voice message.`
       : (body ?? "").slice(0, 100);
 
     const notifTitle = `New message from ${senderName}`;

@@ -18,7 +18,7 @@
       "icon": "./assets/images/icon.png",
       "buildNumber": "3",
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "Torchy uses your microphone so you can record voice descriptions of your service request or send voice messages to service providers."
+        "NSMicrophoneUsageDescription": "Torchy uses your microphone so you can record and send voice messages in conversations with customers and service providers."
       }
     },
     "android": {
@@ -51,8 +51,8 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Torchy uses the camera so you can take photos of your repair or service issue and send them to service providers with your request.",
-          "photosPermission": "Torchy uses your photo library so you can attach existing photos of your repair or service issue when creating a request or while chatting with a provider."
+          "cameraPermission": "Torchy uses your camera so you can take a photo of a repair or service issue and send it with a request or chat message to a service provider.",
+          "photosPermission": "Torchy uses your photo library so you can choose an existing photo of a repair or service issue and attach it to a request or chat message."
         }
       ]
     ],

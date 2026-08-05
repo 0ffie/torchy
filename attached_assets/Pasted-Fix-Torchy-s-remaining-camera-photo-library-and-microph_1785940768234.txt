@@ -1,0 +1,359 @@
+Fix Torchy’s remaining camera, photo-library, and microphone issues identified during Apple App Review.
+
+Do not redesign the rest of the app. Keep the existing chat layout, branding, location sharing, messaging, backend, and navigation.
+
+There are three problems:
+
+1. The production iOS camera permission description must clearly explain why Torchy needs camera access.
+2. “Choose from Library” currently does nothing.
+3. Chat has no functional voice-message feature, while microphone permission code or prompts still exist.
+
+==================================================
+1. CONFIGURE CLEAR IOS PURPOSE STRINGS
+==================================================
+
+Inspect the actual Expo configuration source used by production builds:
+
+- app.json
+- app.config.js
+- app.config.ts
+- relevant config plugins
+- generated iOS Info.plist
+
+Ensure the following production iOS purpose strings are present and are not overwritten by generic package defaults:
+
+NSCameraUsageDescription:
+“Torchy uses your camera so you can take a photo of a repair or service issue and send it with a request or chat message to a service provider.”
+
+NSPhotoLibraryUsageDescription:
+“Torchy uses your photo library so you can choose an existing photo of a repair or service issue and attach it to a request or chat message.”
+
+NSPhotoLibraryAddUsageDescription:
+“Torchy saves images to your photo library only when you choose to download or save an image from a conversation.”
+
+NSMicrophoneUsageDescription:
+“Torchy uses your microphone so you can record and send voice messages in conversations with customers and service providers.”
+
+If Torchy never saves images to the user’s library, do not request add-only permission and remove NSPhotoLibraryAddUsageDescription.
+
+Make sure these strings appear in the final generated production Info.plist.
+
+Do not rely only on Expo Go testing because Expo Go shows Expo Go’s own permission descriptions.
+
+==================================================
+2. FIX “CHOOSE FROM LIBRARY”
+==================================================
+
+Current problem:
+
+In chat, tapping “Choose from Library” appears to do nothing.
+
+Use the existing `expo-image-picker` package, or install the compatible Expo version:
+
+```bash
+npx expo install expo-image-picker
+
+Implement a real handler:
+
+import * as ImagePicker from 'expo-image-picker';
+
+async function chooseImageFromLibrary() {
+  try {
+    const permission =
+      await ImagePicker.getMediaLibraryPermissionsAsync();
+
+    let finalPermission = permission;
+
+    if (
+      permission.status !== 'granted' &&
+      permission.canAskAgain
+    ) {
+      finalPermission =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+    }
+
+    if (finalPermission.status !== 'granted') {
+      showPhotoPermissionFallback(finalPermission);
+      return;
+    }
+
+    const result =
+      await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: false,
+        quality: 0.8,
+      });
+
+    if (result.canceled) {
+      return;
+    }
+
+    const selectedAsset = result.assets?.[0];
+
+    if (!selectedAsset?.uri) {
+      throw new Error('NO_IMAGE_URI');
+    }
+
+    await prepareAndSendImage(selectedAsset);
+  } catch (error) {
+    console.error(
+      'Choose image from library failed:',
+      error
+    );
+
+    Alert.alert(
+      'Couldn’t open your photos',
+      'Please try again.'
+    );
+  }
+}
+
+Requirements:
+
+Connect the “Choose from Library” row to this real handler.
+Do not silently catch errors.
+Prevent repeated taps while the picker is opening.
+Close the attachment sheet before or immediately after opening the picker if the current modal blocks the native picker.
+Verify no invisible modal or loading overlay remains above the picker.
+Handle cancellation without showing an error.
+Upload and send the selected image as a persistent chat message.
+Show upload progress.
+Show Retry if upload fails.
+Do not create duplicate image messages.
+==================================================
+3. PHOTO-PERMISSION FALLBACK
+
+If photo access was denied:
+
+Respect the decision.
+Do not repeatedly trigger the native permission request.
+Show:
+
+Title:
+“Photo access is needed”
+
+Description:
+“Enable photo access in Settings to attach an existing image, or take a new photo instead.”
+
+Buttons:
+
+Take Photo
+Open Settings
+Cancel
+
+Use:
+
+Linking.openSettings();
+
+If the user selects limited photo access, allow them to choose from the permitted photos.
+
+==================================================
+4. VERIFY THE CAMERA HANDLER
+
+Make sure “Take Photo” uses a real image-picker camera flow and not a dead handler.
+
+Use:
+
+const cameraPermission =
+  await ImagePicker.requestCameraPermissionsAsync();
+
+const result =
+  await ImagePicker.launchCameraAsync({
+    mediaTypes: ['images'],
+    quality: 0.8,
+  });
+
+Requirements:
+
+Request camera permission only after the user taps Take Photo.
+No custom button labeled “Allow.”
+If using a custom explanation, its only primary action must say “Continue.”
+Continue must immediately trigger the native iOS camera permission request.
+Do not include “Not Now” on a custom camera pre-permission screen.
+After denial, offer Open Settings or Cancel.
+Send the resulting photo as a real chat image message.
+==================================================
+5. IMPLEMENT CHAT VOICE MESSAGES
+
+Add a functional microphone button to the chat composer.
+
+The microphone button should:
+
+Appear near the message input or replace the send button when the text field is empty.
+Start a voice-message flow when tapped.
+Record audio only after permission is granted.
+Show recording duration.
+Allow Cancel.
+Allow Stop.
+Allow Preview.
+Allow Send.
+Upload and persist the audio message.
+Allow the recipient to play and pause it.
+Show duration and playback progress.
+
+Use the current supported Expo audio package:
+
+npx expo install expo-audio
+
+Use the package’s microphone permission API:
+
+Audio.getRecordingPermissionsAsync()
+Audio.requestRecordingPermissionsAsync()
+
+Expo documents that recording permission is required for microphone recording and that the permission request opens the native system dialog.
+
+==================================================
+6. COMPLIANT MICROPHONE PERMISSION FLOW
+
+Apple rejected the current microphone permission flow.
+
+Remove every microphone custom prompt containing:
+
+Allow
+Allow Microphone
+Not Now
+Grant Access
+Enable Microphone
+
+Search the full project for:
+
+requestRecordingPermissionsAsync
+microphonePermission
+request microphone
+Allow Microphone
+Not Now
+speech recognition
+voice recording
+audio recording
+
+There must be no duplicate or old microphone permission modal.
+
+Correct flow:
+
+User explicitly taps the chat microphone button.
+If a short explanation is needed, show:
+
+Title:
+“Send a voice message”
+
+Description:
+“Torchy uses your microphone to record a voice message that you choose to send in this conversation.”
+
+Single button:
+“Continue”
+
+Tapping Continue must immediately open the native iOS microphone permission dialog.
+No custom Not Now button appears before the native dialog.
+The native dialog controls Allow or Don’t Allow.
+If denied, return safely to chat without recording.
+
+Do not request microphone permission:
+
+On app launch
+On login
+During onboarding unless microphone use is part of that explicit step
+When simply opening a conversation
+Before the user taps the microphone feature
+==================================================
+7. DENIED MICROPHONE ACCESS
+
+If permission has already been denied and cannot be requested again, show:
+
+Title:
+“Microphone access is off”
+
+Description:
+“Enable microphone access in Settings to record voice messages.”
+
+Buttons:
+
+Open Settings
+Cancel
+
+Do not repeatedly pressure the user.
+
+Do not block text messaging, images, or location sharing when microphone access is denied.
+
+==================================================
+8. REMOVE UNUSED MICROPHONE REQUESTS
+
+Audit any existing microphone use outside chat, including:
+
+Speech-to-text request description
+Home-screen microphone button
+Voice search
+Audio recording experiments
+
+If a microphone feature is unfinished or inaccessible:
+
+Either complete it with the same compliant permission flow, or
+Remove the permission request and dead UI completely.
+
+Do not leave microphone permission code that Apple can trigger but users cannot meaningfully use.
+
+==================================================
+9. BACKEND VOICE-MESSAGE MODEL
+
+Extend the existing chat message model safely.
+
+Support message types such as:
+
+type ChatMessageType =
+  | 'text'
+  | 'image'
+  | 'location'
+  | 'audio';
+
+Audio messages should store:
+
+interface AudioMessageData {
+  url: string;
+  durationMs: number;
+  mimeType: string;
+  fileSize?: number;
+}
+
+Requirements:
+
+Authorize uploads.
+Limit maximum duration, such as 2 minutes.
+Limit file size.
+Use supported audio formats.
+Do not expose local device file paths.
+Prevent duplicate messages during retries.
+Delete failed temporary recordings when appropriate.
+==================================================
+10. TEST ON A REAL IOS BUILD
+
+Expo Go is useful for feature testing, but it does not prove Torchy’s production permission descriptions because Expo Go displays its own app name and purpose strings.
+
+After implementation:
+
+Increment the iOS build number.
+Create a standalone/TestFlight build.
+Install that new Torchy build.
+Delete the previous Torchy build first or reset permissions.
+Verify the native camera prompt displays Torchy’s detailed camera explanation.
+Verify the photo-library prompt displays Torchy’s detailed photo explanation.
+Verify the microphone prompt displays Torchy’s detailed voice-message explanation.
+Verify Choose from Library opens the picker.
+Select a photo and confirm it sends.
+Take a photo and confirm it sends.
+Record and send a voice message.
+Play the voice message from the other account.
+Deny each permission and confirm chat remains usable.
+==================================================
+FINAL ACCEPTANCE REQUIREMENTS
+
+The work is complete only when:
+
+The generated production Info.plist contains detailed camera, photo-library, and microphone descriptions.
+Choose from Library opens the native picker and sends the selected image.
+Take Photo captures and sends a real image.
+Chat contains a working voice-message feature.
+Microphone permission is requested only after the user taps the feature.
+Any custom microphone explanation uses only “Continue.”
+No custom “Allow” or “Not Now” microphone prompt remains.
+Denied permissions do not trap the user.
+The final behavior is verified in a new standalone/TestFlight build.
+No unrelated features are broken.
