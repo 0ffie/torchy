@@ -1,0 +1,311 @@
+Fix Torchy’s voice-message upload failure.
+
+Current status:
+
+- Microphone permission works.
+- Recording works.
+- The recording timer works.
+- Existing voice messages can be played.
+- New recordings fail at the upload step and show:
+  “Upload failed. Please try again.”
+
+Do not redesign the voice-message UI.
+Do not change camera, photo library, location, or text chat.
+Fix only the recording upload, retry, and message creation path.
+
+==================================================
+1. TRACE THE FAILURE
+==================================================
+
+Find the exact function called when the user presses Send or Retry after recording.
+
+Trace the full path:
+
+1. recording stops
+2. local recording URI is returned
+3. file is validated
+4. file is read
+5. file is uploaded
+6. permanent remote URL is returned
+7. database message is created
+8. message appears in chat
+
+Add development logs for:
+
+VOICE_RECORDING_URI
+VOICE_FILE_EXISTS
+VOICE_FILE_SIZE
+VOICE_FILE_MIME
+VOICE_UPLOAD_PATH
+VOICE_UPLOAD_STARTED
+VOICE_UPLOAD_RESPONSE
+VOICE_UPLOAD_ERROR
+VOICE_REMOTE_URL
+VOICE_MESSAGE_INSERT_STARTED
+VOICE_MESSAGE_INSERT_RESULT
+
+Do not log auth tokens or private file contents.
+
+Do not silently catch errors.
+
+==================================================
+2. VALIDATE THE RECORDED FILE
+==================================================
+
+Before uploading:
+
+- confirm the URI exists
+- confirm it is readable
+- confirm file size is greater than zero
+- confirm the URI is not null
+- confirm duration is greater than zero
+
+Use expo-file-system APIs compatible with the installed Expo SDK.
+
+If the recording URI is in cache, keep it available until upload completes.
+
+Do not delete or unload the recording before upload finishes.
+
+If the file is missing or empty, show:
+
+“Recording could not be prepared. Please record again.”
+
+Do not attempt upload with an invalid URI.
+
+==================================================
+3. USE THE CORRECT AUDIO FORMAT
+==================================================
+
+Inspect the actual file extension and MIME type returned by expo-audio.
+
+Do not hardcode an incorrect combination.
+
+Use a consistent supported pair, for example:
+
+- `.m4a`
+- `audio/mp4`
+
+or whatever the recorder actually produces on iOS.
+
+The storage object name must include the correct extension.
+
+Example path:
+
+voice-messages/{conversationId}/{senderId}/{uuid}.m4a
+
+Do not upload an iOS audio file as `.mp3` unless it is actually encoded as MP3.
+
+==================================================
+4. FIX THE MOBILE UPLOAD METHOD
+==================================================
+
+Identify the project’s storage backend.
+
+If using Supabase Storage in React Native:
+
+- do not rely on Blob, File, or FormData if the current implementation is failing
+- read the local file and upload an ArrayBuffer or another Supabase-supported React Native representation
+- ensure the storage bucket exists
+- ensure authenticated users have permission to upload
+
+Supabase’s React Native guidance recommends ArrayBuffer-style uploads rather than browser-style Blob or FormData uploads. :contentReference[oaicite:1]{index=1}
+
+Use logic equivalent to the project’s installed packages:
+
+```ts
+async function uploadVoiceMessage({
+  uri,
+  conversationId,
+  senderId,
+}: {
+  uri: string;
+  conversationId: string;
+  senderId: string;
+}) {
+  const fileInfo = await getValidatedAudioFile(uri);
+
+  if (!fileInfo.exists || fileInfo.size <= 0) {
+    throw new Error('INVALID_AUDIO_FILE');
+  }
+
+  const filePath =
+    `voice-messages/${conversationId}/${senderId}/${crypto.randomUUID()}.m4a`;
+
+  const arrayBuffer = await readLocalFileAsArrayBuffer(uri);
+
+  const { data, error } = await supabase.storage
+    .from('chat-media')
+    .upload(filePath, arrayBuffer, {
+      contentType: 'audio/mp4',
+      upsert: false,
+    });
+
+  if (error) {
+    throw error;
+  }
+
+  return getAccessibleRemoteUrl(data.path);
+}
+
+Adapt this to the existing backend and SDK version.
+
+Do not paste incompatible browser-only code.
+
+==================================================
+5. CHECK STORAGE CONFIGURATION
+
+Verify:
+
+the storage bucket exists
+the bucket name matches the code
+upload paths are valid
+the user is authenticated
+storage policies allow the sender to upload
+filenames are unique
+file-size limits allow short audio clips
+MIME type is accepted
+the returned URL can be accessed by the recipient
+
+If the bucket is private:
+
+store the object path
+generate a signed URL for playback
+refresh expired signed URLs when necessary
+
+If the bucket is public:
+
+confirm the public URL is correct
+
+Do not create a database message containing a URL the recipient cannot open.
+
+==================================================
+6. CREATE THE MESSAGE ONLY AFTER UPLOAD SUCCESS
+
+The order must be:
+
+finish recording
+validate file
+upload file
+receive remote URL or object path
+insert chat message
+update UI
+remove the local temporary file when safe
+
+Do not insert the message before upload completes.
+
+Do not save:
+
+file:// URIs
+cache:// URIs
+temporary Expo paths
+null URLs
+
+The stored message must contain a permanent remote location.
+
+==================================================
+7. MAKE RETRY ACTUALLY RETRY
+
+The current Retry button must reuse the same existing recording file.
+
+When Retry is tapped:
+
+verify the local recording still exists
+do not re-record
+do not create a duplicate message
+restart only the upload and message-insert steps
+disable Retry while uploading
+show upload progress or “Uploading…”
+keep Cancel available
+restore Retry if upload fails again
+
+Use a stable clientMessageId or uploadId to prevent duplicate inserts.
+
+==================================================
+8. PRESERVE THE RECORDING UNTIL SUCCESS
+
+Do not clear:
+
+recording URI
+duration
+local file
+preview state
+
+until both upload and message insertion succeed.
+
+Only then:
+
+close the modal
+clear the draft recording
+remove the temporary local file if appropriate
+show the sent audio bubble
+
+If upload fails, keep the recording available for Retry.
+
+==================================================
+9. SHOW THE REAL ERROR IN DEVELOPMENT
+
+In development mode, log the full safe error:
+
+error name
+error message
+storage status code
+backend response body
+storage path
+file size
+MIME type
+
+In production, show a user-friendly message.
+
+Do not reduce every failure to the same generic error internally.
+
+==================================================
+10. TEST BOTH ACCOUNTS
+
+Perform this test:
+
+Record a 5-second voice message.
+Stop.
+Press Send.
+Confirm upload succeeds.
+Confirm the message appears on the sender account.
+Open the recipient account.
+Confirm the same voice message appears.
+Play it on the recipient account.
+Confirm audio is audible.
+Confirm duration is correct.
+
+Retry test:
+
+Temporarily simulate upload failure.
+Record a message.
+Confirm Upload failed appears.
+Restore connectivity.
+Press Retry.
+Confirm the same recording uploads.
+Confirm only one message is created.
+==================================================
+11. ACCEPTANCE REQUIREMENTS
+
+Do not report completion until:
+
+new recordings upload successfully
+Retry uploads the existing recording
+no duplicate messages are created
+sender can play the message
+recipient can play the message
+the stored audio source is remote and persistent
+the recording is not deleted before upload succeeds
+upload errors are visible in development logs
+the real root cause is documented
+
+At the end, report:
+
+exact root cause
+files changed
+storage bucket used
+upload format used
+MIME type used
+example successful upload log
+confirmation that recipient playback works
+
+The likely fix is in the **storage upload code**, not the recorder UI. Since playback of older recordings works, the player is probably fine now; new files just are not reaching storage correctly.

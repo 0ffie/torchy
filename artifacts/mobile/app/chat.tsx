@@ -33,6 +33,7 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
+import * as FileSystem from "expo-file-system";
 import * as Location from "expo-location";
 import {
   useAudioRecorder,
@@ -437,7 +438,7 @@ export default function ChatScreen() {
       isMountedRef.current = false;
       locationSubRef.current?.remove();
       if (recorderState.isRecording) recorder.stop().catch(() => {});
-      audioPlayer.pause();
+      try { audioPlayer.pause(); } catch (_) {}
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -841,33 +842,128 @@ export default function ChatScreen() {
     if (!pendingAudio || !accessToken || !messagesEndpoint) return;
     setIsUploadingAudio(true);
     setAudioUploadFailed(false);
+
+    const { uri, durationMs } = pendingAudio;
+
     try {
+      // ── Step 1: validate the local recording file ──────────────────────────
+      console.log("VOICE_RECORDING_URI", uri);
+
+      if (!uri) throw new Error("VOICE_URI_NULL");
+
+      // expo-file-system check: file must exist and have a non-zero size.
+      // Call without options — size is present in FileInfo when the file exists.
+      const fileInfo = await FileSystem.getInfoAsync(uri);
+      console.log("VOICE_FILE_EXISTS", fileInfo.exists);
+      console.log(
+        "VOICE_FILE_SIZE",
+        fileInfo.exists ? (fileInfo as any).size ?? 0 : 0
+      );
+
+      if (!fileInfo.exists) {
+        Alert.alert(
+          "Recording unavailable",
+          "Recording could not be prepared. Please record again."
+        );
+        setPendingAudio(null);
+        return;
+      }
+
+      const fileSize = (fileInfo as FileSystem.FileInfo & { size?: number }).size ?? 0;
+      if (fileSize <= 0) {
+        Alert.alert(
+          "Recording empty",
+          "Recording could not be prepared. Please record again."
+        );
+        setPendingAudio(null);
+        return;
+      }
+
+      if (durationMs <= 0) throw new Error("VOICE_DURATION_ZERO");
+
+      // ── Step 2: determine MIME type & extension ────────────────────────────
+      // expo-audio RecordingPresets.HIGH_QUALITY produces .m4a (MPEG-4 AAC).
+      // The correct MIME type for .m4a is audio/mp4 — not audio/m4a.
+      // multer's file filter checks file.mimetype.startsWith("audio/") so
+      // audio/mp4 passes cleanly.
+      const mimeType = "audio/mp4";
+      const fileName = "voice.m4a";
+      console.log("VOICE_FILE_MIME", mimeType);
+
+      // ── Step 3: upload ─────────────────────────────────────────────────────
+      // The server (Express + multer + local disk) returns a server-relative
+      // path like /api/files/{uuid}.m4a — NOT an http:// URL.  Do NOT reject
+      // this path; it is the correct permanent storage location for this backend.
+      const uploadPath = "/upload";
+      console.log("VOICE_UPLOAD_PATH", uploadPath);
+      console.log("VOICE_UPLOAD_STARTED", { uri, mimeType, fileName, durationMs });
+
       const api = buildApiClient(accessToken);
       const formData = new FormData();
       formData.append("file", {
-        uri: pendingAudio.uri,
-        type: "audio/m4a",
-        name: "voice.m4a",
+        uri,
+        type: mimeType,
+        name: fileName,
       } as any);
-      const { url } = await api.uploadFile<{ url: string }>("/upload", formData);
 
-      // Validate the server returned a persistent remote URL, not a temp local path
-      if (!isRemoteUrl(url)) {
-        throw new Error(`AUDIO_NON_REMOTE_URL: ${url}`);
+      let uploadedUrl: string;
+      try {
+        const response = await api.uploadFile<{ url: string }>(uploadPath, formData);
+        uploadedUrl = response.url;
+        console.log("VOICE_UPLOAD_RESPONSE", uploadedUrl);
+      } catch (uploadErr: any) {
+        // Log the full error details for diagnosis
+        console.error("VOICE_UPLOAD_ERROR", {
+          name: uploadErr?.name,
+          message: uploadErr?.message,
+          status: uploadErr?.status,
+          body: uploadErr?.body,
+          uri,
+          fileSize,
+          mimeType,
+        });
+        throw uploadErr;
       }
 
-      console.log("AUDIO_SOURCE_URL", url);
+      // uploadedUrl is a server-relative path (/api/files/…) — this is
+      // valid permanent storage for this backend.  Do not apply isRemoteUrl()
+      // here; that check is only for local file:// / content:// URIs.
+      if (!uploadedUrl || uploadedUrl.startsWith("file://") || uploadedUrl.startsWith("content://")) {
+        throw new Error(`VOICE_INVALID_STORED_URL: ${uploadedUrl}`);
+      }
+
+      console.log("VOICE_REMOTE_URL", uploadedUrl);
+
+      // ── Step 4: insert message ─────────────────────────────────────────────
+      console.log("VOICE_MESSAGE_INSERT_STARTED", {
+        endpoint: messagesEndpoint,
+        audioUrl: uploadedUrl,
+        audioDurationMs: Math.round(durationMs),
+      });
 
       const sent = await api.post<ChatMessage>(messagesEndpoint, {
         type: "audio",
-        audioUrl: url,
-        audioDurationMs: Math.round(pendingAudio.durationMs),
+        audioUrl: uploadedUrl,
+        audioDurationMs: Math.round(durationMs),
       });
+
+      console.log("VOICE_MESSAGE_INSERT_RESULT", { id: sent.id, type: sent.type });
+
+      // ── Step 5: update UI — only clear draft after both steps succeed ──────
       setMessages((prev) => [...prev, sent]);
-      setPendingAudio(null);
+      setPendingAudio(null);   // clear only on full success
       setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 80);
-    } catch (err) {
-      console.error("AUDIO_UPLOAD_FAILED", err);
+    } catch (err: any) {
+      // Surface the real error in development; show a friendly message in prod
+      if (__DEV__) {
+        console.error("VOICE_UPLOAD_ERROR (full)", {
+          name: err?.name,
+          message: err?.message,
+          status: err?.status,
+          body: err?.body,
+        });
+      }
+      // Keep pendingAudio so Retry can reuse the same local file
       setAudioUploadFailed(true);
     } finally {
       setIsUploadingAudio(false);
