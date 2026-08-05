@@ -33,7 +33,7 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import * as Location from "expo-location";
 import {
   useAudioRecorder,
@@ -851,14 +851,12 @@ export default function ChatScreen() {
 
       if (!uri) throw new Error("VOICE_URI_NULL");
 
-      // expo-file-system check: file must exist and have a non-zero size.
-      // Call without options — size is present in FileInfo when the file exists.
+      // Use expo-file-system/legacy for getInfoAsync — the root expo-file-system
+      // import throws a deprecation error at runtime in SDK 54 when getInfoAsync
+      // is called; the /legacy sub-path preserves the same API without throwing.
       const fileInfo = await FileSystem.getInfoAsync(uri);
       console.log("VOICE_FILE_EXISTS", fileInfo.exists);
-      console.log(
-        "VOICE_FILE_SIZE",
-        fileInfo.exists ? (fileInfo as any).size ?? 0 : 0
-      );
+      console.log("VOICE_FILE_SIZE", fileInfo.exists ? (fileInfo as any).size ?? 0 : 0);
 
       if (!fileInfo.exists) {
         Alert.alert(
@@ -869,7 +867,7 @@ export default function ChatScreen() {
         return;
       }
 
-      const fileSize = (fileInfo as FileSystem.FileInfo & { size?: number }).size ?? 0;
+      const fileSize: number = fileInfo.exists ? (fileInfo as any).size ?? 0 : 0;
       if (fileSize <= 0) {
         Alert.alert(
           "Recording empty",

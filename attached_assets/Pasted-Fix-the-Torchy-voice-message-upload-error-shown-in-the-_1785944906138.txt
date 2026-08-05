@@ -1,0 +1,176 @@
+Fix the Torchy voice-message upload error shown in the runtime log:
+
+“Method getInfoAsync imported from expo-file-system is deprecated.”
+
+The error occurs inside uploadAndSendAudio in chat.tsx before the audio upload begins.
+
+Do not redesign anything. Do not change recording, playback, camera, photos, location, or chat UI. Fix only the broken FileSystem usage in the voice-message upload path.
+
+CURRENT PROBLEM
+
+The code imports FileSystem from:
+
+expo-file-system
+
+and calls:
+
+FileSystem.getInfoAsync(recordingUri)
+
+In the installed Expo SDK, this deprecated method throws at runtime.
+
+REQUIRED FIX
+
+Preferred solution: migrate to the new Expo File API.
+
+Use:
+
+```ts
+import { File } from 'expo-file-system';
+
+Replace code like:
+
+const fileInfo = await FileSystem.getInfoAsync(uri);
+
+if (!fileInfo.exists || !fileInfo.size) {
+  throw new Error('INVALID_AUDIO_FILE');
+}
+
+with:
+
+const audioFile = new File(uri);
+
+if (!audioFile.exists) {
+  throw new Error('AUDIO_FILE_NOT_FOUND');
+}
+
+const fileSize = audioFile.size ?? 0;
+
+if (fileSize <= 0) {
+  throw new Error('AUDIO_FILE_EMPTY');
+}
+
+Then use the same File instance to read or upload the audio using APIs compatible with the installed Expo SDK.
+
+For example, if an ArrayBuffer is required:
+
+const audioFile = new File(uri);
+
+if (!audioFile.exists) {
+  throw new Error('AUDIO_FILE_NOT_FOUND');
+}
+
+if ((audioFile.size ?? 0) <= 0) {
+  throw new Error('AUDIO_FILE_EMPTY');
+}
+
+const bytes = await audioFile.arrayBuffer();
+
+Use bytes as the upload body if the storage SDK accepts ArrayBuffer.
+
+Do not use browser-only FileReader, Blob, or FormData unless confirmed compatible with this React Native environment.
+
+ALTERNATIVE TEMPORARY FIX
+
+If migrating the entire upload path to the new File API would break compatibility, import the old API explicitly from:
+
+import * as FileSystem from 'expo-file-system/legacy';
+
+Then the existing call may remain:
+
+const fileInfo = await FileSystem.getInfoAsync(uri);
+
+However, prefer the new File API when practical.
+
+IMPORTANT
+
+Search the entire project for all deprecated FileSystem calls, especially:
+
+getInfoAsync
+readAsStringAsync
+deleteAsync
+copyAsync
+moveAsync
+uploadAsync
+
+Any deprecated method still imported from expo-file-system may also throw at runtime.
+
+Either:
+
+migrate each call to the new File/Directory API, or
+import legacy methods from expo-file-system/legacy
+
+Do not mix deprecated methods with the new root import.
+
+VOICE UPLOAD FLOW
+
+After fixing file validation, verify this exact sequence:
+
+Stop recording.
+Receive a local recording URI.
+Create a File instance from the URI.
+Confirm file exists.
+Confirm file size is greater than zero.
+Read the file data.
+Upload it to storage.
+Receive a permanent remote URL.
+Create the chat audio message.
+Clear the draft only after success.
+
+RETRY
+
+The Retry button must reuse the same recorded file.
+
+Do not delete the file after the first failed attempt.
+
+If Retry succeeds:
+
+upload exactly once
+create exactly one message
+close the modal
+allow sender and recipient playback
+
+ERROR HANDLING
+
+Log development errors clearly:
+
+console.error('VOICE_UPLOAD_ERROR', {
+  name: error?.name,
+  message: error?.message,
+  uri,
+  exists: audioFile?.exists,
+  size: audioFile?.size,
+});
+
+Do not expose sensitive tokens or file contents.
+
+TEST REQUIREMENTS
+
+Do not report completion until these tests pass:
+
+Record a new 5-second message.
+Stop recording.
+Press Send.
+Confirm there is no getInfoAsync deprecation error.
+Confirm upload succeeds.
+Confirm the new voice bubble appears.
+Play it on the sender account.
+Play it on the recipient account.
+Simulate one failed upload.
+Press Retry.
+Confirm the same recording uploads successfully.
+Confirm no duplicate message is created.
+
+At the end, report:
+
+which deprecated API caused the failure
+whether the code now uses File or expo-file-system/legacy
+files changed
+successful upload log
+confirmation that sender and recipient playback work
+
+This is now a specific code error, not a permissions or storage-policy guess. The quickest repair is probably changing the import to:
+
+```ts
+import * as FileSystem from 'expo-file-system/legacy';
+
+But migrating that upload function to new File(uri) is the cleaner long-term fix.
