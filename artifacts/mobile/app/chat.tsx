@@ -1,8 +1,28 @@
+/**
+ * chat.tsx — Torchy chat screen
+ *
+ * Root causes fixed in this version:
+ *
+ * 1. Take Photo / Choose from Library did nothing:
+ *    The attachment sheet used animationType="fade". When setShowAttachSheet(false)
+ *    fired, iOS kept the native UIViewController alive during the ~300ms fade, so
+ *    launchCameraAsync / launchImageLibraryAsync silently failed. Fix: changed to
+ *    animationType="none" (instant dismiss) so the picker can present immediately.
+ *
+ * 2. Microphone Continue did nothing:
+ *    All recording code used expo-av (Audio.requestPermissionsAsync, new Audio.Recording,
+ *    Audio.setAudioModeAsync) which are deprecated in SDK 54 and return incorrect
+ *    results or fail silently in Expo Go. Fix: switched entirely to expo-audio hooks
+ *    (useAudioRecorder, useAudioPlayer, requestRecordingPermissionsAsync).
+ *    The explainer modal also used animationType="fade" — same native-modal blocking
+ *    issue as (1). Fix: animationType="none" there too.
+ */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   FlatList,
+  InteractionManager,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -16,7 +36,16 @@ import {
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
-import { Audio } from "expo-av";
+import {
+  useAudioRecorder,
+  useAudioRecorderState,
+  useAudioPlayer,
+  useAudioPlayerStatus,
+  requestRecordingPermissionsAsync,
+  getRecordingPermissionsAsync,
+  setAudioModeAsync,
+  RecordingPresets,
+} from "expo-audio";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
@@ -25,8 +54,10 @@ import { useAuth } from "@/context/AuthContext";
 import { buildApiClient, BASE_URL } from "@/lib/api";
 import Colors from "@/constants/colors";
 
+// ── Constants ─────────────────────────────────────────────────────────────────
+
 const AUDIO_PERM_KEY = "torchy_chat_audio_perm_asked";
-const MAX_REC_SECS = 120; // 2-minute max recording
+const MAX_REC_MS = 120_000; // 2-minute max
 
 // ── Interfaces ────────────────────────────────────────────────────────────────
 
@@ -49,10 +80,8 @@ interface ChatMessage {
 
 interface PendingImage {
   uri: string;
-  mimeType?: string;
-  fileName?: string;
-  width?: number;
-  height?: number;
+  mimeType: string;
+  fileName: string;
 }
 
 interface PendingAudio {
@@ -66,13 +95,22 @@ interface PendingLocation {
   label: string;
 }
 
+// ── Dev-only diagnostic log ───────────────────────────────────────────────────
+
+function dlog(label: string, data?: unknown) {
+  if (__DEV__) {
+    // eslint-disable-next-line no-console
+    console.log(`[CHAT] ${label}`, data ?? "");
+  }
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-function formatDuration(ms: number): string {
+function fmtDuration(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
 }
@@ -81,126 +119,72 @@ function getFileUrl(urlPath: string): string {
   return urlPath.startsWith("http") ? urlPath : `${BASE_URL}${urlPath}`;
 }
 
-/**
- * Only attach Authorization headers when the URL is our own server.
- * Never forward the bearer token to an external domain.
- */
-function apiAuthHeaders(url: string, accessToken: string | null): Record<string, string> | undefined {
-  if (!accessToken) return undefined;
-  if (url.startsWith("/") || url.startsWith(BASE_URL)) {
-    return { Authorization: `Bearer ${accessToken}` };
-  }
+/** Only attach our bearer token for requests to our own server. */
+function ownHeaders(url: string, token: string | null): Record<string, string> | undefined {
+  if (!token) return undefined;
+  if (url.startsWith("/") || url.startsWith(BASE_URL)) return { Authorization: `Bearer ${token}` };
   return undefined;
 }
 
 function openMaps(lat: string, lng: string, label: string) {
-  const encoded = encodeURIComponent(label || `${lat},${lng}`);
+  const q = encodeURIComponent(label || `${lat},${lng}`);
   const url =
     Platform.OS === "ios"
-      ? `maps:?q=${encoded}&ll=${lat},${lng}`
-      : `geo:${lat},${lng}?q=${lat},${lng}(${encoded})`;
-  Linking.canOpenURL(url).then((supported) => {
-    Linking.openURL(supported ? url : `https://maps.google.com/?q=${lat},${lng}`);
-  });
+      ? `maps:?q=${q}&ll=${lat},${lng}`
+      : `geo:${lat},${lng}?q=${lat},${lng}(${q})`;
+  Linking.canOpenURL(url).then((ok) => Linking.openURL(ok ? url : `https://maps.google.com/?q=${lat},${lng}`));
 }
 
-// ── Audio message bubble ──────────────────────────────────────────────────────
+// ── Audio Bubble ─────────────────────────────────────────────────────────────
 
+/**
+ * Presentational bubble for voice messages.
+ * Playback is driven by the parent screen's centralized AudioPlayer so that
+ * only one message plays at a time across the list.
+ */
 function AudioBubble({
   msg,
   isMine,
-  accessToken,
+  isPlaying,
+  progressFraction,
+  onPress,
 }: {
   msg: ChatMessage;
   isMine: boolean;
-  accessToken: string | null;
+  isPlaying: boolean;
+  progressFraction: number;     // 0–1
+  onPress: () => void;
 }) {
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [progress, setProgress] = useState(0); // 0–1
-  const soundRef = useRef<Audio.Sound | null>(null);
   const durationMs = msg.audioDurationMs ?? 0;
-
-  async function togglePlay() {
-    if (Platform.OS === "web" || !msg.audioUrl) return;
-    const fullUrl = getFileUrl(msg.audioUrl);
-
-    if (soundRef.current) {
-      const status = await soundRef.current.getStatusAsync();
-      if (status.isLoaded) {
-        if (status.isPlaying) {
-          await soundRef.current.pauseAsync();
-          setIsPlaying(false);
-        } else {
-          await soundRef.current.playAsync();
-          setIsPlaying(true);
-        }
-        return;
-      }
-    }
-
-    try {
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: false, playsInSilentModeIOS: true });
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: fullUrl, headers: apiAuthHeaders(fullUrl, accessToken) ?? {} },
-        { shouldPlay: true },
-        (status) => {
-          if (status.isLoaded) {
-            if (status.didJustFinish) {
-              setIsPlaying(false);
-              setProgress(0);
-            } else if (status.durationMillis && status.durationMillis > 0) {
-              setProgress(status.positionMillis / status.durationMillis);
-            }
-          }
-        }
-      );
-      soundRef.current = sound;
-      setIsPlaying(true);
-    } catch {
-      Alert.alert("Error", "Couldn't play this voice message.");
-    }
-  }
-
-  useEffect(() => {
-    return () => { soundRef.current?.unloadAsync().catch(() => {}); };
-  }, []);
-
-  const positionMs = Math.round(progress * durationMs);
-  const timeLabel = isPlaying && positionMs > 0 ? formatDuration(positionMs) : formatDuration(durationMs);
+  const posMs = Math.round(progressFraction * durationMs);
+  const timeLabel = isPlaying && posMs > 0 ? fmtDuration(posMs) : fmtDuration(durationMs);
 
   return (
-    <View style={[styles.bubbleWrap, isMine ? styles.bubbleWrapMine : styles.bubbleWrapTheirs]}>
+    <View style={[styles.bubbleWrap, isMine ? styles.bwMine : styles.bwTheirs]}>
       <Pressable
-        onPress={togglePlay}
-        style={[styles.audioBubble, isMine ? styles.audioBubbleMine : styles.audioBubbleTheirs]}
+        onPress={onPress}
+        style={[styles.audioBubble, isMine ? styles.abMine : styles.abTheirs]}
         accessibilityRole="button"
         accessibilityLabel={isPlaying ? "Pause voice message" : "Play voice message"}
       >
-        <View style={[styles.audioPlayBtn, isMine ? styles.audioPlayBtnMine : styles.audioPlayBtnTheirs]}>
+        <View style={[styles.audioPlayBtn, isMine ? styles.apbMine : styles.apbTheirs]}>
           <Feather name={isPlaying ? "pause" : "play"} size={16} color={isMine ? Colors.light.primary : "#fff"} />
         </View>
         <View style={styles.audioInfo}>
-          <View style={[styles.audioTrack, isMine ? styles.audioTrackMine : styles.audioTrackTheirs]}>
+          <View style={[styles.audioTrack, isMine ? styles.atMine : styles.atTheirs]}>
             <View
               style={[
                 styles.audioFill,
                 {
-                  width: `${Math.round(progress * 100)}%` as any,
+                  width: `${Math.round(progressFraction * 100)}%` as any,
                   backgroundColor: isMine ? "rgba(255,255,255,0.9)" : Colors.light.primary,
                 },
               ]}
             />
           </View>
-          <Text style={[styles.audioDuration, isMine ? styles.audioDurationMine : styles.audioDurationTheirs]}>
-            {timeLabel}
-          </Text>
+          <Text style={[styles.audioDuration, isMine ? styles.adMine : styles.adTheirs]}>{timeLabel}</Text>
         </View>
-        <Feather
-          name="mic"
-          size={13}
-          color={isMine ? "rgba(255,255,255,0.55)" : Colors.light.mutedForeground}
-          style={{ marginLeft: 4 }}
-        />
+        <Feather name="mic" size={13} color={isMine ? "rgba(255,255,255,0.55)" : Colors.light.mutedForeground} style={{ marginLeft: 4 }} />
       </Pressable>
       <Text style={[styles.bubbleTime, isMine && { textAlign: "right" }]}>
         {formatTime(msg.createdAt)}
@@ -210,40 +194,48 @@ function AudioBubble({
   );
 }
 
-// ── Message bubble ────────────────────────────────────────────────────────────
+// ── Message Bubble ────────────────────────────────────────────────────────────
 
 function MessageBubble({
   msg,
   isMine,
   accessToken,
   onOpenImage,
+  // audio playback props — only used for type==="audio"
+  isAudioPlaying,
+  audioProgressFraction,
+  onPlayAudio,
 }: {
   msg: ChatMessage;
   isMine: boolean;
   accessToken: string | null;
   onOpenImage: (url: string) => void;
+  isAudioPlaying: boolean;
+  audioProgressFraction: number;
+  onPlayAudio: () => void;
 }) {
   if (msg.type === "audio") {
-    return <AudioBubble msg={msg} isMine={isMine} accessToken={accessToken} />;
+    return (
+      <AudioBubble
+        msg={msg}
+        isMine={isMine}
+        isPlaying={isAudioPlaying}
+        progressFraction={audioProgressFraction}
+        onPress={onPlayAudio}
+      />
+    );
   }
 
   if (msg.type === "image" && msg.imageUrl) {
     const fullUrl = getFileUrl(msg.imageUrl);
     return (
-      <View style={[styles.bubbleWrap, isMine ? styles.bubbleWrapMine : styles.bubbleWrapTheirs]}>
+      <View style={[styles.bubbleWrap, isMine ? styles.bwMine : styles.bwTheirs]}>
         <Pressable
           onPress={() => onOpenImage(fullUrl)}
-          style={({ pressed }) => [styles.imageThumbnailWrap, { opacity: pressed ? 0.85 : 1 }]}
+          style={({ pressed }) => [styles.imgWrap, { opacity: pressed ? 0.85 : 1 }]}
         >
-          <Image
-            source={{ uri: fullUrl, headers: apiAuthHeaders(fullUrl, accessToken) }}
-            style={styles.imageThumbnail}
-            contentFit="cover"
-            transition={200}
-          />
-          <View style={styles.imageOverlayIcon}>
-            <Feather name="maximize-2" size={14} color="#fff" />
-          </View>
+          <Image source={{ uri: fullUrl, headers: ownHeaders(fullUrl, accessToken) }} style={styles.imgThumb} contentFit="cover" transition={200} />
+          <View style={styles.imgIcon}><Feather name="maximize-2" size={14} color="#fff" /></View>
         </Pressable>
         <Text style={[styles.bubbleTime, isMine && { textAlign: "right" }]}>
           {formatTime(msg.createdAt)}
@@ -255,20 +247,18 @@ function MessageBubble({
 
   if (msg.type === "location" && msg.locationLat && msg.locationLng) {
     return (
-      <View style={[styles.bubbleWrap, isMine ? styles.bubbleWrapMine : styles.bubbleWrapTheirs]}>
+      <View style={[styles.bubbleWrap, isMine ? styles.bwMine : styles.bwTheirs]}>
         <Pressable
           onPress={() => openMaps(msg.locationLat!, msg.locationLng!, msg.locationLabel ?? "")}
-          style={({ pressed }) => [styles.locationCard, isMine && styles.locationCardMine, { opacity: pressed ? 0.9 : 1 }]}
+          style={({ pressed }) => [styles.locCard, isMine && styles.locCardMine, { opacity: pressed ? 0.9 : 1 }]}
         >
-          <View style={styles.locationIconWrap}>
-            <Feather name="map-pin" size={20} color={isMine ? "#fff" : Colors.light.primary} />
-          </View>
-          <View style={styles.locationContent}>
-            <Text style={[styles.locationLabel, isMine && styles.locationLabelMine]} numberOfLines={2}>
+          <View style={styles.locIcon}><Feather name="map-pin" size={20} color={isMine ? "#fff" : Colors.light.primary} /></View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[styles.locLabel, isMine && styles.locLabelMine]} numberOfLines={2}>
               {msg.locationLabel || `${parseFloat(msg.locationLat).toFixed(4)}, ${parseFloat(msg.locationLng).toFixed(4)}`}
             </Text>
-            <View style={styles.openMapsRow}>
-              <Text style={[styles.openMapsText, isMine && styles.openMapsTextMine]}>Open in Maps</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+              <Text style={[styles.openMaps, isMine && styles.openMapsMine]}>Open in Maps</Text>
               <Feather name="arrow-up-right" size={12} color={isMine ? "rgba(255,255,255,0.8)" : Colors.light.primary} />
             </View>
           </View>
@@ -282,11 +272,9 @@ function MessageBubble({
   }
 
   return (
-    <View style={[styles.bubbleWrap, isMine ? styles.bubbleWrapMine : styles.bubbleWrapTheirs]}>
+    <View style={[styles.bubbleWrap, isMine ? styles.bwMine : styles.bwTheirs]}>
       <View style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubbleTheirs]}>
-        <Text style={[styles.bubbleText, isMine ? styles.bubbleTextMine : styles.bubbleTextTheirs]}>
-          {msg.body ?? ""}
-        </Text>
+        <Text style={[styles.bubbleText, isMine ? styles.bubbleTextMine : styles.bubbleTextTheirs]}>{msg.body ?? ""}</Text>
       </View>
       <Text style={[styles.bubbleTime, isMine && { textAlign: "right" }]}>
         {formatTime(msg.createdAt)}
@@ -296,7 +284,7 @@ function MessageBubble({
   );
 }
 
-// ── Main chat screen ──────────────────────────────────────────────────────────
+// ── Chat Screen ───────────────────────────────────────────────────────────────
 
 export default function ChatScreen() {
   const { conversationId, jobId, offerId, otherPartyName } = useLocalSearchParams<{
@@ -317,55 +305,103 @@ export default function ChatScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user, accessToken } = useAuth();
+  const accessTokenRef = useRef(accessToken);
+  accessTokenRef.current = accessToken;
 
-  // ── Message list ───────────────────────────────────────────────────────────
+  // ── Message list ─────────────────────────────────────────────────────────
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const loadTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flatListRef = useRef<FlatList>(null);
+  const isMountedRef = useRef(true);
 
-  // ── Image attachment ───────────────────────────────────────────────────────
+  // ── Image attachment ─────────────────────────────────────────────────────
   const [showAttachSheet, setShowAttachSheet] = useState(false);
   const [pendingImage, setPendingImage] = useState<PendingImage | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadFailed, setUploadFailed] = useState(false);
-  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  // Ref prevents double-taps from launching two pickers simultaneously
+  const mediaActionInProgress = useRef(false);
 
-  // ── Location ───────────────────────────────────────────────────────────────
+  // ── Location ─────────────────────────────────────────────────────────────
   const [pendingLocation, setPendingLocation] = useState<PendingLocation | null>(null);
   const [locationFetching, setLocationFetching] = useState(false);
   const cancelLocationRef = useRef(false);
-  const locationSubscriptionRef = useRef<Location.LocationSubscription | null>(null);
+  const locationSubRef = useRef<Location.LocationSubscription | null>(null);
 
-  // ── Voice recording ────────────────────────────────────────────────────────
-  const [audioPermAsked, setAudioPermAsked] = useState(false);
+  // ── Voice recording (expo-audio) ─────────────────────────────────────────
+  // useAudioRecorder must be called unconditionally at the top level.
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  // useAudioRecorderState polls every 250ms so the timer stays smooth.
+  const recorderState = useAudioRecorderState(recorder, 250);
+
   const [showAudioExplainer, setShowAudioExplainer] = useState(false);
-  const [isRecording, setIsRecording] = useState(false);
-  const [recordingSecs, setRecordingSecs] = useState(0);
   const [pendingAudio, setPendingAudio] = useState<PendingAudio | null>(null);
   const [isUploadingAudio, setIsUploadingAudio] = useState(false);
   const [audioUploadFailed, setAudioUploadFailed] = useState(false);
-  const audioRecRef = useRef<Audio.Recording | null>(null);
-  const recIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const recAutoStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [audioPermAsked, setAudioPermAsked] = useState(false);
 
-  // ── Misc ───────────────────────────────────────────────────────────────────
-  const isMountedRef = useRef(true);
+  // ── Voice message playback (expo-audio) ─────────────────────────────────
+  // A single centralized player so only one message ever plays at once.
+  const audioPlayer = useAudioPlayer();
+  const audioPlayerStatus = useAudioPlayerStatus(audioPlayer);
+  const [playingMsgId, setPlayingMsgId] = useState<string | null>(null);
+
+  // ── Misc ─────────────────────────────────────────────────────────────────
   const [viewingImageUrl, setViewingImageUrl] = useState<string | null>(null);
-  const flatListRef = useRef<FlatList>(null);
-  const accessTokenRef = useRef(accessToken);
-  accessTokenRef.current = accessToken;
 
-  // ── Effects ────────────────────────────────────────────────────────────────
+  // ── Lifecycle ─────────────────────────────────────────────────────────────
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    AsyncStorage.getItem(AUDIO_PERM_KEY).then((v) => { if (v === "true") setAudioPermAsked(true); });
+
+    return () => {
+      isMountedRef.current = false;
+      locationSubRef.current?.remove();
+      locationSubRef.current = null;
+      // Stop any in-progress recording on unmount
+      if (recorderState.isRecording) {
+        recorder.stop().catch(() => {});
+      }
+      // Stop playback when leaving the screen
+      audioPlayer.pause();
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Auto-stop recording at 2-minute limit
+  useEffect(() => {
+    if (recorderState.isRecording && recorderState.durationMillis >= MAX_REC_MS) {
+      handleStopRecording(false);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recorderState.durationMillis]);
+
+  // Reset playingMsgId when track finishes naturally
+  useEffect(() => {
+    if (
+      playingMsgId !== null &&
+      audioPlayerStatus.isLoaded &&
+      !audioPlayerStatus.playing &&
+      audioPlayerStatus.duration > 0 &&
+      audioPlayerStatus.currentTime >= audioPlayerStatus.duration - 0.15
+    ) {
+      setPlayingMsgId(null);
+    }
+  }, [audioPlayerStatus, playingMsgId]);
+
+  // ── Message fetching ──────────────────────────────────────────────────────
 
   const fetchMessages = useCallback(async (token: string) => {
     if (!messagesEndpoint) return;
     const api = buildApiClient(token);
     try {
       const data = await api.get<ChatMessage[]>(messagesEndpoint);
-      setMessages(data);
+      if (isMountedRef.current) setMessages(data);
     } catch (_) {}
   }, [messagesEndpoint]);
 
@@ -375,51 +411,20 @@ export default function ChatScreen() {
     if (!accessToken) return;
     setIsLoading(true);
     setLoadError(false);
-
     loadTimeoutRef.current = setTimeout(() => { setIsLoading(false); setLoadError(true); }, 12000);
     fetchMessages(accessToken).finally(() => {
       if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
-      setIsLoading(false);
+      if (isMountedRef.current) setIsLoading(false);
     });
-
-    const interval = setInterval(() => {
-      if (accessTokenRef.current) fetchMessages(accessTokenRef.current);
-    }, 5000);
-    return () => {
-      clearInterval(interval);
-      if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
-    };
+    const interval = setInterval(() => { if (accessTokenRef.current) fetchMessages(accessTokenRef.current); }, 5000);
+    return () => { clearInterval(interval); if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current); };
   }, [accessToken, messagesEndpoint, fetchMessages]);
 
   useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-      locationSubscriptionRef.current?.remove();
-      locationSubscriptionRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (messages.length > 0) {
-      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: false }), 100);
-    }
+    if (messages.length > 0) setTimeout(() => flatListRef.current?.scrollToEnd({ animated: false }), 80);
   }, [messages.length]);
 
-  // Load audio permission state from AsyncStorage
-  useEffect(() => {
-    AsyncStorage.getItem(AUDIO_PERM_KEY).then((val) => {
-      if (val === "true") setAudioPermAsked(true);
-    });
-    return () => {
-      // Cleanup recording on unmount
-      if (recIntervalRef.current) clearInterval(recIntervalRef.current);
-      if (recAutoStopRef.current) clearTimeout(recAutoStopRef.current);
-      audioRecRef.current?.stopAndUnloadAsync().catch(() => {});
-    };
-  }, []);
-
-  // ── Text message ───────────────────────────────────────────────────────────
+  // ── Text message ──────────────────────────────────────────────────────────
 
   const sendMessage = useCallback(async () => {
     const text = inputText.trim();
@@ -430,112 +435,127 @@ export default function ChatScreen() {
     try {
       const sent = await api.post<ChatMessage>(messagesEndpoint, { type: "text", body: text });
       setMessages((prev) => [...prev, sent]);
-      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
-    } catch (_) {
-      setInputText(text);
-    } finally {
-      setIsSending(false);
-    }
+      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 80);
+    } catch (_) { setInputText(text); }
+    finally { setIsSending(false); }
   }, [inputText, accessToken, messagesEndpoint, isSending]);
 
-  // ── Image pickers ──────────────────────────────────────────────────────────
+  // ── Camera ────────────────────────────────────────────────────────────────
+  //
+  // FIX: The attachment sheet MUST be fully dismissed before launchCameraAsync
+  // can present. Using animationType="none" on the Modal gives an instant
+  // dismiss; we then use InteractionManager to wait for the JS flush before
+  // calling the native picker. No arbitrary setTimeout needed.
 
-  /**
-   * Choose from Library.
-   * - Checks existing permission before requesting (avoids duplicate native dialog).
-   * - Waits for the sheet modal animation to finish before launching the native picker
-   *   (prevents iOS blocking the picker while a modal is still animating out).
-   * - No custom "Allow" button — denial leads to Open Settings or Take Photo instead.
-   */
-  async function handlePickFromLibrary() {
-    if (isPickerOpen) return;
-    setShowAttachSheet(false);
-    await new Promise<void>((r) => setTimeout(r, 350)); // wait for fade-out animation
-    setIsPickerOpen(true);
-    try {
-      let perm = await ImagePicker.getMediaLibraryPermissionsAsync();
-      if (perm.status !== "granted" && perm.canAskAgain) {
-        perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      }
-      if (perm.status !== "granted") {
-        Alert.alert(
-          "Photo access is needed",
-          "Enable photo access in Settings to attach an existing image, or take a new photo instead.",
-          [
-            { text: "Cancel", style: "cancel" },
-            { text: "Take Photo", onPress: handleTakePhoto },
-            { text: "Open Settings", onPress: () => Linking.openSettings() },
-          ]
-        );
-        return;
-      }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"] as any,
-        allowsMultipleSelection: false,
-        quality: 0.8,
-      });
-      if (!result.canceled && result.assets?.[0]?.uri) {
-        const asset = result.assets[0];
+  function handleTakePhoto() {
+    dlog("ATTACHMENT_TAKE_PHOTO_PRESSED");
+    if (mediaActionInProgress.current) return;
+    mediaActionInProgress.current = true;
+    setShowAttachSheet(false); // Modal is animationType="none" → instant dismiss
+
+    // Wait for all pending interactions (JS flush + layout) to complete
+    InteractionManager.runAfterInteractions(async () => {
+      try {
+        let perm = await ImagePicker.getCameraPermissionsAsync();
+        dlog("CAMERA_PERMISSION_RESULT", perm);
+
+        if (perm.status !== "granted" && perm.canAskAgain) {
+          perm = await ImagePicker.requestCameraPermissionsAsync();
+          dlog("CAMERA_PERMISSION_RESULT (after request)", perm);
+        }
+
+        if (perm.status !== "granted") {
+          if (!perm.canAskAgain) {
+            Alert.alert(
+              "Camera access is off",
+              "Enable camera access in Settings to take and send a photo.",
+              [{ text: "Cancel", style: "cancel" }, { text: "Open Settings", onPress: () => Linking.openSettings() }]
+            );
+          }
+          return;
+        }
+
+        dlog("CAMERA_LAUNCH_STARTED");
+        const result = await ImagePicker.launchCameraAsync({
+          mediaTypes: ["images"] as any,
+          quality: 0.8,
+          allowsEditing: false,
+        });
+        dlog("CAMERA_RESULT", result.canceled ? "canceled" : "asset received");
+
+        if (result.canceled) return;
+        const asset = result.assets?.[0];
+        if (!asset?.uri) throw new Error("CAMERA_RETURNED_NO_ASSET");
+
         setPendingImage({
           uri: asset.uri,
           mimeType: asset.mimeType ?? "image/jpeg",
           fileName: asset.fileName ?? "photo.jpg",
-          width: asset.width,
-          height: asset.height,
         });
+      } catch (err) {
+        console.error("TAKE_PHOTO_FAILED", err);
+        Alert.alert("Camera unavailable", "Torchy could not open the camera. Please try again.");
+      } finally {
+        mediaActionInProgress.current = false;
       }
-    } catch {
-      Alert.alert("Couldn't open your photos", "Please try again.");
-    } finally {
-      setIsPickerOpen(false);
-    }
+    });
   }
 
-  /**
-   * Take Photo.
-   * - Same modal-close delay as library picker.
-   * - Denial shows Open Settings / Cancel (no "Allow" language).
-   */
-  async function handleTakePhoto() {
-    if (isPickerOpen) return;
+  // ── Photo Library ─────────────────────────────────────────────────────────
+  //
+  // FIX: Same root cause as Take Photo. Instant modal dismiss + InteractionManager.
+
+  function handleChooseFromLibrary() {
+    dlog("ATTACHMENT_LIBRARY_PRESSED");
+    if (mediaActionInProgress.current) return;
+    mediaActionInProgress.current = true;
     setShowAttachSheet(false);
-    await new Promise<void>((r) => setTimeout(r, 350));
-    setIsPickerOpen(true);
-    try {
-      let perm = await ImagePicker.getCameraPermissionsAsync();
-      if (perm.status !== "granted" && perm.canAskAgain) {
-        perm = await ImagePicker.requestCameraPermissionsAsync();
-      }
-      if (perm.status !== "granted") {
-        Alert.alert(
-          "Camera access is needed",
-          "Enable camera access in Settings to take photos.",
-          [
-            { text: "Cancel", style: "cancel" },
-            { text: "Open Settings", onPress: () => Linking.openSettings() },
-          ]
-        );
-        return;
-      }
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ["images"] as any,
-        quality: 0.8,
-      });
-      if (!result.canceled && result.assets?.[0]?.uri) {
-        const asset = result.assets[0];
+
+    InteractionManager.runAfterInteractions(async () => {
+      try {
+        let perm = await ImagePicker.getMediaLibraryPermissionsAsync();
+        dlog("LIBRARY_PERMISSION_RESULT", perm);
+
+        if (perm.status !== "granted" && perm.canAskAgain) {
+          perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+          dlog("LIBRARY_PERMISSION_RESULT (after request)", perm);
+        }
+
+        if (perm.status !== "granted") {
+          if (!perm.canAskAgain) {
+            Alert.alert(
+              "Photo access is off",
+              "Enable photo access in Settings to attach an existing image.",
+              [{ text: "Cancel", style: "cancel" }, { text: "Open Settings", onPress: () => Linking.openSettings() }]
+            );
+          }
+          return;
+        }
+
+        dlog("LIBRARY_LAUNCH_STARTED");
+        const result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ["images"] as any,
+          allowsMultipleSelection: false,
+          quality: 0.8,
+        });
+        dlog("LIBRARY_RESULT", result.canceled ? "canceled" : "asset received");
+
+        if (result.canceled) return;
+        const asset = result.assets?.[0];
+        if (!asset?.uri) throw new Error("PHOTO_LIBRARY_RETURNED_NO_ASSET");
+
         setPendingImage({
           uri: asset.uri,
           mimeType: asset.mimeType ?? "image/jpeg",
           fileName: asset.fileName ?? "photo.jpg",
-          width: asset.width,
-          height: asset.height,
         });
+      } catch (err) {
+        console.error("PHOTO_LIBRARY_FAILED", err);
+        Alert.alert("Photos unavailable", "Torchy could not open your photo library. Please try again.");
+      } finally {
+        mediaActionInProgress.current = false;
       }
-    } catch {
-      Alert.alert("Couldn't open camera", "Please try again.");
-    } finally {
-      setIsPickerOpen(false);
-    }
+    });
   }
 
   async function doUploadAndSend() {
@@ -545,86 +565,80 @@ export default function ChatScreen() {
     try {
       const api = buildApiClient(accessToken);
       const formData = new FormData();
-      formData.append("file", {
-        uri: pendingImage.uri,
-        type: pendingImage.mimeType ?? "image/jpeg",
-        name: pendingImage.fileName ?? "photo.jpg",
-      } as any);
+      formData.append("file", { uri: pendingImage.uri, type: pendingImage.mimeType, name: pendingImage.fileName } as any);
       const { url } = await api.uploadFile<{ url: string }>("/upload", formData);
       const sent = await api.post<ChatMessage>(messagesEndpoint, { type: "image", imageUrl: url });
       setMessages((prev) => [...prev, sent]);
       setPendingImage(null);
-      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
-    } catch (_) {
+      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 80);
+    } catch {
       setUploadFailed(true);
     } finally {
       setIsUploading(false);
     }
   }
 
-  // ── Voice recording ────────────────────────────────────────────────────────
+  // ── Microphone permission & recording (expo-audio) ────────────────────────
+  //
+  // FIX: All expo-av Audio.* calls replaced with expo-audio equivalents.
+  // expo-audio's requestRecordingPermissionsAsync() is the correct API for
+  // SDK 54. useAudioRecorder() + recorder.record() replace the deprecated
+  // Audio.Recording class.
+  //
+  // FIX: Explainer modal uses animationType="none" so the modal view is fully
+  // gone before we call requestRecordingPermissionsAsync (which must present
+  // a native UIAlertController on iOS).
 
-  /**
-   * Apple HIG-compliant microphone permission flow:
-   * 1. First tap → show explanation screen with single "Continue" button
-   * 2. Continue → native OS dialog (requestPermissionsAsync)
-   * 3. Granted → start recording immediately
-   * 4. Denied → Open Settings / Cancel (no pressure to re-request)
-   *
-   * Subsequent taps (after first ask):
-   * - Granted → start recording directly
-   * - Denied permanently → Open Settings / Cancel
-   */
   async function handleVoiceMic() {
     if (Platform.OS === "web") return;
-
-    if (isRecording) {
-      await stopRecording(false);
+    if (recorderState.isRecording) {
+      handleStopRecording(false);
       return;
     }
-
     if (!audioPermAsked) {
-      // First time: show the explanation screen before requesting permission
       setShowAudioExplainer(true);
       return;
     }
-
-    // Already asked — check current status without showing the explainer again
-    const perm = await Audio.getPermissionsAsync();
-    if (perm.status === "granted") {
+    // Already asked before — skip explainer
+    const perm = await getRecordingPermissionsAsync();
+    dlog("MIC_PERMISSION_RESULT (cached)", perm);
+    if (perm.granted) {
       await startRecording();
     } else if (perm.canAskAgain) {
-      await startRecordingAfterPermission();
+      await requestAndRecord();
     } else {
-      // Permanently denied
       Alert.alert(
         "Microphone access is off",
-        "Enable microphone access in Settings to record voice messages.",
-        [
-          { text: "Cancel", style: "cancel" },
-          { text: "Open Settings", onPress: () => Linking.openSettings() },
-        ]
+        "Enable microphone access in Settings to record and send voice messages.",
+        [{ text: "Cancel", style: "cancel" }, { text: "Open Settings", onPress: () => Linking.openSettings() }]
       );
     }
   }
 
   /**
-   * Request microphone permission then start recording if granted.
-   * Called from the explainer modal's Continue button and for repeat requests.
+   * Called from the explainer modal's Continue button.
+   * The modal uses animationType="none" so it is already gone by the time
+   * this fires — no setTimeout needed before triggering the native dialog.
    */
-  async function startRecordingAfterPermission() {
-    const { status } = await Audio.requestPermissionsAsync();
-    await AsyncStorage.setItem(AUDIO_PERM_KEY, "true");
-    setAudioPermAsked(true);
+  async function handleExplainerContinue() {
+    dlog("MIC_MODAL_CONTINUE_PRESSED");
+    setShowAudioExplainer(false);
+    // Brief JS flush so the modal state update commits before the native dialog
+    await new Promise<void>((r) => setTimeout(r, 0));
+    await requestAndRecord();
+  }
 
-    if (status !== "granted") {
+  async function requestAndRecord() {
+    const perm = await requestRecordingPermissionsAsync();
+    dlog("MIC_PERMISSION_RESULT", perm);
+    await AsyncStorage.setItem(AUDIO_PERM_KEY, "true");
+    if (isMountedRef.current) setAudioPermAsked(true);
+
+    if (!perm.granted) {
       Alert.alert(
         "Microphone access is off",
-        "Enable microphone access in Settings to record voice messages.",
-        [
-          { text: "Cancel", style: "cancel" },
-          { text: "Open Settings", onPress: () => Linking.openSettings() },
-        ]
+        "Enable microphone access in Settings to record and send voice messages.",
+        [{ text: "Cancel", style: "cancel" }, { text: "Open Settings", onPress: () => Linking.openSettings() }]
       );
       return;
     }
@@ -633,79 +647,59 @@ export default function ChatScreen() {
 
   async function startRecording() {
     try {
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
-      const rec = new Audio.Recording();
-      await rec.prepareToRecordAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
-      await rec.startAsync();
-      audioRecRef.current = rec;
-      setIsRecording(true);
-      setRecordingSecs(0);
-
-      // Tick the duration display every second
-      recIntervalRef.current = setInterval(() => setRecordingSecs((s) => s + 1), 1000);
-      // Auto-stop at max duration
-      recAutoStopRef.current = setTimeout(() => stopRecording(false), MAX_REC_SECS * 1000);
-    } catch {
-      Alert.alert("Error", "Could not start recording. Please try again.");
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: false }).catch(() => {});
+      // Allow recording on iOS even in silent mode
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+      dlog("RECORDING_STARTED");
+    } catch (err) {
+      console.error("RECORDING_START_FAILED", err);
+      Alert.alert("Recording failed", "Torchy could not start the microphone. Please try again.");
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: false }).catch(() => {});
     }
   }
 
-  async function stopRecording(cancel: boolean) {
-    if (recIntervalRef.current) { clearInterval(recIntervalRef.current); recIntervalRef.current = null; }
-    if (recAutoStopRef.current) { clearTimeout(recAutoStopRef.current); recAutoStopRef.current = null; }
+  function handleStopRecording(cancel: boolean) {
+    if (!recorderState.isRecording && !recorderState.canRecord) return;
+    const capturedDurationMs = recorderState.durationMillis;
 
-    const rec = audioRecRef.current;
-    audioRecRef.current = null;
-    setIsRecording(false);
+    recorder.stop().then(async () => {
+      dlog("RECORDING_STOPPED", { cancel, durationMs: capturedDurationMs });
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: false }).catch(() => {});
 
-    if (!rec) { setRecordingSecs(0); return; }
+      if (cancel) return;
 
-    try {
-      if (cancel) {
-        await rec.stopAndUnloadAsync();
-        await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
-        setRecordingSecs(0);
-        return;
+      const uri = recorder.uri;
+      if (uri && capturedDurationMs > 500) {
+        setPendingAudio({ uri, durationMs: capturedDurationMs });
+      } else {
+        Alert.alert("Too short", "Hold the microphone longer to record a voice message.");
       }
-
-      const status = await rec.getStatusAsync();
-      const durationMs = (status as any).durationMillis ?? (recordingSecs * 1000);
-      await rec.stopAndUnloadAsync();
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
-
-      const uri = rec.getURI();
-      if (uri && durationMs > 500) {
-        setPendingAudio({ uri, durationMs });
-      }
-    } catch {
-      Alert.alert("Error", "Recording failed. Please try again.");
-    } finally {
-      setRecordingSecs(0);
-    }
+    }).catch((err) => {
+      console.error("RECORDING_STOP_FAILED", err);
+      Alert.alert("Recording error", "Something went wrong. Please try again.");
+    });
   }
 
   async function doUploadAndSendAudio() {
     if (!pendingAudio || !accessToken || !messagesEndpoint) return;
     setIsUploadingAudio(true);
     setAudioUploadFailed(false);
+    dlog("AUDIO_UPLOAD_STARTED", { uri: pendingAudio.uri });
     try {
       const api = buildApiClient(accessToken);
       const formData = new FormData();
-      formData.append("file", {
-        uri: pendingAudio.uri,
-        type: "audio/m4a",
-        name: "voice.m4a",
-      } as any);
+      formData.append("file", { uri: pendingAudio.uri, type: "audio/m4a", name: "voice.m4a" } as any);
       const { url } = await api.uploadFile<{ url: string }>("/upload", formData);
       const sent = await api.post<ChatMessage>(messagesEndpoint, {
         type: "audio",
         audioUrl: url,
         audioDurationMs: Math.round(pendingAudio.durationMs),
       });
+      dlog("AUDIO_MESSAGE_CREATED", { id: sent.id });
       setMessages((prev) => [...prev, sent]);
       setPendingAudio(null);
-      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
+      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 80);
     } catch {
       setAudioUploadFailed(true);
     } finally {
@@ -713,15 +707,31 @@ export default function ChatScreen() {
     }
   }
 
-  // ── Location ───────────────────────────────────────────────────────────────
+  // ── Audio playback control (centralized) ──────────────────────────────────
 
-  function withTimeout<T>(promise: Promise<T>, ms: number, code: string): Promise<T> {
-    return Promise.race([
-      promise,
-      new Promise<T>((_, reject) => {
-        const t = setTimeout(() => { clearTimeout(t); reject(new Error(code)); }, ms);
-      }),
-    ]);
+  function handlePlayBubble(msg: ChatMessage) {
+    if (!msg.audioUrl) return;
+    const fullUrl = getFileUrl(msg.audioUrl);
+
+    if (playingMsgId === msg.id) {
+      // Toggle pause / resume for the currently-loaded message
+      if (audioPlayerStatus.playing) {
+        audioPlayer.pause();
+      } else {
+        audioPlayer.play();
+      }
+    } else {
+      // Load a different message — replace the source and start playing
+      audioPlayer.replace({ uri: fullUrl, headers: ownHeaders(fullUrl, accessToken) ?? {} });
+      setPlayingMsgId(msg.id);
+      audioPlayer.play();
+    }
+  }
+
+  // ── Location ──────────────────────────────────────────────────────────────
+
+  function withTimeout<T>(p: Promise<T>, ms: number, code: string): Promise<T> {
+    return Promise.race([p, new Promise<T>((_, rej) => { const t = setTimeout(() => { clearTimeout(t); rej(new Error(code)); }, ms); })]);
   }
 
   async function tryReverseGeocode(coords: { latitude: number; longitude: number }): Promise<string | null> {
@@ -736,24 +746,17 @@ export default function ChatScreen() {
     return null;
   }
 
-  function getLocationViaWatch(timeoutMs: number): Promise<Location.LocationObject> {
+  function getLocationViaWatch(ms: number): Promise<Location.LocationObject> {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        locationSubscriptionRef.current?.remove();
-        locationSubscriptionRef.current = null;
+        locationSubRef.current?.remove();
+        locationSubRef.current = null;
         reject(new Error("LOCATION_TIMEOUT"));
-      }, timeoutMs);
+      }, ms);
       Location.watchPositionAsync(
         { accuracy: Location.Accuracy.Balanced, timeInterval: 1000, distanceInterval: 0 },
-        (pos) => {
-          clearTimeout(timer);
-          locationSubscriptionRef.current?.remove();
-          locationSubscriptionRef.current = null;
-          resolve(pos);
-        }
-      )
-        .then((sub) => { locationSubscriptionRef.current = sub; })
-        .catch((err) => { clearTimeout(timer); reject(err); });
+        (pos) => { clearTimeout(timer); locationSubRef.current?.remove(); locationSubRef.current = null; resolve(pos); }
+      ).then((sub) => { locationSubRef.current = sub; }).catch((err) => { clearTimeout(timer); reject(err); });
     });
   }
 
@@ -763,90 +766,57 @@ export default function ChatScreen() {
     setLocationFetching(true);
     let coords: { latitude: number; longitude: number } | null = null;
     let isApproximate = false;
-
     try {
-      const servicesEnabled = await withTimeout(Location.hasServicesEnabledAsync(), 5000, "SERVICES_CHECK_TIMEOUT");
+      const servicesEnabled = await withTimeout(Location.hasServicesEnabledAsync(), 5000, "SERVICES_TIMEOUT");
       if (!servicesEnabled) {
-        if (isMountedRef.current && !cancelLocationRef.current) {
-          Alert.alert("Location services are off", "Turn on Location Services in your device settings to share your location.", [
-            { text: "Cancel", style: "cancel" },
-            { text: "Open Settings", onPress: () => Linking.openSettings() },
-          ]);
-        }
+        if (isMountedRef.current && !cancelLocationRef.current)
+          Alert.alert("Location services are off", "Turn on Location Services in your device settings.", [{ text: "Cancel", style: "cancel" }, { text: "Open Settings", onPress: () => Linking.openSettings() }]);
         return;
       }
       if (cancelLocationRef.current) return;
-
-      let perm = await withTimeout(Location.getForegroundPermissionsAsync(), 5000, "PERMISSION_CHECK_TIMEOUT");
+      let perm = await withTimeout(Location.getForegroundPermissionsAsync(), 5000, "PERM_CHECK_TIMEOUT");
+      if (perm.status !== "granted") perm = await withTimeout(Location.requestForegroundPermissionsAsync(), 30000, "PERM_REQUEST_TIMEOUT");
       if (perm.status !== "granted") {
-        perm = await withTimeout(Location.requestForegroundPermissionsAsync(), 30000, "PERMISSION_REQUEST_TIMEOUT");
-      }
-      if (perm.status !== "granted") {
-        if (isMountedRef.current && !cancelLocationRef.current) {
-          Alert.alert("Location permission needed", "Allow Torchy to access your location so you can share it in chat.", [
-            { text: "Cancel", style: "cancel" },
-            { text: "Open Settings", onPress: () => Linking.openSettings() },
-          ]);
-        }
+        if (isMountedRef.current && !cancelLocationRef.current)
+          Alert.alert("Location permission needed", "Allow Torchy to access your location so you can share it.", [{ text: "Cancel", style: "cancel" }, { text: "Open Settings", onPress: () => Linking.openSettings() }]);
         return;
       }
       if (cancelLocationRef.current) return;
-
-      let cachedCoords: { latitude: number; longitude: number } | null = null;
+      let cached: { latitude: number; longitude: number } | null = null;
       try {
-        const cached = await withTimeout(
-          Location.getLastKnownPositionAsync({ maxAge: 5 * 60_000, requiredAccuracy: 1500 }),
-          5000, "CACHED_TIMEOUT"
-        );
-        if (cached) cachedCoords = { latitude: cached.coords.latitude, longitude: cached.coords.longitude };
+        const c = await withTimeout(Location.getLastKnownPositionAsync({ maxAge: 5 * 60_000, requiredAccuracy: 1500 }), 5000, "CACHED_TIMEOUT");
+        if (c) cached = { latitude: c.coords.latitude, longitude: c.coords.longitude };
       } catch (_) {}
       if (cancelLocationRef.current) return;
-
       try {
-        const fresh = await withTimeout(
-          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-          15000, "LOCATION_TIMEOUT"
-        );
+        const fresh = await withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), 15000, "LOC_TIMEOUT");
         if (!cancelLocationRef.current) coords = { latitude: fresh.coords.latitude, longitude: fresh.coords.longitude };
       } catch {
         if (cancelLocationRef.current) return;
-        if (cachedCoords) {
-          coords = cachedCoords;
-          isApproximate = true;
-        } else {
+        if (cached) { coords = cached; isApproximate = true; }
+        else {
           try {
-            const watched = await getLocationViaWatch(15000);
-            if (!cancelLocationRef.current) coords = { latitude: watched.coords.latitude, longitude: watched.coords.longitude };
+            const w = await getLocationViaWatch(15000);
+            if (!cancelLocationRef.current) coords = { latitude: w.coords.latitude, longitude: w.coords.longitude };
           } catch {
             if (cancelLocationRef.current) return;
-            if (isMountedRef.current) {
-              Alert.alert("Couldn't get your current location", "GPS may be slow indoors. Try again or cancel.", [
-                { text: "Try Again", onPress: handleChooseLocation },
-                { text: "Cancel", style: "cancel" },
-              ]);
-            }
+            if (isMountedRef.current) Alert.alert("Couldn't get location", "GPS may be slow indoors. Try again or cancel.", [{ text: "Try Again", onPress: handleChooseLocation }, { text: "Cancel", style: "cancel" }]);
             return;
           }
         }
       }
-
       if (!coords || cancelLocationRef.current) return;
-
       let label = "Shared location";
-      const geoLabel = await tryReverseGeocode(coords);
+      const geo = await tryReverseGeocode(coords);
       if (!cancelLocationRef.current) {
-        if (geoLabel) label = isApproximate ? `~${geoLabel}` : geoLabel;
+        if (geo) label = isApproximate ? `~${geo}` : geo;
         else if (isApproximate) label = "Recent location";
       }
       if (cancelLocationRef.current) return;
       if (isMountedRef.current) setPendingLocation({ latitude: coords.latitude, longitude: coords.longitude, label });
     } catch {
-      if (isMountedRef.current && !cancelLocationRef.current) {
-        Alert.alert("Location error", "Something went wrong. Please try again.", [
-          { text: "Cancel", style: "cancel" },
-          { text: "Retry", onPress: handleChooseLocation },
-        ]);
-      }
+      if (isMountedRef.current && !cancelLocationRef.current)
+        Alert.alert("Location error", "Something went wrong. Please try again.", [{ text: "Cancel", style: "cancel" }, { text: "Retry", onPress: handleChooseLocation }]);
     } finally {
       if (isMountedRef.current) setLocationFetching(false);
     }
@@ -858,30 +828,21 @@ export default function ChatScreen() {
       const api = buildApiClient(accessToken);
       const sent = await api.post<ChatMessage>(messagesEndpoint, {
         type: "location",
-        location: {
-          latitude: pendingLocation.latitude,
-          longitude: pendingLocation.longitude,
-          label: pendingLocation.label,
-        },
+        location: { latitude: pendingLocation.latitude, longitude: pendingLocation.longitude, label: pendingLocation.label },
       });
       setMessages((prev) => [...prev, sent]);
       setPendingLocation(null);
-      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
-    } catch (_) {
-      Alert.alert("Error", "Failed to send location. Please try again.");
-    }
+      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 80);
+    } catch { Alert.alert("Error", "Failed to send location. Please try again."); }
   }
 
-  // ── Render ─────────────────────────────────────────────────────────────────
+  // ── Render ────────────────────────────────────────────────────────────────
 
   const title = otherPartyName ?? "Chat";
+  const isRecordingActive = recorderState.isRecording;
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={insets.bottom}
-    >
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={insets.bottom}>
       <View style={[styles.container, { paddingTop: insets.top }]}>
 
         {/* Header */}
@@ -891,9 +852,7 @@ export default function ChatScreen() {
           </Pressable>
           <View style={styles.headerCenter}>
             <View style={styles.avatar}>
-              <Text style={styles.avatarText}>
-                {title.split(" ").map((w) => w[0]).join("").toUpperCase().slice(0, 2)}
-              </Text>
+              <Text style={styles.avatarText}>{title.split(" ").map((w) => w[0]).join("").toUpperCase().slice(0, 2)}</Text>
             </View>
             <View>
               <Text style={styles.headerName}>{title}</Text>
@@ -905,22 +864,14 @@ export default function ChatScreen() {
 
         {/* Message list */}
         {isLoading ? (
-          <View style={styles.loading}>
-            <ActivityIndicator size="large" color={Colors.light.primary} />
-          </View>
+          <View style={styles.centred}><ActivityIndicator size="large" color={Colors.light.primary} /></View>
         ) : loadError ? (
           <View style={styles.emptyWrap}>
             <Feather name="wifi-off" size={40} color={Colors.light.mutedForeground} />
             <Text style={styles.emptyTitle}>Couldn't load messages</Text>
             <Text style={styles.emptyBody}>Check your connection and try again.</Text>
             <Pressable
-              onPress={() => {
-                if (accessToken) {
-                  setLoadError(false);
-                  setIsLoading(true);
-                  fetchMessages(accessToken).finally(() => setIsLoading(false));
-                }
-              }}
+              onPress={() => { if (accessToken) { setLoadError(false); setIsLoading(true); fetchMessages(accessToken).finally(() => setIsLoading(false)); } }}
               style={({ pressed }) => [styles.retryBtn, { opacity: pressed ? 0.8 : 1 }]}
             >
               <Feather name="refresh-cw" size={14} color="#fff" />
@@ -944,6 +895,13 @@ export default function ChatScreen() {
                 isMine={item.senderId === user?.id?.toString()}
                 accessToken={accessToken}
                 onOpenImage={setViewingImageUrl}
+                isAudioPlaying={playingMsgId === item.id && audioPlayerStatus.playing}
+                audioProgressFraction={
+                  playingMsgId === item.id && audioPlayerStatus.duration > 0
+                    ? audioPlayerStatus.currentTime / audioPlayerStatus.duration
+                    : 0
+                }
+                onPlayAudio={() => handlePlayBubble(item)}
               />
             )}
             contentContainerStyle={styles.messageList}
@@ -953,44 +911,27 @@ export default function ChatScreen() {
         )}
 
         {/* Composer */}
-        {isRecording ? (
-          /* Recording mode — replaces the normal input bar */
+        {isRecordingActive ? (
+          // ── Recording bar ──
           <View style={[styles.inputBar, { paddingBottom: insets.bottom + 8 }]}>
             <View style={styles.recIndicator}>
               <View style={styles.recDot} />
-              <Text style={styles.recTimer}>{formatDuration(recordingSecs * 1000)}</Text>
+              <Text style={styles.recTimer}>{fmtDuration(recorderState.durationMillis)}</Text>
             </View>
-            <Pressable
-              onPress={() => stopRecording(true)}
-              style={styles.recCancelBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Cancel recording"
-            >
+            <Pressable onPress={() => handleStopRecording(true)} style={styles.recCancelBtn} accessibilityRole="button" accessibilityLabel="Cancel recording">
               <Feather name="x" size={18} color={Colors.light.mutedForeground} />
               <Text style={styles.recCancelText}>Cancel</Text>
             </Pressable>
-            <Pressable
-              onPress={() => stopRecording(false)}
-              style={styles.recStopBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Stop recording and preview"
-            >
+            <Pressable onPress={() => handleStopRecording(false)} style={styles.recStopBtn} accessibilityRole="button" accessibilityLabel="Stop recording">
               <Feather name="stop-circle" size={18} color="#fff" />
               <Text style={styles.recStopText}>Stop</Text>
             </Pressable>
           </View>
         ) : (
-          /* Normal composer */
+          // ── Normal composer ──
           <View style={[styles.inputBar, { paddingBottom: insets.bottom + 8 }]}>
-            <Pressable
-              onPress={() => setShowAttachSheet(true)}
-              style={({ pressed }) => [styles.attachBtn, { opacity: pressed ? 0.7 : 1 }]}
-            >
-              {locationFetching ? (
-                <ActivityIndicator size="small" color={Colors.light.primary} />
-              ) : (
-                <Feather name="plus" size={20} color={Colors.light.primary} />
-              )}
+            <Pressable onPress={() => setShowAttachSheet(true)} style={({ pressed }) => [styles.attachBtn, { opacity: pressed ? 0.7 : 1 }]}>
+              {locationFetching ? <ActivityIndicator size="small" color={Colors.light.primary} /> : <Feather name="plus" size={20} color={Colors.light.primary} />}
             </Pressable>
             <TextInput
               style={styles.input}
@@ -1005,30 +946,11 @@ export default function ChatScreen() {
               blurOnSubmit={false}
             />
             {inputText.trim() ? (
-              /* Send button when text is present */
-              <Pressable
-                onPress={sendMessage}
-                disabled={isSending}
-                style={({ pressed }) => [
-                  styles.sendBtn,
-                  isSending && styles.sendBtnDisabled,
-                  { opacity: pressed ? 0.8 : 1 },
-                ]}
-              >
-                {isSending ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Feather name="send" size={18} color="#fff" />
-                )}
+              <Pressable onPress={sendMessage} disabled={isSending} style={({ pressed }) => [styles.sendBtn, isSending && styles.sendBtnDisabled, { opacity: pressed ? 0.8 : 1 }]}>
+                {isSending ? <ActivityIndicator size="small" color="#fff" /> : <Feather name="send" size={18} color="#fff" />}
               </Pressable>
             ) : (
-              /* Mic button when input is empty */
-              <Pressable
-                onPress={handleVoiceMic}
-                style={({ pressed }) => [styles.sendBtn, { opacity: pressed ? 0.8 : 1 }]}
-                accessibilityRole="button"
-                accessibilityLabel="Record voice message"
-              >
+              <Pressable onPress={handleVoiceMic} style={({ pressed }) => [styles.sendBtn, { opacity: pressed ? 0.8 : 1 }]} accessibilityRole="button" accessibilityLabel="Record voice message">
                 <Feather name="mic" size={18} color="#fff" />
               </Pressable>
             )}
@@ -1036,29 +958,36 @@ export default function ChatScreen() {
         )}
       </View>
 
-      {/* Attachment sheet */}
-      <Modal visible={showAttachSheet} transparent animationType="fade" onRequestClose={() => setShowAttachSheet(false)}>
+      {/* ── Attachment sheet ─────────────────────────────────────────────────
+           animationType="none" is CRITICAL: instant dismiss lets iOS fully
+           release the modal's UIViewController before the picker presents. */}
+      <Modal
+        visible={showAttachSheet}
+        transparent
+        animationType="none"   // ← was "fade", caused picker to do nothing
+        onRequestClose={() => setShowAttachSheet(false)}
+      >
         <Pressable style={styles.sheetOverlay} onPress={() => setShowAttachSheet(false)}>
           <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]} onPress={() => {}}>
             <View style={styles.sheetHandle} />
             <Text style={styles.sheetTitle}>Share</Text>
             <Pressable style={styles.sheetOption} onPress={handleTakePhoto}>
-              <View style={[styles.sheetOptionIcon, { backgroundColor: "#FF5A1F18" }]}>
+              <View style={[styles.sheetOptIcon, { backgroundColor: "#FF5A1F18" }]}>
                 <Feather name="camera" size={20} color={Colors.light.primary} />
               </View>
-              <Text style={styles.sheetOptionText}>Take Photo</Text>
+              <Text style={styles.sheetOptText}>Take Photo</Text>
             </Pressable>
-            <Pressable style={styles.sheetOption} onPress={handlePickFromLibrary}>
-              <View style={[styles.sheetOptionIcon, { backgroundColor: "#246BFD18" }]}>
+            <Pressable style={styles.sheetOption} onPress={handleChooseFromLibrary}>
+              <View style={[styles.sheetOptIcon, { backgroundColor: "#246BFD18" }]}>
                 <Feather name="image" size={20} color="#246BFD" />
               </View>
-              <Text style={styles.sheetOptionText}>Choose from Library</Text>
+              <Text style={styles.sheetOptText}>Choose from Library</Text>
             </Pressable>
             <Pressable style={styles.sheetOption} onPress={handleChooseLocation}>
-              <View style={[styles.sheetOptionIcon, { backgroundColor: "#22C55E18" }]}>
+              <View style={[styles.sheetOptIcon, { backgroundColor: "#22C55E18" }]}>
                 <Feather name="map-pin" size={20} color="#22C55E" />
               </View>
-              <Text style={styles.sheetOptionText}>Send Location</Text>
+              <Text style={styles.sheetOptText}>Send Location</Text>
             </Pressable>
             <Pressable style={[styles.sheetOption, styles.sheetCancel]} onPress={() => setShowAttachSheet(false)}>
               <Text style={styles.sheetCancelText}>Cancel</Text>
@@ -1068,59 +997,38 @@ export default function ChatScreen() {
       </Modal>
 
       {/* Getting location */}
-      <Modal
-        visible={locationFetching}
-        transparent
-        animationType="fade"
-        onRequestClose={() => { cancelLocationRef.current = true; setLocationFetching(false); }}
-      >
-        <View style={styles.previewOverlay}>
-          <View style={[styles.previewSheet, { paddingBottom: insets.bottom + 16 }]}>
-            <View style={styles.locationFetchWrap}>
+      <Modal visible={locationFetching} transparent animationType="fade" onRequestClose={() => { cancelLocationRef.current = true; setLocationFetching(false); }}>
+        <View style={styles.pvOverlay}>
+          <View style={[styles.pvSheet, { paddingBottom: insets.bottom + 16 }]}>
+            <View style={styles.locFetchWrap}>
               <ActivityIndicator size="large" color={Colors.light.primary} />
-              <Text style={styles.locationFetchTitle}>Getting your location…</Text>
-              <Text style={styles.locationFetchBody}>This may take a moment indoors.</Text>
+              <Text style={styles.locFetchTitle}>Getting your location…</Text>
+              <Text style={styles.locFetchBody}>This may take a moment indoors.</Text>
             </View>
-            <Pressable
-              style={[styles.previewBtn, styles.previewBtnCancel]}
-              onPress={() => { cancelLocationRef.current = true; setLocationFetching(false); }}
-            >
-              <Text style={styles.previewBtnCancelText}>Cancel</Text>
+            <Pressable style={[styles.pvBtn, styles.pvBtnCancel]} onPress={() => { cancelLocationRef.current = true; setLocationFetching(false); }}>
+              <Text style={styles.pvBtnCancelText}>Cancel</Text>
             </Pressable>
           </View>
         </View>
       </Modal>
 
       {/* Image preview */}
-      <Modal
-        visible={pendingImage !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => { if (!isUploading) setPendingImage(null); }}
-      >
-        <View style={styles.previewOverlay}>
-          <View style={[styles.previewSheet, { paddingBottom: insets.bottom + 16 }]}>
-            <Text style={styles.previewTitle}>Send Photo?</Text>
-            {pendingImage && (
-              <Image source={{ uri: pendingImage.uri }} style={styles.previewImage} contentFit="contain" />
-            )}
-            {uploadFailed && <Text style={styles.uploadError}>Upload failed. Please try again.</Text>}
+      <Modal visible={pendingImage !== null} transparent animationType="slide" onRequestClose={() => { if (!isUploading) setPendingImage(null); }}>
+        <View style={styles.pvOverlay}>
+          <View style={[styles.pvSheet, { paddingBottom: insets.bottom + 16 }]}>
+            <Text style={styles.pvTitle}>Send Photo?</Text>
+            {pendingImage && <Image source={{ uri: pendingImage.uri }} style={styles.pvImage} contentFit="contain" />}
+            {uploadFailed && <Text style={styles.errText}>Upload failed. Please try again.</Text>}
             {isUploading ? (
-              <View style={styles.previewActions}>
-                <ActivityIndicator size="small" color={Colors.light.primary} />
-                <Text style={styles.uploadingText}>Uploading…</Text>
-              </View>
+              <View style={styles.pvActions}><ActivityIndicator size="small" color={Colors.light.primary} /><Text style={styles.uploadingText}>Uploading…</Text></View>
             ) : (
-              <View style={styles.previewActions}>
-                <Pressable
-                  style={[styles.previewBtn, styles.previewBtnCancel]}
-                  onPress={() => { setPendingImage(null); setUploadFailed(false); }}
-                >
-                  <Text style={styles.previewBtnCancelText}>Cancel</Text>
+              <View style={styles.pvActions}>
+                <Pressable style={[styles.pvBtn, styles.pvBtnCancel]} onPress={() => { setPendingImage(null); setUploadFailed(false); }}>
+                  <Text style={styles.pvBtnCancelText}>Cancel</Text>
                 </Pressable>
-                <Pressable style={[styles.previewBtn, styles.previewBtnSend]} onPress={doUploadAndSend}>
+                <Pressable style={[styles.pvBtn, styles.pvBtnSend]} onPress={doUploadAndSend}>
                   <Feather name="send" size={16} color="#fff" />
-                  <Text style={styles.previewBtnSendText}>{uploadFailed ? "Retry" : "Send"}</Text>
+                  <Text style={styles.pvBtnSendText}>{uploadFailed ? "Retry" : "Send"}</Text>
                 </Pressable>
               </View>
             )}
@@ -1129,40 +1037,25 @@ export default function ChatScreen() {
       </Modal>
 
       {/* Audio preview */}
-      <Modal
-        visible={pendingAudio !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => { if (!isUploadingAudio) setPendingAudio(null); }}
-      >
-        <View style={styles.previewOverlay}>
-          <View style={[styles.previewSheet, { paddingBottom: insets.bottom + 16 }]}>
-            <Text style={styles.previewTitle}>Send Voice Message?</Text>
-            <View style={styles.audioPendingCard}>
-              <View style={styles.audioPendingIcon}>
-                <Feather name="mic" size={32} color={Colors.light.primary} />
-              </View>
-              <Text style={styles.audioPendingDuration}>
-                {pendingAudio ? formatDuration(pendingAudio.durationMs) : "0:00"}
-              </Text>
+      <Modal visible={pendingAudio !== null} transparent animationType="slide" onRequestClose={() => { if (!isUploadingAudio) setPendingAudio(null); }}>
+        <View style={styles.pvOverlay}>
+          <View style={[styles.pvSheet, { paddingBottom: insets.bottom + 16 }]}>
+            <Text style={styles.pvTitle}>Send Voice Message?</Text>
+            <View style={styles.audioPendCard}>
+              <View style={styles.audioPendIcon}><Feather name="mic" size={32} color={Colors.light.primary} /></View>
+              <Text style={styles.audioPendDur}>{pendingAudio ? fmtDuration(pendingAudio.durationMs) : "0:00"}</Text>
             </View>
-            {audioUploadFailed && <Text style={styles.uploadError}>Upload failed. Please try again.</Text>}
+            {audioUploadFailed && <Text style={styles.errText}>Upload failed. Please try again.</Text>}
             {isUploadingAudio ? (
-              <View style={styles.previewActions}>
-                <ActivityIndicator size="small" color={Colors.light.primary} />
-                <Text style={styles.uploadingText}>Uploading…</Text>
-              </View>
+              <View style={styles.pvActions}><ActivityIndicator size="small" color={Colors.light.primary} /><Text style={styles.uploadingText}>Uploading…</Text></View>
             ) : (
-              <View style={styles.previewActions}>
-                <Pressable
-                  style={[styles.previewBtn, styles.previewBtnCancel]}
-                  onPress={() => { setPendingAudio(null); setAudioUploadFailed(false); }}
-                >
-                  <Text style={styles.previewBtnCancelText}>Cancel</Text>
+              <View style={styles.pvActions}>
+                <Pressable style={[styles.pvBtn, styles.pvBtnCancel]} onPress={() => { setPendingAudio(null); setAudioUploadFailed(false); }}>
+                  <Text style={styles.pvBtnCancelText}>Cancel</Text>
                 </Pressable>
-                <Pressable style={[styles.previewBtn, styles.previewBtnSend]} onPress={doUploadAndSendAudio}>
+                <Pressable style={[styles.pvBtn, styles.pvBtnSend]} onPress={doUploadAndSendAudio}>
                   <Feather name="send" size={16} color="#fff" />
-                  <Text style={styles.previewBtnSendText}>{audioUploadFailed ? "Retry" : "Send"}</Text>
+                  <Text style={styles.pvBtnSendText}>{audioUploadFailed ? "Retry" : "Send"}</Text>
                 </Pressable>
               </View>
             )}
@@ -1172,52 +1065,34 @@ export default function ChatScreen() {
 
       {/* Location confirm */}
       <Modal visible={pendingLocation !== null} transparent animationType="slide" onRequestClose={() => setPendingLocation(null)}>
-        <View style={styles.previewOverlay}>
-          <View style={[styles.previewSheet, { paddingBottom: insets.bottom + 16 }]}>
-            <Text style={styles.previewTitle}>Share Location?</Text>
-            <View style={styles.locationConfirmCard}>
-              <View style={styles.locationConfirmIcon}>
-                <Feather name="map-pin" size={28} color={Colors.light.primary} />
-              </View>
-              <Text style={styles.locationConfirmLabel}>{pendingLocation?.label}</Text>
-              <Text style={styles.locationConfirmBody}>
-                You are about to share your current location with{" "}
-                <Text style={{ fontFamily: "Inter_600SemiBold" }}>{title}</Text>.
-              </Text>
-              <Pressable
-                onPress={() =>
-                  pendingLocation &&
-                  openMaps(
-                    pendingLocation.latitude.toString(),
-                    pendingLocation.longitude.toString(),
-                    pendingLocation.label
-                  )
-                }
-                style={styles.previewMapsBtn}
-              >
-                <Text style={styles.previewMapsBtnText}>Preview in Maps</Text>
+        <View style={styles.pvOverlay}>
+          <View style={[styles.pvSheet, { paddingBottom: insets.bottom + 16 }]}>
+            <Text style={styles.pvTitle}>Share Location?</Text>
+            <View style={styles.locConfCard}>
+              <View style={styles.locConfIcon}><Feather name="map-pin" size={28} color={Colors.light.primary} /></View>
+              <Text style={styles.locConfLabel}>{pendingLocation?.label}</Text>
+              <Text style={styles.locConfBody}>You are about to share your current location with <Text style={{ fontFamily: "Inter_600SemiBold" }}>{title}</Text>.</Text>
+              <Pressable onPress={() => pendingLocation && openMaps(pendingLocation.latitude.toString(), pendingLocation.longitude.toString(), pendingLocation.label)} style={styles.mapsPreviewBtn}>
+                <Text style={styles.mapsPreviewText}>Preview in Maps</Text>
               </Pressable>
             </View>
-            <View style={styles.previewActions}>
-              <Pressable style={[styles.previewBtn, styles.previewBtnCancel]} onPress={() => setPendingLocation(null)}>
-                <Text style={styles.previewBtnCancelText}>Cancel</Text>
-              </Pressable>
-              <Pressable style={[styles.previewBtn, styles.previewBtnSend]} onPress={doSendLocation}>
-                <Feather name="map-pin" size={16} color="#fff" />
-                <Text style={styles.previewBtnSendText}>Send</Text>
-              </Pressable>
+            <View style={styles.pvActions}>
+              <Pressable style={[styles.pvBtn, styles.pvBtnCancel]} onPress={() => setPendingLocation(null)}><Text style={styles.pvBtnCancelText}>Cancel</Text></Pressable>
+              <Pressable style={[styles.pvBtn, styles.pvBtnSend]} onPress={doSendLocation}><Feather name="map-pin" size={16} color="#fff" /><Text style={styles.pvBtnSendText}>Send</Text></Pressable>
             </View>
           </View>
         </View>
       </Modal>
 
-      {/* Microphone explainer — HIG-compliant pre-permission screen.
-          Single "Continue" button only. No "Not Now" before the native dialog.
-          The native OS dialog is shown immediately after Continue is tapped. */}
+      {/* Microphone explainer (HIG-compliant pre-permission screen)
+           animationType="none" is CRITICAL: the native permission UIAlertController
+           cannot present while a React Native Modal is in an animated transition.
+           With "none", the modal is fully gone before we call
+           requestRecordingPermissionsAsync(). */}
       <Modal
         visible={showAudioExplainer}
         transparent
-        animationType="fade"
+        animationType="none"   // ← was "fade", caused Continue to appear broken
         onRequestClose={() => setShowAudioExplainer(false)}
       >
         <Pressable style={styles.explainerOverlay} onPress={() => setShowAudioExplainer(false)}>
@@ -1231,12 +1106,7 @@ export default function ChatScreen() {
             </Text>
             <Pressable
               style={({ pressed }) => [styles.explainerBtn, { opacity: pressed ? 0.85 : 1 }]}
-              onPress={async () => {
-                setShowAudioExplainer(false);
-                // Brief pause so the modal fully dismisses before the native dialog appears
-                await new Promise<void>((r) => setTimeout(r, 300));
-                await startRecordingAfterPermission();
-              }}
+              onPress={handleExplainerContinue}
             >
               <Text style={styles.explainerBtnText}>Continue</Text>
             </Pressable>
@@ -1245,22 +1115,13 @@ export default function ChatScreen() {
       </Modal>
 
       {/* Full-screen image viewer */}
-      <Modal
-        visible={viewingImageUrl !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setViewingImageUrl(null)}
-      >
-        <View style={styles.fullScreenViewer}>
-          <Pressable style={styles.fullScreenClose} onPress={() => setViewingImageUrl(null)}>
+      <Modal visible={viewingImageUrl !== null} transparent animationType="fade" onRequestClose={() => setViewingImageUrl(null)}>
+        <View style={styles.fsViewer}>
+          <Pressable style={styles.fsClose} onPress={() => setViewingImageUrl(null)}>
             <Feather name="x" size={24} color="#fff" />
           </Pressable>
           {viewingImageUrl && (
-            <Image
-              source={{ uri: viewingImageUrl, headers: apiAuthHeaders(viewingImageUrl, accessToken) }}
-              style={styles.fullScreenImage}
-              contentFit="contain"
-            />
+            <Image source={{ uri: viewingImageUrl, headers: ownHeaders(viewingImageUrl, accessToken) }} style={styles.fsImage} contentFit="contain" />
           )}
         </View>
       </Modal>
@@ -1283,7 +1144,7 @@ const styles = StyleSheet.create({
   headerName: { fontSize: 15, fontFamily: "Inter_700Bold", color: C.navy },
   headerSub: { fontSize: 11, fontFamily: "Inter_400Regular", color: C.mutedForeground },
 
-  loading: { flex: 1, alignItems: "center", justifyContent: "center" },
+  centred: { flex: 1, alignItems: "center", justifyContent: "center" },
   emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, paddingHorizontal: 40 },
   emptyTitle: { fontSize: 18, fontFamily: "Inter_700Bold", color: C.navy, textAlign: "center" },
   emptyBody: { fontSize: 14, fontFamily: "Inter_400Regular", color: C.mutedForeground, textAlign: "center" },
@@ -1293,8 +1154,8 @@ const styles = StyleSheet.create({
   messageList: { paddingHorizontal: 16, paddingVertical: 12, gap: 4 },
 
   bubbleWrap: { marginBottom: 10, maxWidth: "80%" },
-  bubbleWrapMine: { alignSelf: "flex-end", alignItems: "flex-end" },
-  bubbleWrapTheirs: { alignSelf: "flex-start", alignItems: "flex-start" },
+  bwMine: { alignSelf: "flex-end", alignItems: "flex-end" },
+  bwTheirs: { alignSelf: "flex-start", alignItems: "flex-start" },
   bubble: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18 },
   bubbleMine: { backgroundColor: C.primary, borderBottomRightRadius: 4 },
   bubbleTheirs: { backgroundColor: C.card, borderWidth: 1, borderColor: C.border, borderBottomLeftRadius: 4 },
@@ -1303,35 +1164,33 @@ const styles = StyleSheet.create({
   bubbleTextTheirs: { color: C.navy },
   bubbleTime: { fontSize: 10, fontFamily: "Inter_400Regular", color: C.mutedForeground, marginTop: 3 },
 
-  imageThumbnailWrap: { borderRadius: 14, overflow: "hidden", position: "relative" },
-  imageThumbnail: { width: 200, height: 150, borderRadius: 14 },
-  imageOverlayIcon: { position: "absolute", bottom: 8, right: 8, backgroundColor: "rgba(0,0,0,0.5)", borderRadius: 6, padding: 4 },
+  imgWrap: { borderRadius: 14, overflow: "hidden", position: "relative" },
+  imgThumb: { width: 200, height: 150, borderRadius: 14 },
+  imgIcon: { position: "absolute", bottom: 8, right: 8, backgroundColor: "rgba(0,0,0,0.5)", borderRadius: 6, padding: 4 },
 
-  locationCard: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.border, padding: 12, minWidth: 180, maxWidth: 240 },
-  locationCardMine: { backgroundColor: C.primary, borderColor: C.primary },
-  locationIconWrap: { width: 36, height: 36, borderRadius: 10, backgroundColor: C.primary + "18", alignItems: "center", justifyContent: "center" },
-  locationContent: { flex: 1, gap: 2 },
-  locationLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: C.navy },
-  locationLabelMine: { color: "#fff" },
-  openMapsRow: { flexDirection: "row", alignItems: "center", gap: 3 },
-  openMapsText: { fontSize: 11, fontFamily: "Inter_500Medium", color: C.primary },
-  openMapsTextMine: { color: "rgba(255,255,255,0.8)" },
+  locCard: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.border, padding: 12, minWidth: 180, maxWidth: 240 },
+  locCardMine: { backgroundColor: C.primary, borderColor: C.primary },
+  locIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: C.primary + "18", alignItems: "center", justifyContent: "center" },
+  locLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: C.navy },
+  locLabelMine: { color: "#fff" },
+  openMaps: { fontSize: 11, fontFamily: "Inter_500Medium", color: C.primary },
+  openMapsMine: { color: "rgba(255,255,255,0.8)" },
 
   // Audio bubble
   audioBubble: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 18, minWidth: 190, maxWidth: 240 },
-  audioBubbleMine: { backgroundColor: C.primary, borderBottomRightRadius: 4 },
-  audioBubbleTheirs: { backgroundColor: C.card, borderWidth: 1, borderColor: C.border, borderBottomLeftRadius: 4 },
+  abMine: { backgroundColor: C.primary, borderBottomRightRadius: 4 },
+  abTheirs: { backgroundColor: C.card, borderWidth: 1, borderColor: C.border, borderBottomLeftRadius: 4 },
   audioPlayBtn: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
-  audioPlayBtnMine: { backgroundColor: "rgba(255,255,255,0.9)" },
-  audioPlayBtnTheirs: { backgroundColor: C.primary },
+  apbMine: { backgroundColor: "rgba(255,255,255,0.9)" },
+  apbTheirs: { backgroundColor: C.primary },
   audioInfo: { flex: 1, gap: 5 },
   audioTrack: { height: 3, borderRadius: 2, overflow: "hidden" },
-  audioTrackMine: { backgroundColor: "rgba(255,255,255,0.3)" },
-  audioTrackTheirs: { backgroundColor: C.border },
+  atMine: { backgroundColor: "rgba(255,255,255,0.3)" },
+  atTheirs: { backgroundColor: C.border },
   audioFill: { height: 3, borderRadius: 2 },
   audioDuration: { fontSize: 11, fontFamily: "Inter_500Medium" },
-  audioDurationMine: { color: "rgba(255,255,255,0.75)" },
-  audioDurationTheirs: { color: C.mutedForeground },
+  adMine: { color: "rgba(255,255,255,0.75)" },
+  adTheirs: { color: C.mutedForeground },
 
   // Composer
   inputBar: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.background },
@@ -1340,7 +1199,7 @@ const styles = StyleSheet.create({
   sendBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: C.primary, alignItems: "center", justifyContent: "center", shadowColor: C.primary, shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
   sendBtnDisabled: { backgroundColor: C.mutedForeground, shadowOpacity: 0, elevation: 0 },
 
-  // Recording UI
+  // Recording bar
   recIndicator: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
   recDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: "#EF4444" },
   recTimer: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: C.navy },
@@ -1349,44 +1208,46 @@ const styles = StyleSheet.create({
   recStopBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: C.primary, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, height: 42 },
   recStopText: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
+  // Attachment sheet
   sheetOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
   sheet: { backgroundColor: C.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 12, paddingHorizontal: 20, gap: 4 },
   sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: C.border, alignSelf: "center", marginBottom: 8 },
   sheetTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: C.mutedForeground, marginBottom: 4 },
   sheetOption: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.border },
-  sheetOptionIcon: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  sheetOptionText: { fontSize: 16, fontFamily: "Inter_500Medium", color: C.navy },
+  sheetOptIcon: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  sheetOptText: { fontSize: 16, fontFamily: "Inter_500Medium", color: C.navy },
   sheetCancel: { borderBottomWidth: 0, justifyContent: "center", marginTop: 4 },
   sheetCancelText: { fontSize: 16, fontFamily: "Inter_500Medium", color: C.mutedForeground, textAlign: "center", flex: 1 },
 
-  previewOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" },
-  previewSheet: { backgroundColor: C.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 20, paddingHorizontal: 20, gap: 16 },
-  previewTitle: { fontSize: 18, fontFamily: "Inter_700Bold", color: C.navy, textAlign: "center" },
-  previewImage: { width: "100%", height: 280, borderRadius: 16, backgroundColor: C.card },
-  uploadError: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#EF4444", textAlign: "center" },
+  // Preview sheets
+  pvOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" },
+  pvSheet: { backgroundColor: C.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 20, paddingHorizontal: 20, gap: 16 },
+  pvTitle: { fontSize: 18, fontFamily: "Inter_700Bold", color: C.navy, textAlign: "center" },
+  pvImage: { width: "100%", height: 280, borderRadius: 16, backgroundColor: C.card },
+  errText: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#EF4444", textAlign: "center" },
   uploadingText: { fontSize: 14, fontFamily: "Inter_400Regular", color: C.mutedForeground },
-  previewActions: { flexDirection: "row", gap: 12, alignItems: "center", justifyContent: "center" },
-  previewBtn: { flex: 1, height: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
-  previewBtnCancel: { backgroundColor: C.card, borderWidth: 1, borderColor: C.border },
-  previewBtnCancelText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: C.navy },
-  previewBtnSend: { backgroundColor: C.primary },
-  previewBtnSendText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
+  pvActions: { flexDirection: "row", gap: 12, alignItems: "center", justifyContent: "center" },
+  pvBtn: { flex: 1, height: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
+  pvBtnCancel: { backgroundColor: C.card, borderWidth: 1, borderColor: C.border },
+  pvBtnCancelText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: C.navy },
+  pvBtnSend: { backgroundColor: C.primary },
+  pvBtnSendText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
   // Audio pending preview
-  audioPendingCard: { alignItems: "center", gap: 12, paddingVertical: 16 },
-  audioPendingIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: C.primary + "15", alignItems: "center", justifyContent: "center" },
-  audioPendingDuration: { fontSize: 28, fontFamily: "Inter_700Bold", color: C.navy },
+  audioPendCard: { alignItems: "center", gap: 12, paddingVertical: 16 },
+  audioPendIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: C.primary + "15", alignItems: "center", justifyContent: "center" },
+  audioPendDur: { fontSize: 28, fontFamily: "Inter_700Bold", color: C.navy },
 
-  locationFetchWrap: { alignItems: "center", gap: 12, paddingVertical: 20 },
-  locationFetchTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: C.navy, textAlign: "center" },
-  locationFetchBody: { fontSize: 13, fontFamily: "Inter_400Regular", color: C.mutedForeground, textAlign: "center" },
-
-  locationConfirmCard: { alignItems: "center", gap: 10, paddingVertical: 8 },
-  locationConfirmIcon: { width: 60, height: 60, borderRadius: 16, backgroundColor: C.primary + "18", alignItems: "center", justifyContent: "center" },
-  locationConfirmLabel: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: C.navy, textAlign: "center" },
-  locationConfirmBody: { fontSize: 13, fontFamily: "Inter_400Regular", color: C.mutedForeground, textAlign: "center", lineHeight: 20 },
-  previewMapsBtn: { paddingVertical: 6, paddingHorizontal: 14 },
-  previewMapsBtnText: { fontSize: 13, fontFamily: "Inter_500Medium", color: C.primary },
+  // Location modals
+  locFetchWrap: { alignItems: "center", gap: 12, paddingVertical: 20 },
+  locFetchTitle: { fontSize: 17, fontFamily: "Inter_700Bold", color: C.navy, textAlign: "center" },
+  locFetchBody: { fontSize: 13, fontFamily: "Inter_400Regular", color: C.mutedForeground, textAlign: "center" },
+  locConfCard: { alignItems: "center", gap: 10, paddingVertical: 8 },
+  locConfIcon: { width: 60, height: 60, borderRadius: 16, backgroundColor: C.primary + "18", alignItems: "center", justifyContent: "center" },
+  locConfLabel: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: C.navy, textAlign: "center" },
+  locConfBody: { fontSize: 13, fontFamily: "Inter_400Regular", color: C.mutedForeground, textAlign: "center", lineHeight: 20 },
+  mapsPreviewBtn: { paddingVertical: 6, paddingHorizontal: 14 },
+  mapsPreviewText: { fontSize: 13, fontFamily: "Inter_500Medium", color: C.primary },
 
   // Mic explainer modal
   explainerOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center", paddingHorizontal: 32 },
@@ -1397,7 +1258,8 @@ const styles = StyleSheet.create({
   explainerBtn: { width: "100%", height: 52, borderRadius: 14, backgroundColor: C.primary, alignItems: "center", justifyContent: "center", marginTop: 4 },
   explainerBtnText: { fontSize: 16, fontFamily: "Inter_600SemiBold", color: "#fff" },
 
-  fullScreenViewer: { flex: 1, backgroundColor: "#000", justifyContent: "center", alignItems: "center" },
-  fullScreenClose: { position: "absolute", top: 52, right: 20, zIndex: 10, width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
-  fullScreenImage: { width: "100%", height: "100%" },
+  // Full-screen image viewer
+  fsViewer: { flex: 1, backgroundColor: "#000", justifyContent: "center", alignItems: "center" },
+  fsClose: { position: "absolute", top: 52, right: 20, zIndex: 10, width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
+  fsImage: { width: "100%", height: "100%" },
 });

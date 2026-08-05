@@ -54,7 +54,8 @@
           "cameraPermission": "Torchy uses your camera so you can take a photo of a repair or service issue and send it with a request or chat message to a service provider.",
           "photosPermission": "Torchy uses your photo library so you can choose an existing photo of a repair or service issue and attach it to a request or chat message."
         }
-      ]
+      ],
+      "expo-audio"
     ],
     "experiments": {
       "typedRoutes": true,

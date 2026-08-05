@@ -13,3 +13,5 @@
 - [Locale file sync discipline](locale-sync.md) — when adding keys to en.ts, must also add to ar/es/fr; TypeScript enforces via `const X: Translations =` type annotation
 - [DB schema rebuild discipline](db-schema-rebuild.md) — after editing lib/db/src/schema, run `tsc --build` inside lib/db to regenerate dist/*.d.ts before running api-server typecheck
 - [Chat audio messages](chat-audio-messages.md) — expo-av Audio.Recording for voice; audioUrl+audioDurationMs columns in chat_messages; upload.ts accepts audio/*; 15 MB file size limit
+- [expo-audio SDK 54 recording API](expo-audio-sdk54.md) — useAudioRecorder/useAudioPlayer replace deprecated expo-av; setAudioModeAsync uses allowsRecording not allowsRecordingIOS
+- [Modal animation blocking native pickers](modal-picker-blocking.md) — animationType="none" required on any Modal that launches camera/photo/mic; "fade" silently blocks iOS native controllers

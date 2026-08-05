@@ -1,0 +1,559 @@
+the buttons are not connected to working native functionality.
+
+I tested the app and confirmed:
+
+1. Tapping “Take Photo” does nothing.
+2. Tapping “Choose from Library” does nothing.
+3. Tapping the microphone button shows the “Send a voice message” explanation, but pressing Continue does not start recording, show the native microphone permission dialog, or allow sending audio.
+
+Fix the actual functionality. Do not report this task as complete until all acceptance tests below pass.
+
+==================================================
+A. FIRST DEBUG THE EXISTING IMPLEMENTATION
+==================================================
+
+Before changing code:
+
+1. Find the exact chat screen and attachment-sheet components.
+2. Find the current onPress handlers for:
+   - Take Photo
+   - Choose from Library
+   - Microphone button
+   - Continue on the microphone explanation
+3. Trace each function from UI press through permission request, native API call, upload, database insertion, and message rendering.
+4. Identify why each handler currently stops or silently fails.
+5. Remove empty handlers, placeholder functions, dead imports, swallowed exceptions, and fake success states.
+6. Add temporary development logs at every stage so failures are visible.
+7. Do not just change button labels or modal designs.
+
+After debugging, provide a brief report explaining the root cause for each broken feature.
+
+==================================================
+B. INSTALL THE CORRECT EXPO PACKAGES
+==================================================
+
+Use versions compatible with the project’s installed Expo SDK.
+
+Run:
+
+```bash
+npx expo install expo-image-picker expo-audio expo-file-system
+
+Do not install random versions with npm if Expo recommends compatible versions.
+
+Confirm the installed packages are present in package.json and that there are no conflicting older audio packages unless the project genuinely still needs them.
+
+==================================================
+C. FIX TAKE PHOTO
+
+The “Take Photo” row must execute a real handler.
+
+Use expo-image-picker.
+
+Required flow:
+
+User taps Take Photo.
+Close the attachment bottom sheet first.
+Check camera permission.
+If permission can be requested, request it.
+If granted, call launchCameraAsync.
+If the user cancels, return safely.
+If a photo is captured, display a preview.
+Allow Send or Cancel.
+Upload the image.
+Insert a real image message into the conversation.
+Show the image for both sender and recipient.
+
+Implement logic equivalent to:
+
+import * as ImagePicker from 'expo-image-picker';
+import { Alert, Linking } from 'react-native';
+
+async function handleTakePhoto() {
+  if (mediaActionInProgress) return;
+
+  try {
+    setMediaActionInProgress(true);
+    closeAttachmentSheet();
+
+    let permission =
+      await ImagePicker.getCameraPermissionsAsync();
+
+    if (
+      permission.status !== 'granted' &&
+      permission.canAskAgain
+    ) {
+      permission =
+        await ImagePicker.requestCameraPermissionsAsync();
+    }
+
+    if (permission.status !== 'granted') {
+      if (!permission.canAskAgain) {
+        Alert.alert(
+          'Camera access is off',
+          'Enable camera access in Settings to take and send a photo.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Open Settings',
+              onPress: () => Linking.openSettings(),
+            },
+          ]
+        );
+      }
+      return;
+    }
+
+    const result =
+      await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        quality: 0.8,
+        allowsEditing: false,
+      });
+
+    if (result.canceled) return;
+
+    const asset = result.assets?.[0];
+
+    if (!asset?.uri) {
+      throw new Error('CAMERA_RETURNED_NO_ASSET');
+    }
+
+    await showImagePreviewAndSend(asset);
+  } catch (error) {
+    console.error('TAKE_PHOTO_FAILED', error);
+
+    Alert.alert(
+      'Camera unavailable',
+      'Torchy could not open the camera. Please try again.'
+    );
+  } finally {
+    setMediaActionInProgress(false);
+  }
+}
+
+The attachment sheet must not remain above the native camera.
+
+Make sure no modal, transparent overlay, loading layer, or disabled pointer event blocks the camera launch.
+
+Expo’s official image-picker API provides launchCameraAsync() and requires camera permission before capture.
+
+==================================================
+D. FIX CHOOSE FROM LIBRARY
+
+The “Choose from Library” row must open the native iOS photo picker.
+
+Required flow:
+
+User taps Choose from Library.
+Close the attachment bottom sheet.
+Request photo-library permission only if necessary.
+Launch the native image library.
+Allow limited photo access on iOS.
+Handle cancellation safely.
+Preview the selected photo.
+Upload and send it as a real chat image.
+Render it for both accounts.
+
+Implement logic equivalent to:
+
+async function handleChooseFromLibrary() {
+  if (mediaActionInProgress) return;
+
+  try {
+    setMediaActionInProgress(true);
+    closeAttachmentSheet();
+
+    let permission =
+      await ImagePicker.getMediaLibraryPermissionsAsync();
+
+    if (
+      permission.status !== 'granted' &&
+      permission.canAskAgain
+    ) {
+      permission =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+    }
+
+    if (permission.status !== 'granted') {
+      if (!permission.canAskAgain) {
+        Alert.alert(
+          'Photo access is off',
+          'Enable photo access in Settings to attach an existing image.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Open Settings',
+              onPress: () => Linking.openSettings(),
+            },
+          ]
+        );
+      }
+      return;
+    }
+
+    const result =
+      await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: false,
+        quality: 0.8,
+      });
+
+    if (result.canceled) return;
+
+    const asset = result.assets?.[0];
+
+    if (!asset?.uri) {
+      throw new Error('PHOTO_LIBRARY_RETURNED_NO_ASSET');
+    }
+
+    await showImagePreviewAndSend(asset);
+  } catch (error) {
+    console.error('PHOTO_LIBRARY_FAILED', error);
+
+    Alert.alert(
+      'Photos unavailable',
+      'Torchy could not open your photo library. Please try again.'
+    );
+  } finally {
+    setMediaActionInProgress(false);
+  }
+}
+
+launchImageLibraryAsync() must actually be called after the user taps the row; it is the Expo API that opens the system photo picker.
+
+Do not silently catch errors.
+
+Do not leave an invisible bottom sheet over the native picker.
+
+==================================================
+E. IMAGE UPLOAD AND CHAT MESSAGE
+
+Do not stop after selecting an image.
+
+The selected or captured photo must become a real chat message.
+
+Use the project’s existing backend/storage system.
+
+Required message shape:
+
+type ChatMessage = {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  type: 'text' | 'image' | 'location' | 'audio';
+  text?: string;
+  imageUrl?: string;
+  audioUrl?: string;
+  audioDurationMs?: number;
+  createdAt: string;
+  clientMessageId: string;
+};
+
+Requirements:
+
+Upload the local URI to persistent storage.
+Store only the resulting remote URL in the database.
+Use a clientMessageId to prevent duplicate sends.
+Display upload progress.
+Show Retry after failure.
+Render image bubbles for both users.
+Preserve correct sender alignment.
+Refresh or subscribe in real time.
+Do not use a local file URI as the permanent message URL.
+==================================================
+F. FIX THE MICROPHONE CONTINUE BUTTON
+
+The microphone explanation modal already exists and says:
+
+“Send a voice message”
+
+with a single button:
+
+“Continue”
+
+Keep that UI.
+
+The problem is that Continue currently does not begin the real flow.
+
+Connect Continue to a real microphone permission and recording function.
+
+Required flow:
+
+User taps the microphone button.
+Show the current explanation modal.
+User taps Continue.
+Immediately request the native microphone permission if needed.
+If granted, close the explanation modal.
+Start recording.
+Show a live recording interface.
+Display elapsed recording time.
+Provide Cancel and Stop.
+After Stop, show Preview, Delete, and Send.
+Upload the recording.
+Save an audio message.
+Render a playable audio bubble for both users.
+
+Use expo-audio.
+
+Expo’s official Audio.requestRecordingPermissionsAsync() triggers the native recording permission prompt and is required before microphone recording.
+
+The Continue handler must not merely dismiss the modal.
+
+==================================================
+G. IMPLEMENT REAL AUDIO RECORDING
+
+Use the current expo-audio recording APIs supported by the installed Expo SDK.
+
+The implementation must include:
+
+permission check
+audio mode configured for recording
+recording preparation
+start recording
+duration updates
+stop recording
+local recording URI validation
+playback preview
+upload
+message insertion
+recipient playback
+
+Use the package APIs appropriate to the installed SDK version.
+
+Do not mix incompatible examples from expo-av and expo-audio.
+
+Do not leave placeholder functions such as:
+
+startRecordingSoon()
+TODO
+console.log('record')
+Alert.alert('Recording started')
+
+A visible timer must prove recording has actually started.
+
+==================================================
+H. RECORDING UI
+
+While recording, replace the normal composer with a clear recording bar.
+
+Show:
+
+red recording indicator
+elapsed time, such as 00:07
+Cancel
+Stop
+
+After stopping, show:
+
+Play/Pause
+duration
+Delete
+Send
+
+Maximum duration:
+
+2 minutes
+
+Automatically stop at the maximum.
+
+If recording fails, return to normal chat and show a useful error.
+
+Text chat must remain usable if microphone permission is denied.
+
+==================================================
+I. AUDIO MESSAGE PLAYBACK
+
+Render audio messages with:
+
+Play/Pause button
+Duration
+Progress indicator
+Loading state
+Error state
+
+Only one voice message should play at a time.
+
+Stop playback when leaving the chat screen.
+
+The recipient must receive and play the message from another account, not merely see a fake local preview.
+
+==================================================
+J. APPLE-COMPLIANT PERMISSION FLOW
+
+Keep the microphone custom explanation with only:
+
+Continue
+
+Do not add:
+
+Allow
+Allow Microphone
+Not Now
+Skip
+
+After Continue, immediately show Apple’s native microphone dialog.
+
+If permission was previously denied and cannot be requested again, show:
+
+Title:
+“Microphone access is off”
+
+Description:
+“Enable microphone access in Settings to record and send voice messages.”
+
+Buttons:
+
+Open Settings
+Cancel
+
+Do not repeatedly ask after denial.
+
+==================================================
+K. PURPOSE STRINGS FOR THE PRODUCTION BUILD
+
+Ensure the production app config contains detailed purpose strings.
+
+Use the correct config plugin or ios.infoPlist.
+
+Camera:
+
+Torchy uses your camera so you can take a photo of a repair or service issue and send it with a request or chat message to a service provider.
+
+Photo library:
+
+Torchy uses your photo library so you can choose an existing photo of a repair or service issue and attach it to a request or chat message.
+
+Microphone:
+
+Torchy uses your microphone so you can record and send voice messages in conversations with customers and service providers.
+
+Verify the final generated iOS Info.plist contains these exact or equivalently detailed descriptions.
+
+Remember that Expo Go uses Expo Go’s own native permission descriptions, so final wording must be tested in a standalone or TestFlight build. Native permission descriptions are configured at build time.
+
+==================================================
+L. REQUIRED MANUAL TESTS
+
+Do not say the feature is fixed based only on compilation.
+
+Perform and document these tests.
+
+Test 1 — Camera:
+
+Open chat.
+Tap plus.
+Tap Take Photo.
+Native camera opens.
+Capture photo.
+Preview appears.
+Send.
+Image appears in sender chat.
+Image appears in recipient chat.
+
+Test 2 — Photo library:
+
+Open chat.
+Tap plus.
+Tap Choose from Library.
+Native photo picker opens.
+Select photo.
+Preview appears.
+Send.
+Image appears for sender.
+Image appears for recipient.
+
+Test 3 — Microphone:
+
+Tap microphone.
+Explanation appears.
+Tap Continue.
+Native permission dialog appears if permission is undecided.
+Grant permission.
+Recording starts.
+Timer increases.
+Stop.
+Preview plays.
+Send.
+Voice bubble appears for sender.
+Voice bubble appears for recipient.
+Recipient can play it.
+
+Test 4 — Permission denial:
+
+Deny camera.
+Deny photos.
+Deny microphone.
+Confirm text chat still works.
+Confirm Open Settings appears where appropriate.
+Confirm no infinite loading.
+Confirm no crash.
+==================================================
+M. AUTOMATED AND DEVELOPMENT CHECKS
+
+Add development-only logs with clear labels:
+
+ATTACHMENT_TAKE_PHOTO_PRESSED
+CAMERA_PERMISSION_RESULT
+CAMERA_LAUNCH_STARTED
+CAMERA_RESULT
+ATTACHMENT_LIBRARY_PRESSED
+LIBRARY_PERMISSION_RESULT
+LIBRARY_LAUNCH_STARTED
+LIBRARY_RESULT
+MIC_MODAL_CONTINUE_PRESSED
+MIC_PERMISSION_RESULT
+RECORDING_STARTED
+RECORDING_STOPPED
+AUDIO_UPLOAD_STARTED
+AUDIO_MESSAGE_CREATED
+
+Remove sensitive data from logs.
+
+Add unit or integration coverage for:
+
+handler invocation
+canceled picker
+denied permission
+selected image
+recording state transitions
+duplicate-send prevention
+==================================================
+N. DO NOT CLAIM COMPLETION EARLY
+
+Do not mark this task complete merely because:
+
+buttons render
+permission strings were added
+packages installed
+modals open
+TypeScript compiles
+
+The task is complete only after the native camera, native photo picker, real audio recording, upload, persistence, recipient rendering, and playback work.
+
+At the end, provide:
+
+Root cause of each issue.
+Files changed.
+Packages installed.
+Exact manual tests performed.
+Test results.
+Any limitation specific to Expo Go.
+Confirmation that a new native build is required for purpose-string verification.
+==================================================
+FINAL ACCEPTANCE REQUIREMENTS
+Take Photo opens the camera.
+Choose from Library opens the photo picker.
+Captured and selected photos send successfully.
+Continue on the microphone explanation requests permission.
+Recording actually starts and shows a timer.
+Recorded audio can be previewed and sent.
+Recipient can play the audio message.
+Denied permissions do not break text chat.
+No silent failures remain.
+No dead button handlers remain.
+No fake success behavior remains.
+
+The key change in this prompt is the last section: Replit must not say “done” just because the UI exists. It has to trace and test the entire path—button press, native feature, upload, database, and recipient.
+
+Your screenshots confirm the explanation modal itself is now styled correctly. The broken part is everything **after the press**.
