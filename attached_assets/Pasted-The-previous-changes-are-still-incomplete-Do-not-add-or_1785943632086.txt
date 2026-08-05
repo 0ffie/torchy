@@ -1,0 +1,435 @@
+The previous changes are still incomplete. Do not add or redesign any UI. Fix only these three verified bugs in the existing Torchy chat:
+
+1. Take Photo does nothing.
+2. Choose from Library does nothing.
+3. Voice messages record and appear, but pressing Play produces no audible sound.
+
+Do not claim completion until these exact features work on a physical iPhone through Expo Go and in a development/standalone build.
+
+==================================================
+1. DIAGNOSE BEFORE EDITING
+==================================================
+
+Find the exact existing components and handlers for:
+
+- Take Photo
+- Choose from Library
+- Microphone recording
+- Voice-message playback
+
+Trace each handler from the Pressable onPress through the native API call.
+
+Add temporary development logs:
+
+ATTACHMENT_CAMERA_PRESSED
+ATTACHMENT_LIBRARY_PRESSED
+ATTACHMENT_SHEET_DISMISSED
+CAMERA_PERMISSION_RESULT
+CAMERA_PICKER_OPENING
+CAMERA_PICKER_RESULT
+LIBRARY_PERMISSION_RESULT
+LIBRARY_PICKER_OPENING
+LIBRARY_PICKER_RESULT
+AUDIO_PLAY_PRESSED
+AUDIO_SOURCE_URL
+AUDIO_PLAYER_STATUS
+AUDIO_PLAYBACK_ERROR
+
+Do not silently catch errors.
+
+==================================================
+2. FIX THE ATTACHMENT SHEET FIRST
+==================================================
+
+The attachment bottom sheet may be preventing the native camera or photo picker from opening.
+
+When Take Photo or Choose from Library is tapped:
+
+1. Close the attachment sheet.
+2. Wait until the closing animation completes.
+3. Then launch the native picker.
+
+Use an awaited dismiss function or a short InteractionManager/runAfterInteractions step.
+
+Example:
+
+```ts
+async function closeSheetBeforeNativeAction() {
+  setAttachmentSheetVisible(false);
+
+  await new Promise<void>((resolve) => {
+    InteractionManager.runAfterInteractions(() => {
+      setTimeout(resolve, 150);
+    });
+  });
+}
+
+Do not launch the picker while the bottom sheet or modal is still presented.
+
+Make sure no transparent overlay remains with pointerEvents enabled.
+
+==================================================
+3. FIX TAKE PHOTO
+
+Use expo-image-picker installed with the project’s compatible Expo SDK:
+
+npx expo install expo-image-picker
+
+Connect the existing Take Photo row directly to this real handler:
+
+import * as ImagePicker from 'expo-image-picker';
+import { Alert, InteractionManager, Linking } from 'react-native';
+
+async function handleTakePhoto() {
+  if (nativePickerOpening) return;
+
+  try {
+    setNativePickerOpening(true);
+    console.log('ATTACHMENT_CAMERA_PRESSED');
+
+    await closeSheetBeforeNativeAction();
+    console.log('ATTACHMENT_SHEET_DISMISSED');
+
+    let permission =
+      await ImagePicker.getCameraPermissionsAsync();
+
+    if (
+      permission.status !== 'granted' &&
+      permission.canAskAgain
+    ) {
+      permission =
+        await ImagePicker.requestCameraPermissionsAsync();
+    }
+
+    console.log(
+      'CAMERA_PERMISSION_RESULT',
+      permission.status,
+      permission.canAskAgain
+    );
+
+    if (permission.status !== 'granted') {
+      if (!permission.canAskAgain) {
+        Alert.alert(
+          'Camera access is off',
+          'Enable camera access in Settings to take and send photos.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Open Settings',
+              onPress: () => Linking.openSettings(),
+            },
+          ]
+        );
+      }
+      return;
+    }
+
+    console.log('CAMERA_PICKER_OPENING');
+
+    const result =
+      await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 0.8,
+      });
+
+    console.log(
+      'CAMERA_PICKER_RESULT',
+      result.canceled,
+      result.assets?.length
+    );
+
+    if (result.canceled) return;
+
+    const asset = result.assets?.[0];
+
+    if (!asset?.uri) {
+      throw new Error('CAMERA_NO_ASSET_URI');
+    }
+
+    await uploadAndSendChatImage(asset);
+  } catch (error) {
+    console.error('CAMERA_FLOW_FAILED', error);
+
+    Alert.alert(
+      'Camera unavailable',
+      'Torchy could not open the camera. Please try again.'
+    );
+  } finally {
+    setNativePickerOpening(false);
+  }
+}
+
+Confirm the existing Pressable actually uses:
+
+onPress={handleTakePhoto}
+
+Remove any empty wrapper function or stale callback.
+
+==================================================
+4. FIX CHOOSE FROM LIBRARY
+
+Connect the existing Choose from Library row directly to:
+
+async function handleChooseFromLibrary() {
+  if (nativePickerOpening) return;
+
+  try {
+    setNativePickerOpening(true);
+    console.log('ATTACHMENT_LIBRARY_PRESSED');
+
+    await closeSheetBeforeNativeAction();
+    console.log('ATTACHMENT_SHEET_DISMISSED');
+
+    let permission =
+      await ImagePicker.getMediaLibraryPermissionsAsync();
+
+    if (
+      permission.status !== 'granted' &&
+      permission.canAskAgain
+    ) {
+      permission =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+    }
+
+    console.log(
+      'LIBRARY_PERMISSION_RESULT',
+      permission.status,
+      permission.canAskAgain,
+      permission.accessPrivileges
+    );
+
+    if (permission.status !== 'granted') {
+      if (!permission.canAskAgain) {
+        Alert.alert(
+          'Photo access is off',
+          'Enable photo access in Settings to choose and send photos.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Open Settings',
+              onPress: () => Linking.openSettings(),
+            },
+          ]
+        );
+      }
+      return;
+    }
+
+    console.log('LIBRARY_PICKER_OPENING');
+
+    const result =
+      await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: false,
+        quality: 0.8,
+      });
+
+    console.log(
+      'LIBRARY_PICKER_RESULT',
+      result.canceled,
+      result.assets?.length
+    );
+
+    if (result.canceled) return;
+
+    const asset = result.assets?.[0];
+
+    if (!asset?.uri) {
+      throw new Error('LIBRARY_NO_ASSET_URI');
+    }
+
+    await uploadAndSendChatImage(asset);
+  } catch (error) {
+    console.error('LIBRARY_FLOW_FAILED', error);
+
+    Alert.alert(
+      'Photos unavailable',
+      'Torchy could not open your photo library. Please try again.'
+    );
+  } finally {
+    setNativePickerOpening(false);
+  }
+}
+
+Confirm the existing row uses:
+
+onPress={handleChooseFromLibrary}
+
+Do not require full photo-library permission if the iOS picker can provide the selected asset.
+
+==================================================
+5. FIX VOICE-MESSAGE PLAYBACK
+
+Recording appears to work and audio bubbles are created, but playback is silent or does nothing.
+
+Audit these likely causes:
+
+audio mode is not configured for iPhone playback
+sound is routed incorrectly
+the saved URL is a temporary local file URI
+recipient cannot access the uploaded file
+player object is recreated during every render
+play/pause button is not bound to the correct message
+playback errors are silently ignored
+file MIME type or extension is incorrect
+upload finishes after the message is inserted
+remote storage URL requires authentication but player receives no valid URL
+
+Use only expo-audio APIs compatible with the installed Expo SDK.
+
+Before playback or recording, configure iOS audio behavior appropriately:
+
+await Audio.setAudioModeAsync({
+  playsInSilentMode: true,
+  allowsRecording: false,
+});
+
+When recording begins, switch to a recording-compatible mode.
+
+After recording stops, restore playback mode before previewing or playing:
+
+await Audio.setAudioModeAsync({
+  playsInSilentMode: true,
+  allowsRecording: false,
+});
+
+Do not leave recording mode enabled during playback.
+
+==================================================
+6. VALIDATE THE AUDIO SOURCE
+
+When Stop is pressed:
+
+Confirm the recording returns a valid local URI.
+Confirm the file exists and has a non-zero size.
+Upload the complete file before creating the chat message.
+Store a permanent remote URL, not the temporary local URI.
+Confirm the remote URL is accessible by the recipient.
+Store correct metadata:
+durationMs
+MIME type
+file extension
+remote URL
+
+Log in development:
+
+console.log('AUDIO_SOURCE_URL', message.audioUrl);
+
+Reject these as permanent message sources:
+
+file://
+content://
+temporary Expo cache paths
+
+The message database must contain a persistent HTTPS storage URL.
+
+==================================================
+7. USE ONE PLAYER PER ACTIVE MESSAGE
+
+Implement stable playback state:
+
+type ActiveAudioState = {
+  messageId: string | null;
+  isPlaying: boolean;
+  positionMs: number;
+  durationMs: number;
+};
+
+Requirements:
+
+Pressing Play creates or loads a player for that exact remote URL.
+Pressing Pause pauses it.
+Pressing Play again resumes it.
+Starting another message stops the previous one.
+Playback status updates progress and duration.
+Player is cleaned up when leaving the screen.
+Finished playback resets to the beginning.
+Errors display a Retry option.
+
+Do not create the player inside a list render on every render.
+
+==================================================
+8. MAKE PLAYBACK AUDIBLE ON IPHONE
+
+Test with:
+
+iPhone silent switch on
+media volume raised
+Bluetooth disconnected
+speaker output
+recording permission granted
+
+The voice message must play through the expected device output even when the phone is in silent mode.
+
+Do not depend on notification volume.
+
+==================================================
+9. EXPO GO PERMISSION POPUP
+
+The popup saying:
+
+“Experience needs permissions”
+
+is generated by Expo Go because multiple Expo experiences are requesting microphone access.
+
+This is expected during Expo Go testing.
+
+Do not attempt to reproduce or redesign that popup.
+
+After the user presses Allow, Torchy must proceed to recording.
+
+In a standalone/TestFlight build, the native permission prompt will use the Torchy app identity instead.
+
+==================================================
+10. REAL ACCEPTANCE TESTS
+
+Do not mark complete after compiling.
+
+Test Camera:
+
+Tap plus.
+Tap Take Photo.
+Attachment sheet closes.
+Camera opens.
+Capture a photo.
+Send it.
+Confirm it appears for both accounts.
+
+Test Library:
+
+Tap plus.
+Tap Choose from Library.
+Attachment sheet closes.
+Native photo picker opens.
+Choose a photo.
+Send it.
+Confirm it appears for both accounts.
+
+Test Audio:
+
+Record a 5-second message.
+Stop and send it.
+Press Play on the sender account.
+Confirm audible sound.
+Open the recipient account.
+Press Play.
+Confirm audible sound.
+Confirm progress changes.
+Pause and resume.
+Leave the chat and confirm playback stops.
+
+At the end, provide:
+
+the exact root cause of the camera bug
+the exact root cause of the library bug
+the exact root cause of silent audio playback
+files changed
+logs from successful tests
+confirmation that each native UI actually opened
+confirmation that audio was audibly played on both accounts
+
+Do not say “fixed” without these results.
+
+
+For your current Expo Go microphone popup, press **Allow**. That popup is expected in this testing environment. The second screenshot proves recording and message creation are now partly working; the unresolved part is audio playback and file delivery. The third screenshot confirms the image buttons still need genuine native handler wiring.
