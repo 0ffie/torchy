@@ -13,6 +13,10 @@ import devicesRouter from "./devices";
 import uploadRouter from "./upload";
 import paymentsRouter from "./payments";
 import ratingsRouter from "./ratings";
+import termsRouter from "./terms";
+import blocksRouter from "./blocks";
+import reportsRouter from "./reports";
+import adminRouter from "./admin";
 
 const router: IRouter = Router();
 
@@ -30,5 +34,9 @@ router.use(devicesRouter);
 router.use(uploadRouter);
 router.use(paymentsRouter);
 router.use(ratingsRouter);
+router.use(termsRouter);
+router.use(blocksRouter);
+router.use(reportsRouter);
+router.use(adminRouter);
 
 export default router;

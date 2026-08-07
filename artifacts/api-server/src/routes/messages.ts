@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
-import { db, chatConversations, chatMessages, businesses, jobs, offers, serviceRequests, users } from "@workspace/db";
-import { eq, and, isNull } from "drizzle-orm";
+import { db, chatConversations, chatMessages, businesses, jobs, offers, serviceRequests, users, userBlocks, userModerationStatus } from "@workspace/db";
+import { eq, and, isNull, or } from "drizzle-orm";
+import { filterContent } from "../lib/contentFilter";
 import { requireAuth } from "../middleware/requireAuth";
 import { createNotification } from "../lib/notifications";
 
@@ -44,6 +45,34 @@ async function resolveUserContext(userId: number, role: string): Promise<{ busin
     return { businessId: biz?.id ?? null, userId };
   }
   return { businessId: null, userId };
+}
+
+/** Returns true if a block exists in either direction between two users. */
+async function isBlockedBetween(userIdA: number, userIdB: number): Promise<boolean> {
+  const rows = await db
+    .select({ id: userBlocks.id })
+    .from(userBlocks)
+    .where(
+      or(
+        and(eq(userBlocks.blockerUserId, userIdA), eq(userBlocks.blockedUserId, userIdB)),
+        and(eq(userBlocks.blockerUserId, userIdB), eq(userBlocks.blockedUserId, userIdA))
+      )
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+/** Returns null if the sender can post, or an error message if suspended/banned. */
+async function getSenderStatusError(userId: number): Promise<string | null> {
+  const [row] = await db
+    .select()
+    .from(userModerationStatus)
+    .where(eq(userModerationStatus.userId, userId))
+    .limit(1);
+  if (!row || row.status === "active") return null;
+  return row.status === "banned"
+    ? "Your account has been permanently banned and cannot send messages."
+    : "Your account is suspended and cannot send messages.";
 }
 
 async function getOrCreateConversation(jobId: number, customerId: number, businessId: number) {
@@ -265,9 +294,30 @@ router.post("/jobs/:jobId/messages", requireAuth, async (req, res) => {
       return;
     }
 
-    const conv = await getOrCreateConversation(jobId, job.customerId, job.businessId);
+    // ── UGC safety checks ────────────────────────────────────────────────────
+    const statusError = await getSenderStatusError(req.user!.id);
+    if (statusError) { res.status(403).json({ error: statusError }); return; }
+
+    // Resolve the other party's user ID for block check
+    const [jobBizRow] = await db.select().from(businesses).where(eq(businesses.id, job.businessId)).limit(1);
+    const otherUserId = isCustomer ? (jobBizRow?.ownerId ?? null) : job.customerId;
+    if (otherUserId && await isBlockedBetween(req.user!.id, otherUserId)) {
+      res.status(403).json({ error: "Cannot send messages to this user." });
+      return;
+    }
 
     const { type, body, imageUrl, audioUrl, audioDurationMs, location } = parsed.data;
+
+    if (type === "text" && body) {
+      const filterResult = filterContent(body);
+      if ("blocked" in filterResult) {
+        res.status(422).json({ error: filterResult.userMessage });
+        return;
+      }
+    }
+    // ─────────────────────────────────────────────────────────────────────────
+
+    const conv = await getOrCreateConversation(jobId, job.customerId, job.businessId);
 
     const [inserted] = await db
       .insert(chatMessages)
@@ -412,7 +462,26 @@ router.post("/conversations/:conversationId/messages", requireAuth, async (req, 
       return;
     }
 
+    // ── UGC safety checks ────────────────────────────────────────────────────
+    const convStatusError = await getSenderStatusError(req.user!.id);
+    if (convStatusError) { res.status(403).json({ error: convStatusError }); return; }
+
+    const convOtherUserId = isCustomer ? (business?.ownerId ?? null) : conv.customerId;
+    if (convOtherUserId && await isBlockedBetween(req.user!.id, convOtherUserId)) {
+      res.status(403).json({ error: "Cannot send messages to this user." });
+      return;
+    }
+
     const { type, body, imageUrl, audioUrl, audioDurationMs, location } = parsed.data;
+
+    if (type === "text" && body) {
+      const convFilterResult = filterContent(body);
+      if ("blocked" in convFilterResult) {
+        res.status(422).json({ error: convFilterResult.userMessage });
+        return;
+      }
+    }
+    // ─────────────────────────────────────────────────────────────────────────
 
     const [inserted] = await db
       .insert(chatMessages)
@@ -549,9 +618,29 @@ router.post("/offers/:offerId/messages", requireAuth, async (req, res) => {
       return;
     }
 
+    // ── UGC safety checks ────────────────────────────────────────────────────
+    const offerStatusError = await getSenderStatusError(req.user!.id);
+    if (offerStatusError) { res.status(403).json({ error: offerStatusError }); return; }
+
+    const [offerBizRow] = await db.select().from(businesses).where(eq(businesses.id, offer.businessId)).limit(1);
+    const offerOtherUserId = isCustomer ? (offerBizRow?.ownerId ?? null) : request.customerId;
+    if (offerOtherUserId && await isBlockedBetween(req.user!.id, offerOtherUserId)) {
+      res.status(403).json({ error: "Cannot send messages to this user." });
+      return;
+    }
+
     const conv = await getOrCreateOfferConversation(offerId, offer.requestId, request.customerId, offer.businessId);
 
     const { type, body, imageUrl, audioUrl, audioDurationMs, location } = parsed.data;
+
+    if (type === "text" && body) {
+      const offerFilterResult = filterContent(body);
+      if ("blocked" in offerFilterResult) {
+        res.status(422).json({ error: offerFilterResult.userMessage });
+        return;
+      }
+    }
+    // ─────────────────────────────────────────────────────────────────────────
 
     const [inserted] = await db
       .insert(chatMessages)

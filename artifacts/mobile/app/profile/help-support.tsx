@@ -47,8 +47,8 @@ export default function HelpSupportScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const openEmail = () =>
-    Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=Torchy Support Request`);
+  const openEmail = (subject = "Torchy Support Request") =>
+    Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -56,40 +56,59 @@ export default function HelpSupportScreen() {
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
           <Feather name="arrow-left" size={22} color={Colors.light.navy} />
         </Pressable>
-        <Text style={styles.headerTitle}>Help & Support</Text>
+        <Text style={styles.headerTitle}>Help & Safety</Text>
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 40 }]}
       >
+        {/* ── Contact ──────────────────────────────────────────────────────── */}
         <View style={styles.sectionGroup}>
           <Text style={styles.sectionLabel}>CONTACT</Text>
           <View style={styles.card}>
             <Pressable
-              onPress={openEmail}
+              onPress={() => openEmail()}
               style={({ pressed }) => [styles.actionRow, { opacity: pressed ? 0.8 : 1 }]}
             >
               <View style={[styles.actionIcon, { backgroundColor: Colors.light.primary + "15" }]}>
                 <Feather name="mail" size={18} color={Colors.light.primary} />
               </View>
               <View style={styles.actionContent}>
-                <Text style={styles.actionLabel}>Contact support</Text>
+                <Text style={styles.actionLabel}>Contact Support</Text>
                 <Text style={styles.actionSub}>{SUPPORT_EMAIL}</Text>
               </View>
               <Feather name="chevron-right" size={16} color={Colors.light.mutedForeground} />
             </Pressable>
+          </View>
+        </View>
+
+        {/* ── Safety ───────────────────────────────────────────────────────── */}
+        <View style={styles.sectionGroup}>
+          <Text style={styles.sectionLabel}>SAFETY</Text>
+          <View style={styles.card}>
+            <Pressable
+              onPress={() => router.push("/community-guidelines" as any)}
+              style={({ pressed }) => [styles.actionRow, { opacity: pressed ? 0.8 : 1 }]}
+            >
+              <View style={[styles.actionIcon, { backgroundColor: Colors.light.primary + "15" }]}>
+                <Feather name="shield" size={18} color={Colors.light.primary} />
+              </View>
+              <Text style={styles.actionLabel}>Community Guidelines</Text>
+              <Feather name="chevron-right" size={16} color={Colors.light.mutedForeground} />
+            </Pressable>
+
             <View style={styles.rowBorderTop}>
               <Pressable
-                onPress={openEmail}
+                onPress={() => openEmail("Report a Safety Issue")}
                 style={({ pressed }) => [styles.actionRow, { opacity: pressed ? 0.8 : 1 }]}
               >
                 <View style={[styles.actionIcon, { backgroundColor: "#EF444415" }]}>
-                  <Feather name="alert-circle" size={18} color="#EF4444" />
+                  <Feather name="alert-triangle" size={18} color="#EF4444" />
                 </View>
                 <View style={styles.actionContent}>
-                  <Text style={styles.actionLabel}>Report a problem</Text>
-                  <Text style={styles.actionSub}>Tell us what went wrong</Text>
+                  <Text style={styles.actionLabel}>Report a Safety Issue</Text>
+                  <Text style={styles.actionSub}>Contact our safety team</Text>
                 </View>
                 <Feather name="chevron-right" size={16} color={Colors.light.mutedForeground} />
               </Pressable>
@@ -97,6 +116,7 @@ export default function HelpSupportScreen() {
           </View>
         </View>
 
+        {/* ── FAQ ──────────────────────────────────────────────────────────── */}
         <View style={styles.sectionGroup}>
           <Text style={styles.sectionLabel}>FREQUENTLY ASKED QUESTIONS</Text>
           <View style={styles.card}>
@@ -108,6 +128,7 @@ export default function HelpSupportScreen() {
           </View>
         </View>
 
+        {/* ── Legal ────────────────────────────────────────────────────────── */}
         <View style={styles.sectionGroup}>
           <Text style={styles.sectionLabel}>LEGAL</Text>
           <View style={styles.card}>
@@ -118,7 +139,7 @@ export default function HelpSupportScreen() {
               <View style={[styles.actionIcon, { backgroundColor: Colors.light.input }]}>
                 <Feather name="file-text" size={18} color={Colors.light.mutedForeground} />
               </View>
-              <Text style={styles.actionLabel}>Terms of service</Text>
+              <Text style={styles.actionLabel}>Terms of Use</Text>
               <Feather name="chevron-right" size={16} color={Colors.light.mutedForeground} />
             </Pressable>
             <View style={styles.rowBorderTop}>
@@ -129,7 +150,7 @@ export default function HelpSupportScreen() {
                 <View style={[styles.actionIcon, { backgroundColor: Colors.light.input }]}>
                   <Feather name="shield" size={18} color={Colors.light.mutedForeground} />
                 </View>
-                <Text style={styles.actionLabel}>Privacy policy</Text>
+                <Text style={styles.actionLabel}>Privacy Policy</Text>
                 <Feather name="chevron-right" size={16} color={Colors.light.mutedForeground} />
               </Pressable>
             </View>

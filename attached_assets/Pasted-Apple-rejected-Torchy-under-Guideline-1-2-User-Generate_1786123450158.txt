@@ -1,0 +1,388 @@
+Apple rejected Torchy under Guideline 1.2 – User-Generated Content.
+
+Do not redesign the app generally. Add a complete UGC safety and moderation system for Torchy chat and user-generated content.
+
+Apple specifically requires:
+
+1. Terms/EULA agreement before users register or log in.
+2. Terms clearly state zero tolerance for objectionable content and abusive users.
+3. Filtering of objectionable content.
+4. A way to report objectionable content.
+5. A way to block abusive users.
+6. Blocking must immediately remove/hide that user’s content from the blocker’s experience.
+7. Blocking/reporting must notify the developer/moderation system.
+8. Reports must support moderator action within 24 hours.
+9. Published support/contact information must remain available.
+
+==================================================
+1. TERMS / EULA BEFORE LOGIN OR SIGNUP
+==================================================
+
+Before a user can sign in or create an account, show a Terms acceptance screen.
+
+Do not let users proceed until they explicitly agree.
+
+The screen should include:
+
+Title:
+“Terms of Use”
+
+Summary text:
+“By using Torchy, you agree not to post, send, upload, or share abusive, threatening, hateful, sexually explicit, illegal, fraudulent, harassing, or otherwise objectionable content. Torchy has zero tolerance for abusive users or objectionable content. Accounts and content that violate these rules may be removed or suspended.”
+
+Include links/buttons for:
+- Terms of Use
+- Privacy Policy
+
+Include an unchecked checkbox:
+“I agree to the Terms of Use and Community Guidelines.”
+
+Only enable:
+“Continue”
+
+after the checkbox is checked.
+
+Persist:
+termsAcceptedAt
+termsVersion
+
+If the terms version changes in the future, require users to accept the new version again.
+
+==================================================
+2. COMMUNITY GUIDELINES
+==================================================
+
+Create Community Guidelines covering at minimum:
+
+- harassment
+- threats
+- hate speech
+- sexual or pornographic content
+- scams and fraud
+- illegal activity
+- impersonation
+- spam
+- sharing private information
+- abusive or discriminatory behavior
+
+Clearly state that Torchy may remove content and suspend or permanently ban users who violate the rules.
+
+==================================================
+3. FILTER OBJECTIONABLE CONTENT
+==================================================
+
+Add server-side moderation before user-generated text is published.
+
+Apply it to:
+- chat messages
+- service-request descriptions
+- business descriptions
+- business taglines
+- profile text
+- reviews
+- any other user-editable public or shared text
+
+Do not rely only on client-side filtering.
+
+At minimum:
+- detect explicit sexual content
+- severe profanity
+- threats
+- targeted harassment
+- hate or discriminatory slurs
+- obvious scam/spam patterns
+
+For clearly disallowed content:
+- prevent posting
+- show a neutral message such as:
+  “This content may violate Torchy’s Community Guidelines. Please edit it and try again.”
+
+For borderline content:
+- permit according to policy if appropriate
+- flag for moderator review when necessary
+
+Do not expose the filter’s internal keyword list to users.
+
+==================================================
+4. REPORT MESSAGE / CONTENT
+==================================================
+
+Add a report action to every chat message.
+
+Suggested interaction:
+- long press a message OR tap a message menu
+- choose “Report”
+
+Report reasons:
+- Harassment or bullying
+- Hate or discrimination
+- Threats or violence
+- Sexual or inappropriate content
+- Spam or scam
+- Illegal activity
+- Other
+
+After selecting:
+- allow an optional explanation
+- submit the report
+
+Store:
+- report id
+- reporter user id
+- reported user id
+- message/content id
+- conversation id
+- reason
+- optional details
+- created timestamp
+- status
+- moderation notes
+
+Show confirmation:
+“Report submitted. Our moderation team will review it.”
+
+==================================================
+5. BLOCK USER
+==================================================
+
+Add “Block User” from:
+- chat header menu
+- user/business profile
+- report completion screen
+
+Before blocking, show:
+“Block this user?”
+
+Explain:
+- they will no longer be able to message you
+- you will no longer see their messages or shared content
+
+After confirmation:
+
+- immediately hide the blocked user’s content from the blocker
+- prevent new messages between the two users
+- prevent the blocked user from appearing in new direct interactions where appropriate
+- remove or hide existing conversation content from the blocker’s active experience
+- update UI immediately without requiring app restart
+
+Store a block record containing:
+- blocker_user_id
+- blocked_user_id
+- created_at
+
+==================================================
+6. BLOCKING MUST ALSO NOTIFY MODERATION
+==================================================
+
+Apple specifically requested that blocking abusive users also notify the developer of inappropriate content.
+
+When a user blocks someone from a chat or report flow:
+
+- automatically create a moderation event/report
+- include the blocked user
+- include the relevant conversation/message context when available
+- mark source as “user_block”
+
+Do not require the user to separately submit a report just to notify moderation.
+
+==================================================
+7. PREVENT CONTACT AFTER BLOCKING
+==================================================
+
+Enforce blocking on the backend.
+
+A blocked user must not be able to bypass it by:
+- reopening an existing chat
+- refreshing
+- switching customer/business mode
+- using another UI route
+
+Server/API/database authorization must reject disallowed messages.
+
+Do not implement blocking as only a UI hide.
+
+==================================================
+8. MODERATION ADMIN QUEUE
+==================================================
+
+Create an internal moderation/admin page or secure moderation endpoint.
+
+Show:
+- newest reports first
+- reporter
+- reported user
+- content/message
+- report reason
+- timestamp
+- open/resolved status
+- number of prior reports against the user
+
+Moderator actions:
+- dismiss report
+- remove content
+- warn user
+- suspend user
+- permanently ban user
+
+Record:
+- moderator action
+- timestamp
+- moderator identity
+- notes
+
+==================================================
+9. 24-HOUR MODERATION REQUIREMENT
+==================================================
+
+Apple requires the developer to act on objectionable-content reports within 24 hours.
+
+Implement operational support for this:
+
+- notify the developer/admin when a new report arrives
+- send notification/email to the configured support/moderation address
+- mark reports older than 12 hours as urgent
+- mark reports approaching 24 hours as critical
+- expose pending report counts in admin tools
+
+Do not automatically claim that every report has been reviewed.
+
+==================================================
+10. ACCOUNT SUSPENSION / BAN
+==================================================
+
+Create user moderation states such as:
+
+active
+suspended
+banned
+
+If suspended or banned:
+- prevent chat posting
+- prevent new service requests/offers where appropriate
+- show a clear account-status message
+- do not allow a banned user to continue interacting through business/customer mode switching
+
+==================================================
+11. REPORT / BLOCK UX
+==================================================
+
+In chat, add a three-dot menu or equivalent near the header with:
+
+- Report User
+- Block User
+
+Also allow individual-message reporting.
+
+After reporting a message, optionally offer:
+“Block this user too?”
+
+Do not make reporting difficult to discover.
+
+==================================================
+12. CONTACT INFORMATION
+==================================================
+
+Keep support contact information accessible in the app.
+
+Add:
+Profile / Settings → Help & Safety
+
+Include:
+- Contact Support
+- Community Guidelines
+- Terms of Use
+- Privacy Policy
+- Report a Safety Issue
+
+Use the real Torchy support email/domain already configured.
+
+==================================================
+13. DATABASE / SECURITY
+==================================================
+
+Implement appropriate database tables or equivalent for:
+
+- content_reports
+- user_blocks
+- moderation_actions
+- user_moderation_status
+- terms_acceptances
+
+Add proper authorization rules.
+
+Users:
+- may create their own reports
+- may create/remove their own blocks
+- must NOT read private reports from other users
+- must NOT modify moderation decisions
+
+Admins/moderators:
+- may review and act on reports
+
+==================================================
+14. TEST THESE EXACT FLOWS
+==================================================
+
+Test Terms:
+
+1. Fresh install.
+2. Reach login/sign-up.
+3. Confirm Terms acceptance is shown before account access.
+4. Confirm Continue is disabled until agreement.
+5. Accept and continue.
+
+Test Report:
+
+1. User A sends a chat message to User B.
+2. User B reports the message.
+3. Select a reason.
+4. Confirm report is stored.
+5. Confirm moderation/admin receives it.
+
+Test Block:
+
+1. User B blocks User A.
+2. User A’s content disappears immediately from User B’s active chat/feed.
+3. User A cannot send User B new messages.
+4. User B does not receive further messages from User A.
+5. A moderation event is created from the block.
+
+Test moderation:
+
+1. Open admin/moderation queue.
+2. Find the report.
+3. Remove the offending content.
+4. Suspend or ban the offending user.
+5. Confirm the user can no longer post.
+
+==================================================
+15. APPLE REVIEW DEMONSTRATION
+==================================================
+
+At the end, provide a simple demo checklist for creating a physical-device screen recording showing:
+
+- Terms/EULA shown before login or registration
+- reporting an objectionable chat message
+- blocking an abusive user
+- content disappearing immediately after block
+
+Do not claim Apple compliance until these flows actually work.
+
+==================================================
+FINAL ACCEPTANCE REQUIREMENTS
+==================================================
+
+This work is complete only when:
+
+- Terms/EULA agreement is mandatory before login/signup
+- zero-tolerance language is present
+- objectionable content filtering works
+- users can report messages/content
+- users can block abusive users
+- blocked content disappears immediately
+- backend prevents future contact
+- blocking creates a moderation notification/report
+- admin moderation tools exist
+- support contact info is published in-app
+- reports can be acted on within 24 hours operationally
+- physical-device demonstration steps are ready

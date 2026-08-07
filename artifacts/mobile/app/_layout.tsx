@@ -26,6 +26,7 @@ import { AccountModeProvider, useAccountMode } from "@/context/AccountModeContex
 import { I18nProvider } from "@/context/I18nContext";
 import { ONBOARDING_KEY } from "@/app/onboarding";
 import { LANG_SELECTED_KEY } from "@/app/language-select";
+import { TERMS_ACCEPTED_KEY } from "@/app/terms";
 
 if (process.env.EXPO_PUBLIC_DOMAIN) {
   setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
@@ -46,7 +47,7 @@ function firstIncompleteStep(
   return "/onboarding/personal-information";
 }
 
-function AuthGate({ children }: { children: React.ReactNode }) {
+function AuthGate({ children, termsAccepted }: { children: React.ReactNode; termsAccepted: boolean }) {
   const { user, isLoading: authLoading } = useAuth();
   const {
     onboardingCompleted,
@@ -70,6 +71,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     const inOnboarding = segments[0] === "onboarding";
     const inConsumerTabs = segments[0] === "(tabs)";
     const inBusinessGroup = segments[0] === "business";
+    const inTerms = segments[0] === "terms";
+    const inCommunityGuidelines = segments[0] === "community-guidelines";
 
     if (!user && !inAuthGroup && !inOnboarding) {
       router.replace("/auth/login" as any);
@@ -77,6 +80,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       if (!onboardingCompleted) {
         const step = firstIncompleteStep(personalInfoCompleted, locationStepCompleted, notificationStepCompleted);
         router.replace(step as any);
+      } else if (!termsAccepted) {
+        router.replace("/terms" as any);
       } else if (user.role === "business" && accountMode === "business") {
         if (business) {
           router.replace("/business/dashboard" as any);
@@ -90,6 +95,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     } else if (user && !onboardingCompleted && !inOnboarding) {
       const step = firstIncompleteStep(personalInfoCompleted, locationStepCompleted, notificationStepCompleted);
       router.replace(step as any);
+    } else if (user && onboardingCompleted && !termsAccepted && !inTerms && !inCommunityGuidelines) {
+      // Terms gate: logged-in + onboarded users must accept terms before proceeding
+      router.replace("/terms" as any);
     } else if (user && user.role === "business" && inConsumerTabs && onboardingCompleted && accountMode === "business") {
       if (business) {
         router.replace("/business/dashboard" as any);
@@ -100,12 +108,12 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     } else if (user && user.role === "customer" && inBusinessGroup) {
       router.replace("/" as any);
     }
-  }, [user, authLoading, profileLoaded, onboardingCompleted, personalInfoCompleted, locationStepCompleted, notificationStepCompleted, segments, accountMode, modeLoaded, business, bizLoading]);
+  }, [user, authLoading, profileLoaded, onboardingCompleted, personalInfoCompleted, locationStepCompleted, notificationStepCompleted, segments, accountMode, modeLoaded, business, bizLoading, termsAccepted]);
 
   return <>{children}</>;
 }
 
-function RootLayoutNav({ onboarded, langSelected }: { onboarded: boolean; langSelected: boolean }) {
+function RootLayoutNav({ onboarded, langSelected }: { onboarded: boolean; langSelected: boolean; }) {
   const { user, isLoading } = useAuth();
   const router = useRouter();
 
@@ -168,6 +176,11 @@ function RootLayoutNav({ onboarded, langSelected }: { onboarded: boolean; langSe
         <Stack.Screen name="profile/appearance" options={{ headerShown: false, animation: "slide_from_right" }} />
         <Stack.Screen name="profile/help-support" options={{ headerShown: false, animation: "slide_from_right" }} />
         <Stack.Screen name="profile/privacy-security" options={{ headerShown: false, animation: "slide_from_right" }} />
+
+        {/* UGC safety — Terms, Community Guidelines, Admin */}
+        <Stack.Screen name="terms" options={{ headerShown: false, animation: "fade" }} />
+        <Stack.Screen name="community-guidelines" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="admin/moderation" options={{ headerShown: false, animation: "slide_from_right" }} />
       </Stack>
     </>
   );
@@ -182,30 +195,34 @@ export default function RootLayout() {
   });
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
   const [langSelected, setLangSelected] = useState<boolean | null>(null);
+  const [termsAccepted, setTermsAccepted] = useState<boolean | null>(null);
 
   useEffect(() => {
     (async () => {
       try {
-        const [onboardVal, langVal] = await Promise.all([
+        const [onboardVal, langVal, termsVal] = await Promise.all([
           AsyncStorage.getItem(ONBOARDING_KEY),
           AsyncStorage.getItem(LANG_SELECTED_KEY),
+          AsyncStorage.getItem(TERMS_ACCEPTED_KEY),
         ]);
         setOnboarded(onboardVal === "true");
         setLangSelected(langVal === "true");
+        setTermsAccepted(termsVal === "true");
       } catch {
         setOnboarded(true);
         setLangSelected(true);
+        setTermsAccepted(false);
       }
     })();
   }, []);
 
   useEffect(() => {
-    if ((fontsLoaded || fontError) && onboarded !== null && langSelected !== null) {
+    if ((fontsLoaded || fontError) && onboarded !== null && langSelected !== null && termsAccepted !== null) {
       void SplashScreen.hideAsync();
     }
-  }, [fontsLoaded, fontError, onboarded, langSelected]);
+  }, [fontsLoaded, fontError, onboarded, langSelected, termsAccepted]);
 
-  if ((!fontsLoaded && !fontError) || onboarded === null || langSelected === null) return null;
+  if ((!fontsLoaded && !fontError) || onboarded === null || langSelected === null || termsAccepted === null) return null;
 
   return (
     <SafeAreaProvider>
@@ -221,7 +238,7 @@ export default function RootLayout() {
                       <BusinessProvider>
                         <GestureHandlerRootView style={{ flex: 1 }}>
                           <KeyboardProvider>
-                            <AuthGate>
+                            <AuthGate termsAccepted={termsAccepted ?? false}>
                               <RootLayoutNav onboarded={onboarded ?? false} langSelected={langSelected ?? false} />
                             </AuthGate>
                           </KeyboardProvider>
