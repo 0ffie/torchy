@@ -1,0 +1,94 @@
+Fix Torchy’s Terms of Use acceptance loop.
+
+CURRENT BUG
+
+The Terms / Community Guidelines screen appears correctly.
+
+However:
+
+- User checks “I agree to the Terms of Use and Community Guidelines.”
+- User presses Done / Continue.
+- The app briefly proceeds or navigates away.
+- Then it immediately sends the user back to the Terms screen.
+- This repeats forever and blocks access to the app.
+
+Do not redesign the Terms screen.
+Do not remove the mandatory EULA requirement.
+Fix only the persistence + navigation logic.
+
+==================================================
+1. FIND THE LOOP ROOT CAUSE
+==================================================
+
+Trace the full flow:
+
+1. Terms screen loads
+2. User checks agreement
+3. User presses Continue / Done
+4. Acceptance is saved
+5. Navigation happens
+6. Global auth/onboarding guard runs
+7. Guard decides whether to show Terms again
+
+Inspect:
+
+- termsAccepted
+- termsAcceptedAt
+- termsVersion
+- currentTermsVersion
+- auth state
+- onboarding state
+- route guards
+- root layout redirects
+- user profile loading
+- async storage
+- database persistence
+
+Find exactly which condition is sending an already-accepted user back to Terms.
+
+Do not claim completion until the root cause is identified.
+
+==================================================
+2. SAVE ACCEPTANCE BEFORE NAVIGATING
+==================================================
+
+When the user accepts:
+
+- persist acceptance first
+- await the save
+- confirm it succeeded
+- update local/session state
+- only then navigate away
+
+Use logic equivalent to:
+
+```ts
+async function handleAcceptTerms() {
+  if (!agreed) return;
+
+  try {
+    setSubmitting(true);
+
+    const acceptedAt = new Date().toISOString();
+
+    await saveTermsAcceptance({
+      termsVersion: CURRENT_TERMS_VERSION,
+      acceptedAt,
+    });
+
+    await refreshCurrentUser();
+
+    setTermsAccepted(true);
+
+    router.replace('/home');
+  } catch (error) {
+    console.error('TERMS_ACCEPT_FAILED', error);
+
+    Alert.alert(
+      'Couldn’t save your agreement',
+      'Please try again.'
+    );
+  } finally {
+    setSubmitting(false);
+  }
+}

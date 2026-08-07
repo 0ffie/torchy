@@ -12,6 +12,7 @@
 import React, { useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Linking,
   Pressable,
   ScrollView,
@@ -27,6 +28,7 @@ import Colors from "@/constants/colors";
 import Logo from "@/components/common/Logo";
 import { useAuth } from "@/context/AuthContext";
 import { buildApiClient } from "@/lib/api";
+import { useTermsAcceptance } from "@/context/TermsContext";
 
 export const TERMS_ACCEPTED_KEY = "torchy_terms_v1.0";
 
@@ -34,6 +36,7 @@ export default function TermsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { accessToken } = useAuth();
+  const { setTermsAccepted } = useTermsAcceptance();
   const [agreed, setAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
   const C = Colors.dark;
@@ -42,20 +45,29 @@ export default function TermsScreen() {
     if (!agreed) return;
     setLoading(true);
     try {
-      // 1. Persist locally so the gate works immediately on next launch.
+      // 1. Persist to AsyncStorage FIRST so the gate passes on next cold launch.
       await AsyncStorage.setItem(TERMS_ACCEPTED_KEY, "true");
-      // 2. Record server-side (best-effort; don't block the user if it fails).
+
+      // 2. Update in-memory state BEFORE navigating so AuthGate's effect sees
+      //    termsAccepted === true when it fires on the new segment — this is
+      //    what breaks the redirect loop.
+      setTermsAccepted(true);
+
+      // 3. Record server-side (best-effort; non-blocking).
       if (accessToken) {
         try {
           const api = buildApiClient(accessToken);
           await api.post("/terms/accept", {});
         } catch {
-          // Server record is non-blocking; local storage is the source of truth
-          // for the gate. The server will be retried on next session.
+          // Local storage is the source of truth for the gate.
         }
       }
+
+      // 4. Navigate only after state is committed.
       router.replace("/" as any);
-    } catch {
+    } catch (err) {
+      console.error("TERMS_ACCEPT_FAILED", err);
+      Alert.alert("Couldn't save your agreement", "Please try again.");
       setLoading(false);
     }
   };

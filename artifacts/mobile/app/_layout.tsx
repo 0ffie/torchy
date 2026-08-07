@@ -27,6 +27,7 @@ import { I18nProvider } from "@/context/I18nContext";
 import { ONBOARDING_KEY } from "@/app/onboarding";
 import { LANG_SELECTED_KEY } from "@/app/language-select";
 import { TERMS_ACCEPTED_KEY } from "@/app/terms";
+import { TermsProvider } from "@/context/TermsContext";
 
 if (process.env.EXPO_PUBLIC_DOMAIN) {
   setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
@@ -227,31 +228,35 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ErrorBoundary>
-        <I18nProvider>
-          <QueryClientProvider client={queryClient}>
-            <AuthProvider>
-              <ProfileProvider>
-                <AccountModeProvider>
-                <LocationProvider>
-                  <TorchyProvider>
-                    <NotificationProvider>
-                      <BusinessProvider>
-                        <GestureHandlerRootView style={{ flex: 1 }}>
-                          <KeyboardProvider>
-                            <AuthGate termsAccepted={termsAccepted ?? false}>
-                              <RootLayoutNav onboarded={onboarded ?? false} langSelected={langSelected ?? false} />
-                            </AuthGate>
-                          </KeyboardProvider>
-                        </GestureHandlerRootView>
-                      </BusinessProvider>
-                    </NotificationProvider>
-                  </TorchyProvider>
-                </LocationProvider>
-                </AccountModeProvider>
-              </ProfileProvider>
-            </AuthProvider>
-          </QueryClientProvider>
-        </I18nProvider>
+        {/* TermsProvider must be outermost so terms.tsx can call setTermsAccepted(true)
+            before router.replace fires — that's what breaks the redirect loop. */}
+        <TermsProvider setTermsAccepted={setTermsAccepted}>
+          <I18nProvider>
+            <QueryClientProvider client={queryClient}>
+              <AuthProvider>
+                <ProfileProvider>
+                  <AccountModeProvider>
+                    <LocationProvider>
+                      <TorchyProvider>
+                        <NotificationProvider>
+                          <BusinessProvider>
+                            <GestureHandlerRootView style={{ flex: 1 }}>
+                              <KeyboardProvider>
+                                <AuthGate termsAccepted={termsAccepted ?? false}>
+                                  <RootLayoutNav onboarded={onboarded ?? false} langSelected={langSelected ?? false} />
+                                </AuthGate>
+                              </KeyboardProvider>
+                            </GestureHandlerRootView>
+                          </BusinessProvider>
+                        </NotificationProvider>
+                      </TorchyProvider>
+                    </LocationProvider>
+                  </AccountModeProvider>
+                </ProfileProvider>
+              </AuthProvider>
+            </QueryClientProvider>
+          </I18nProvider>
+        </TermsProvider>
       </ErrorBoundary>
     </SafeAreaProvider>
   );
