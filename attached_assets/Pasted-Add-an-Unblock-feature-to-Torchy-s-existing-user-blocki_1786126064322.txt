@@ -1,0 +1,161 @@
+Add an Unblock feature to Torchy’s existing user-blocking system.
+
+Do not redesign the chat or moderation system. Keep the existing Report and Block features exactly as they are.
+
+Goal:
+Allow users to view accounts they have blocked and unblock them later if they choose.
+
+==================================================
+1. ADD A BLOCKED USERS SCREEN
+==================================================
+
+Add:
+
+Profile / Settings → Privacy & Safety → Blocked Users
+
+The screen should show all users the current user has blocked.
+
+Each blocked-user row should display:
+- display name
+- profile image or initials
+- role if relevant (customer/business)
+- date blocked
+- Unblock button
+
+If there are no blocked users, show:
+“You haven’t blocked anyone.”
+
+==================================================
+2. UNBLOCK FLOW
+==================================================
+
+When the user taps Unblock, show a confirmation:
+
+Title:
+“Unblock this user?”
+
+Description:
+“They will be able to contact you again if messaging is otherwise allowed.”
+
+Buttons:
+- Cancel
+- Unblock
+
+After confirmation:
+- remove the block record from the backend
+- update the UI immediately
+- do not require app restart
+- restore normal messaging permissions between the users
+
+==================================================
+3. DO NOT DELETE MODERATION HISTORY
+==================================================
+
+Important:
+
+Unblocking a user must NOT:
+- delete previous reports
+- delete moderation actions
+- erase moderation history
+- automatically dismiss open moderation cases
+
+A report created because of a prior block should remain available to moderators.
+
+==================================================
+4. OLD CHAT CONTENT
+==================================================
+
+When a user is unblocked:
+
+- allow future messages again
+- keep the existing conversation thread if it still exists
+- do not automatically duplicate old messages
+- do not create a new conversation unless the app’s normal conversation logic requires it
+
+If blocked content was hidden locally, either:
+- restore previously existing messages safely, or
+- keep them hidden but allow future messaging
+
+Choose whichever matches the current Torchy architecture best, but do not create duplicate chat history.
+
+==================================================
+5. BACKEND ENFORCEMENT
+==================================================
+
+Unblocking must be enforced on the backend.
+
+When the block record is removed:
+- backend message checks should recognize that the users are no longer blocked
+- future messages should be allowed if all other rules permit them
+- no stale block cache should continue rejecting messages
+
+Refresh/invalidate any cached block state after unblocking.
+
+==================================================
+6. SAFETY
+==================================================
+
+Do not make Unblock too easy to trigger accidentally.
+
+Require explicit confirmation.
+
+Do not notify the previously blocked user that they were unblocked.
+
+Do not automatically send any message when unblocking.
+
+==================================================
+7. TESTS
+==================================================
+
+Test this exact flow:
+
+1. User A blocks User B.
+2. Confirm User B appears in:
+   Settings → Privacy & Safety → Blocked Users
+3. Confirm User B cannot message User A while blocked.
+4. User A taps Unblock.
+5. Confirm the block record is removed.
+6. Confirm User B disappears from the Blocked Users list.
+7. Confirm future messaging is allowed again.
+8. Confirm previous reports/moderation history still exist.
+9. Close and reopen the app.
+10. Confirm the unblock state persists.
+
+==================================================
+8. DEVELOPMENT LOGS
+==================================================
+
+Add development logs:
+
+BLOCKED_USERS_SCREEN_OPENED
+UNBLOCK_USER_PRESSED
+UNBLOCK_CONFIRMATION_SHOWN
+UNBLOCK_REQUEST_STARTED
+UNBLOCK_REQUEST_SUCCESS
+UNBLOCK_REQUEST_ERROR
+BLOCK_STATE_REFRESHED
+
+Do not log sensitive user data.
+
+==================================================
+FINAL ACCEPTANCE REQUIREMENTS
+==================================================
+
+Do not report completion until:
+
+- Blocked Users screen exists
+- blocked users are listed correctly
+- Unblock button works
+- confirmation appears
+- block record is removed
+- future messaging works again
+- moderation history remains intact
+- state persists after restart
+- no duplicate conversations or messages are created
+
+At the end, report:
+1. files changed
+2. database tables used
+3. how unblock updates backend enforcement
+4. how cached block state is refreshed
+5. test results

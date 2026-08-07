@@ -35,6 +35,22 @@ export default function PrivacySecurityScreen() {
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 40 }]}
       >
         <View style={styles.sectionGroup}>
+          <Text style={styles.sectionLabel}>SAFETY</Text>
+          <View style={styles.card}>
+            <Pressable
+              onPress={() => router.push("/profile/blocked-users" as any)}
+              style={({ pressed }) => [styles.row, { opacity: pressed ? 0.8 : 1 }]}
+            >
+              <View style={[styles.iconWrap, { backgroundColor: Colors.light.primary + "15" }]}>
+                <Feather name="user-x" size={18} color={Colors.light.primary} />
+              </View>
+              <Text style={styles.rowLabel}>Blocked Users</Text>
+              <Feather name="chevron-right" size={16} color={Colors.light.mutedForeground} />
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={styles.sectionGroup}>
           <Text style={styles.sectionLabel}>PERMISSIONS</Text>
           <View style={styles.card}>
             <Pressable

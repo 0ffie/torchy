@@ -177,6 +177,7 @@ function RootLayoutNav({ onboarded, langSelected }: { onboarded: boolean; langSe
         <Stack.Screen name="profile/appearance" options={{ headerShown: false, animation: "slide_from_right" }} />
         <Stack.Screen name="profile/help-support" options={{ headerShown: false, animation: "slide_from_right" }} />
         <Stack.Screen name="profile/privacy-security" options={{ headerShown: false, animation: "slide_from_right" }} />
+        <Stack.Screen name="profile/blocked-users" options={{ headerShown: false, animation: "slide_from_right" }} />
 
         {/* UGC safety — Terms, Community Guidelines, Admin */}
         <Stack.Screen name="terms" options={{ headerShown: false, animation: "fade" }} />

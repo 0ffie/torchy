@@ -6,15 +6,28 @@ import { requireAuth } from "../middleware/requireAuth";
 
 const router = Router();
 
-/** GET /blocks — list users the current user has blocked (returns user IDs). */
+/** GET /blocks — list users the current user has blocked, with profile info. */
 router.get("/blocks", requireAuth, async (req, res) => {
   try {
     const rows = await db
-      .select()
+      .select({
+        blockedUserId: userBlocks.blockedUserId,
+        createdAt: userBlocks.createdAt,
+        name: users.name,
+        role: users.role,
+      })
       .from(userBlocks)
+      .innerJoin(users, eq(users.id, userBlocks.blockedUserId))
       .where(eq(userBlocks.blockerUserId, req.user!.id));
 
-    res.json(rows.map((r) => ({ blockedUserId: r.blockedUserId.toString(), createdAt: r.createdAt.toISOString() })));
+    res.json(
+      rows.map((r) => ({
+        blockedUserId: r.blockedUserId.toString(),
+        createdAt: r.createdAt.toISOString(),
+        name: r.name,
+        role: r.role,
+      }))
+    );
   } catch (err) {
     req.log.error({ err }, "Failed to list blocks");
     res.status(500).json({ error: "Failed to list blocks" });
