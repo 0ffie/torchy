@@ -1,0 +1,86 @@
+Apple requires visible and functional Report and Block controls for user-generated content.
+
+Current problem:
+In the Torchy chat screen there is no visible way to report a message or block a user.
+
+Fix this without redesigning the whole chat.
+
+1. Add a three-dot menu in the chat header next to the user name.
+
+Menu options:
+- Report User
+- Block User
+
+2. Add long-press support on every message.
+
+When a message is long-pressed, show:
+- Report Message
+- Cancel
+
+3. Report Message flow:
+- Open a report sheet
+- Reasons:
+  - Harassment or bullying
+  - Hate or discrimination
+  - Threats or violence
+  - Sexual or inappropriate content
+  - Spam or scam
+  - Illegal activity
+  - Other
+- Optional details field
+- Submit Report button
+
+On submit:
+- save report to backend/database
+- include reporter user ID
+- reported user ID
+- conversation ID
+- message ID
+- reason
+- optional details
+- created timestamp
+- status = open
+
+Show:
+“Report submitted. Our moderation team will review it.”
+
+4. Block User flow:
+- Ask for confirmation:
+  “Block this user?”
+- Explain:
+  “You will no longer receive messages from this user and their content will be hidden.”
+
+When confirmed:
+- save blocker_user_id
+- save blocked_user_id
+- immediately hide that user’s content from the blocker
+- prevent new messages between the users
+- create a moderation event/report automatically
+- update UI immediately without app restart
+
+5. Backend enforcement:
+Blocking must not be UI-only.
+The blocked user must not be able to send messages through another route or after reopening the app.
+
+6. Keep the report and block actions easy for Apple reviewers to find.
+
+7. Do not claim this is complete until tested:
+- report a message
+- verify report saved
+- block the user
+- verify their content disappears immediately
+- verify blocked user cannot send another message
+
+8. Add development logs:
+REPORT_MESSAGE_PRESSED
+REPORT_SUBMITTED
+BLOCK_USER_PRESSED
+BLOCK_CREATED
+BLOCK_ENFORCEMENT_RESULT
+
+At the end, report:
+- files changed
+- where reports are stored
+- where blocks are stored
+- how backend enforcement works
+- test results

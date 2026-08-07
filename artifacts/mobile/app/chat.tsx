@@ -156,11 +156,13 @@ function AudioBubble({
   isMine,
   active,
   onPress,
+  onLongPress,
 }: {
   msg: ChatMessage;
   isMine: boolean;
   active: ActiveAudioState;
   onPress: () => void;
+  onLongPress?: () => void;
 }) {
   const isThisMsg = active.messageId === msg.id;
   const isPlaying = isThisMsg && active.isPlaying;
@@ -173,6 +175,8 @@ function AudioBubble({
     <View style={[styles.bubbleWrap, isMine ? styles.bwMine : styles.bwTheirs]}>
       <Pressable
         onPress={onPress}
+        onLongPress={!isMine && onLongPress ? onLongPress : undefined}
+        delayLongPress={400}
         style={[styles.audioBubble, isMine ? styles.abMine : styles.abTheirs]}
         accessibilityRole="button"
         accessibilityLabel={isPlaying ? "Pause voice message" : "Play voice message"}
@@ -243,6 +247,7 @@ function MessageBubble({
         isMine={isMine}
         active={activeAudio}
         onPress={() => onPlayAudio(msg)}
+        onLongPress={!isMine && onLongPress ? () => onLongPress(msg) : undefined}
       />
     );
   }
@@ -253,6 +258,8 @@ function MessageBubble({
       <View style={[styles.bubbleWrap, isMine ? styles.bwMine : styles.bwTheirs]}>
         <Pressable
           onPress={() => onOpenImage(fullUrl)}
+          onLongPress={!isMine && onLongPress ? () => onLongPress(msg) : undefined}
+          delayLongPress={400}
           style={({ pressed }) => [styles.imgWrap, { opacity: pressed ? 0.85 : 1 }]}
         >
           <Image
@@ -280,6 +287,8 @@ function MessageBubble({
       <View style={[styles.bubbleWrap, isMine ? styles.bwMine : styles.bwTheirs]}>
         <Pressable
           onPress={() => openMaps(msg.locationLat!, msg.locationLng!, msg.locationLabel ?? "")}
+          onLongPress={!isMine && onLongPress ? () => onLongPress(msg) : undefined}
+          delayLongPress={400}
           style={({ pressed }) => [
             styles.locCard,
             isMine && styles.locCardMine,
@@ -439,10 +448,15 @@ export default function ChatScreen() {
   // ── Report / Block ─────────────────────────────────────────────────────────
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [reportingMessage, setReportingMessage] = useState<ChatMessage | null>(null);
+  const [reportingUser, setReportingUser] = useState(false); // "Report User" from ⋮ menu
   const [reportReason, setReportReason] = useState<string | null>(null);
+  const [reportDetails, setReportDetails] = useState("");
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
   const [isBlocking, setIsBlocking] = useState(false);
   const [blockedThisUser, setBlockedThisUser] = useState(false);
+  // Derived from loaded messages so the ⋮ menu works even when otherPartyUserId
+  // isn't passed as a URL param (most navigation callsites don't pass it).
+  const [derivedOtherPartyUserId, setDerivedOtherPartyUserId] = useState<string | null>(null);
 
   // ─── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -459,6 +473,17 @@ export default function ChatScreen() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Derive the other party's user ID from any message not sent by the current user.
+  // This makes the ⋮ menu appear even when callsites don't pass otherPartyUserId.
+  useEffect(() => {
+    if (derivedOtherPartyUserId || !user?.id) return;
+    const other = messages.find((m) => m.senderId !== String(user.id));
+    if (other) {
+      setDerivedOtherPartyUserId(other.senderId);
+      dlog("OTHER_PARTY_RESOLVED", other.senderId);
+    }
+  }, [messages, user?.id, derivedOtherPartyUserId]);
 
   // Auto-stop recording at the 2-minute limit
   useEffect(() => {
@@ -1235,29 +1260,37 @@ export default function ChatScreen() {
     "Other",
   ] as const;
 
-  async function handleReportMessage(msg: ChatMessage, reason: string) {
-    if (!accessToken || !otherPartyUserId) return;
+  /** Unified report submit — handles both "Report Message" and "Report User". */
+  async function handleSubmitReport() {
+    if (!reportReason) return;
+    const effectiveOtherUserId = otherPartyUserId ?? derivedOtherPartyUserId;
+    if (!accessToken || !effectiveOtherUserId) return;
+    dlog("REPORT_SUBMITTED", {
+      reason: reportReason,
+      isMessageReport: !!reportingMessage,
+      messageId: reportingMessage?.id,
+      otherUserId: effectiveOtherUserId,
+    });
     setIsSubmittingReport(true);
     try {
       const api = buildApiClient(accessToken);
       await api.post("/reports", {
-        reportedUserId: parseInt(otherPartyUserId, 10),
-        reason,
-        messageId: parseInt(msg.id, 10),
-        conversationId: conversationId ? parseInt(conversationId, 10) : undefined,
+        reportedUserId: parseInt(effectiveOtherUserId, 10),
+        reason: reportReason,
+        details: reportDetails.trim() || undefined,
+        ...(reportingMessage && { messageId: parseInt(reportingMessage.id, 10) }),
+        ...(conversationId && { conversationId: parseInt(conversationId, 10) }),
       });
       setReportingMessage(null);
+      setReportingUser(false);
       setReportReason(null);
+      setReportDetails("");
       Alert.alert(
         "Report submitted",
-        "Our moderation team will review it.",
+        "Report submitted. Our moderation team will review it.",
         [
           { text: "OK" },
-          {
-            text: "Also block this user",
-            style: "destructive",
-            onPress: () => handleBlockUser(),
-          },
+          { text: "Also block this user", style: "destructive", onPress: () => handleBlockUser() },
         ]
       );
     } catch {
@@ -1268,19 +1301,31 @@ export default function ChatScreen() {
   }
 
   async function handleBlockUser() {
-    if (!accessToken || !otherPartyUserId) return;
+    const effectiveOtherUserId = otherPartyUserId ?? derivedOtherPartyUserId;
+    if (!accessToken || !effectiveOtherUserId) return;
+    dlog("BLOCK_USER_PRESSED", { otherUserId: effectiveOtherUserId });
     setIsBlocking(true);
     try {
       const api = buildApiClient(accessToken);
       await api.post("/blocks", {
-        blockedUserId: parseInt(otherPartyUserId, 10),
+        blockedUserId: parseInt(effectiveOtherUserId, 10),
         conversationId: conversationId ? parseInt(conversationId, 10) : undefined,
+      });
+      dlog("BLOCK_CREATED", { blockedUserId: effectiveOtherUserId });
+      // Immediately remove the blocked user's messages from the UI
+      setMessages((prev) => {
+        const filtered = prev.filter((m) => m.senderId !== effectiveOtherUserId);
+        dlog("BLOCK_ENFORCEMENT_RESULT", {
+          removed: prev.length - filtered.length,
+          remaining: filtered.length,
+        });
+        return filtered;
       });
       setBlockedThisUser(true);
       setShowUserMenu(false);
       Alert.alert(
         "User blocked",
-        "You will no longer see messages from this user.",
+        "You will no longer receive messages from this user and their content will be hidden.",
         [{ text: "OK", onPress: () => router.back() }]
       );
     } catch {
@@ -1292,6 +1337,9 @@ export default function ChatScreen() {
 
   // ─── Render ───────────────────────────────────────────────────────────────────
 
+  /** Resolved other-party user ID — URL param takes priority, falls back to
+   *  value derived from loaded messages so the ⋮ menu appears automatically. */
+  const effectiveOtherPartyUserId = otherPartyUserId ?? derivedOtherPartyUserId;
   const title = otherPartyName ?? "Chat";
   const isRecordingActive = recorderState.isRecording;
 
@@ -1326,7 +1374,7 @@ export default function ChatScreen() {
             </View>
           </View>
           {/* Three-dot menu: Report / Block */}
-          {otherPartyUserId ? (
+          {effectiveOtherPartyUserId ? (
             <Pressable
               onPress={() => setShowUserMenu(true)}
               style={[styles.backBtn, { opacity: isBlocking ? 0.5 : 1 }]}
@@ -1384,7 +1432,12 @@ export default function ChatScreen() {
                 onOpenImage={setViewingImageUrl}
                 activeAudio={activeAudio}
                 onPlayAudio={handlePlayBubble}
-                onLongPress={otherPartyUserId ? (msg) => setReportingMessage(msg) : undefined}
+                onLongPress={effectiveOtherPartyUserId ? (msg) => {
+                    dlog("REPORT_MESSAGE_PRESSED", { messageId: msg.id });
+                    setReportReason(null);
+                    setReportDetails("");
+                    setReportingMessage(msg);
+                  } : undefined}
               />
             )}
             contentContainerStyle={styles.messageList}
@@ -1797,33 +1850,9 @@ export default function ChatScreen() {
           <Pressable
             onPress={() => {
               setShowUserMenu(false);
-              // pre-open message report with user-level reason selection
-              Alert.alert("Report User", "Select a reason:", [
-                { text: "Cancel", style: "cancel" },
-                ...["Harassment or bullying", "Spam or scam", "Threats or violence", "Other"].map((r) => ({
-                  text: r,
-                  onPress: async () => {
-                    if (!accessToken || !otherPartyUserId) return;
-                    setIsSubmittingReport(true);
-                    try {
-                      const api = buildApiClient(accessToken);
-                      await api.post("/reports", {
-                        reportedUserId: parseInt(otherPartyUserId, 10),
-                        reason: r,
-                        conversationId: conversationId ? parseInt(conversationId, 10) : undefined,
-                      });
-                      Alert.alert("Report submitted", "Thanks. Our team will review it.", [
-                        { text: "OK" },
-                        { text: "Block this user", style: "destructive", onPress: handleBlockUser },
-                      ]);
-                    } catch {
-                      Alert.alert("Error", "Failed to submit report.");
-                    } finally {
-                      setIsSubmittingReport(false);
-                    }
-                  },
-                })),
-              ]);
+              setReportReason(null);
+              setReportDetails("");
+              setReportingUser(true);
             }}
             style={({ pressed }) => [styles.menuAction, { opacity: pressed ? 0.7 : 1 }]}
           >
@@ -1835,7 +1864,7 @@ export default function ChatScreen() {
             onPress={() => {
               Alert.alert(
                 "Block User",
-                `Block ${title}? They won't be able to message you and you won't see their messages.`,
+                `Block ${title}?\n\nYou will no longer receive messages from this user and their content will be hidden.`,
                 [
                   { text: "Cancel", style: "cancel" },
                   { text: "Block", style: "destructive", onPress: handleBlockUser },
@@ -1851,25 +1880,39 @@ export default function ChatScreen() {
         </View>
       </Modal>
 
-      {/* ── Report Message modal (long-press on a specific message) ─────────── */}
+      {/* ── Unified report sheet: Report Message (long-press) + Report User (⋮ menu) */}
       <Modal
-        visible={reportingMessage !== null}
+        visible={reportingMessage !== null || reportingUser}
         transparent
         animationType="none"
-        onRequestClose={() => setReportingMessage(null)}
+        onRequestClose={() => {
+          setReportingMessage(null);
+          setReportingUser(false);
+          setReportReason(null);
+          setReportDetails("");
+        }}
       >
         <Pressable
           style={styles.menuOverlay}
-          onPress={() => setReportingMessage(null)}
+          onPress={() => {
+            setReportingMessage(null);
+            setReportingUser(false);
+            setReportReason(null);
+            setReportDetails("");
+          }}
         />
         <View style={styles.menuSheet}>
           <View style={styles.menuHandle} />
-          <Text style={styles.menuTitle}>Report this message?</Text>
+          <Text style={styles.menuTitle}>
+            {reportingMessage ? "Report this message?" : "Report User"}
+          </Text>
           <Text style={styles.menuSub}>Select the reason that best applies:</Text>
+
+          {/* Reason list — tap to select (does not submit immediately) */}
           {(["Harassment or bullying", "Hate or discrimination", "Threats or violence", "Sexual or inappropriate content", "Spam or scam", "Illegal activity", "Other"] as const).map((reason) => (
             <Pressable
               key={reason}
-              onPress={() => reportingMessage && handleReportMessage(reportingMessage, reason)}
+              onPress={() => setReportReason(reason)}
               style={({ pressed }) => [
                 styles.menuAction,
                 reportReason === reason && { backgroundColor: Colors.light.primary + "18" },
@@ -1883,6 +1926,36 @@ export default function ChatScreen() {
               )}
             </Pressable>
           ))}
+
+          {/* Optional details */}
+          <View style={styles.reportDetailsWrap}>
+            <TextInput
+              style={styles.reportDetailsInput}
+              placeholder="Additional details (optional)"
+              placeholderTextColor={Colors.light.mutedForeground}
+              value={reportDetails}
+              onChangeText={setReportDetails}
+              multiline
+              maxLength={500}
+              editable={!isSubmittingReport}
+            />
+          </View>
+
+          {/* Submit button — disabled until a reason is chosen */}
+          <Pressable
+            onPress={handleSubmitReport}
+            disabled={!reportReason || isSubmittingReport}
+            style={({ pressed }) => [
+              styles.reportSubmitBtn,
+              { opacity: (!reportReason || isSubmittingReport || pressed) ? 0.6 : 1 },
+            ]}
+          >
+            {isSubmittingReport ? (
+              <ActivityIndicator color="#fff" size="small" />
+            ) : (
+              <Text style={styles.reportSubmitText}>Submit Report</Text>
+            )}
+          </Pressable>
         </View>
       </Modal>
     </KeyboardAvoidingView>
@@ -2449,4 +2522,37 @@ const styles = StyleSheet.create({
   },
   menuActionText: { flex: 1, fontSize: 15, fontFamily: "Inter_500Medium", color: C.navy },
   menuDivider: { height: 1, backgroundColor: C.border, marginVertical: 4 },
+
+  // Report sheet extras
+  reportDetailsWrap: {
+    marginHorizontal: 20,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  reportDetailsInput: {
+    backgroundColor: C.input,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    color: C.navy,
+    minHeight: 68,
+    textAlignVertical: "top",
+  },
+  reportSubmitBtn: {
+    marginHorizontal: 20,
+    marginTop: 12,
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: "center",
+    backgroundColor: C.primary,
+  },
+  reportSubmitText: {
+    color: "#fff",
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
+  },
 });
