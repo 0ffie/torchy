@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Torchy",
-    "slug": "mobile",
+    "slug": "torchy",
     "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -27,7 +27,13 @@
         "backgroundColor": "#FFFFFF"
       },
       "icon": "./assets/images/icon.png",
-      "versionCode": 3
+      "versionCode": 3,
+      "permissions": [
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
     },
     "web": {
       "favicon": "./assets/images/icon.png"
@@ -55,11 +61,18 @@
           "photosPermission": "Torchy uses your photo library so you can choose an existing photo of a repair or service issue and attach it to a request or chat message."
         }
       ],
-      "expo-audio"
+      "expo-audio",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "378bc174-f3ac-4efa-99c5-c13f7948cc3d"
+      }
+    },
+    "owner": "torchy"
   }
 }

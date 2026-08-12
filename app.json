@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "Torchy",
+    "slug": "torchy",
+
+    "extra": {
+      "eas": {
+        "projectId": "378bc174-f3ac-4efa-99c5-c13f7948cc3d"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "com.torchy.workspace",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    }
+  }
+}
