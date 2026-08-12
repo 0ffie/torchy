@@ -2,7 +2,7 @@
   "expo": {
     "name": "Torchy",
     "slug": "torchy",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "mobile",
@@ -16,7 +16,7 @@
     "ios": {
       "supportsTablet": false,
       "icon": "./assets/images/icon.png",
-      "buildNumber": "3",
+      "buildNumber": "14",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Torchy uses your microphone so you can record and send voice messages in conversations with customers and service providers."
       }
