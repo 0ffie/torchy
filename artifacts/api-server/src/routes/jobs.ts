@@ -47,6 +47,15 @@ async function formatJob(
   customerName: string,
   businessName: string,
 ) {
+  // Derive isPaid from the payments table — the authoritative source of truth.
+  // Do NOT hardcode false here; doing so causes every poll to silently revert
+  // an optimistic mark-paid update.
+  const [payment] = await db
+    .select({ status: payments.status })
+    .from(payments)
+    .where(eq(payments.jobId, job.id))
+    .limit(1);
+
   return {
     id: job.id.toString(),
     requestId: job.requestId.toString(),
@@ -60,7 +69,7 @@ async function formatJob(
     price: offer?.price ?? 0,
     currency: offer?.currency ?? "USD",
     status: DB_TO_MOBILE_STATUS[job.status] ?? job.status,
-    isPaid: false,
+    isPaid: payment?.status === "paid",
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),
   };

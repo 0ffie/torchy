@@ -32,6 +32,10 @@ export default function LoginScreen() {
 
   const C = Colors.dark;
 
+  const dlog = (label: string, ...args: unknown[]) => {
+    if (__DEV__) console.log(`[LOGIN] ${label}`, ...args);
+  };
+
   const handleLogin = async () => {
     if (!email.trim() || !password) {
       setError(t.auth.errors.emptyFields);
@@ -39,12 +43,17 @@ export default function LoginScreen() {
     }
     setError(null);
     setLoading(true);
+    dlog("LOGIN_STARTED");
     try {
       await login(email.trim(), password);
+      dlog("LOGIN_SUCCESS");
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : t.auth.errors.loginFailed);
+      const msg = e instanceof Error ? e.message : t.auth.errors.loginFailed;
+      dlog("LOGIN_FAILED", msg);
+      setError(msg);
     } finally {
       setLoading(false);
+      dlog("LOGIN_FINISHED");
     }
   };
 

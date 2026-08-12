@@ -62,29 +62,31 @@ router.post("/auth/register", async (req, res) => {
 
   const { email, password, name, role } = parsed.data;
 
-  const existing = await db.select().from(users).where(eq(users.email, email.toLowerCase())).limit(1);
-  if (existing.length > 0) {
-    res.status(409).json({ error: "Email already registered" });
-    return;
+  try {
+    const existing = await db.select().from(users).where(eq(users.email, email.toLowerCase())).limit(1);
+    if (existing.length > 0) {
+      res.status(409).json({ error: "An account with this email already exists." });
+      return;
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    const [user] = await db.insert(users).values({
+      email: email.toLowerCase(),
+      passwordHash,
+      name,
+      role,
+    }).returning();
+
+    const authUser: AuthUser = { id: user!.id, email: user!.email, role: user!.role as "customer" | "business", name: user!.name };
+    const accessToken = signAccess(authUser);
+    const refreshToken = await issueRefreshToken(user!.id);
+
+    req.log.info({ userId: user!.id, role }, "New user registered");
+    res.status(201).json({ accessToken, refreshToken, user: authUser });
+  } catch (err) {
+    req.log.error({ err }, "Registration failed");
+    res.status(500).json({ error: "Registration failed. Please try again." });
   }
-
-  const passwordHash = await bcrypt.hash(password, 12);
-  const [user] = await db.insert(users).values({
-    email: email.toLowerCase(),
-    passwordHash,
-    name,
-    role,
-  }).returning();
-
-  const authUser: AuthUser = { id: user.id, email: user.email, role: user.role as "customer" | "business", name: user.name };
-  const accessToken = signAccess(authUser);
-  const refreshToken = await issueRefreshToken(user.id);
-
-  res.status(201).json({
-    accessToken,
-    refreshToken,
-    user: authUser,
-  });
 });
 
 router.post("/auth/login", async (req, res) => {
@@ -95,23 +97,31 @@ router.post("/auth/login", async (req, res) => {
   }
 
   const { email, password } = parsed.data;
-  const [user] = await db.select().from(users).where(eq(users.email, email.toLowerCase())).limit(1);
-  if (!user) {
-    res.status(401).json({ error: "Invalid email or password" });
-    return;
+
+  try {
+    const [user] = await db.select().from(users).where(eq(users.email, email.toLowerCase())).limit(1);
+    if (!user) {
+      // Use a distinct 404 so the client can show a precise message without guessing
+      res.status(404).json({ error: "No account found with this email address." });
+      return;
+    }
+
+    const valid = await bcrypt.compare(password, user.passwordHash);
+    if (!valid) {
+      res.status(401).json({ error: "Incorrect password. Please try again." });
+      return;
+    }
+
+    const authUser: AuthUser = { id: user.id, email: user.email, role: user.role as "customer" | "business", name: user.name };
+    const accessToken = signAccess(authUser);
+    const refreshToken = await issueRefreshToken(user.id);
+
+    req.log.info({ userId: user.id }, "User logged in");
+    res.json({ accessToken, refreshToken, user: authUser });
+  } catch (err) {
+    req.log.error({ err }, "Login failed");
+    res.status(500).json({ error: "Login failed. Please try again." });
   }
-
-  const valid = await bcrypt.compare(password, user.passwordHash);
-  if (!valid) {
-    res.status(401).json({ error: "Invalid email or password" });
-    return;
-  }
-
-  const authUser: AuthUser = { id: user.id, email: user.email, role: user.role as "customer" | "business", name: user.name };
-  const accessToken = signAccess(authUser);
-  const refreshToken = await issueRefreshToken(user.id);
-
-  res.json({ accessToken, refreshToken, user: authUser });
 });
 
 router.post("/auth/refresh", async (req, res) => {

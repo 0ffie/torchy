@@ -507,7 +507,11 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
       const token = accessTokenRef.current;
       if (!token) throw new Error("Not authenticated");
       const api = buildApiClient(token);
-      await api.post<unknown>(`/jobs/${jobId}/mark-paid`, {});
+      if (__DEV__) console.log("[JOBS] MARK_PAID_PRESSED", { jobId });
+      if (__DEV__) console.log("[JOBS] PAYMENT_UPDATE_STARTED", { jobId });
+      const response = await api.post<unknown>(`/jobs/${jobId}/mark-paid`, {});
+      if (__DEV__) console.log("[JOBS] PAYMENT_UPDATE_RESPONSE", response);
+      if (__DEV__) console.log("[JOBS] PAYMENT_UPDATE_SUCCESS", { jobId });
       setJobs((prev) => prev.map((j) => (j.id === jobId ? { ...j, isPaid: true } : j)));
       const job = jobs.find((j) => j.id === jobId);
       if (job && userIdKey) {

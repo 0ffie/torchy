@@ -1,0 +1,368 @@
+Fix the following three production bugs in Torchy.
+
+Do not redesign the app. Do not change working features. Focus on finding the actual root causes and fixing persistence, loading states, backend errors, and stale data.
+
+## BUG 1 — LOGIN WITH NON-EXISTING EMAIL LOADS FOREVER
+
+Current behavior:
+
+* User enters an email/password for an account that does not exist.
+* The app starts loading.
+* Loading continues indefinitely.
+* No useful error message appears.
+
+Expected behavior:
+
+If no account exists for that email, stop loading and show a clear message such as:
+
+“No account was found with this email address.”
+
+Also provide a way to:
+
+* Try Again
+* Create Account
+
+Requirements:
+
+* Never leave the login screen in an infinite loading state.
+* Every authentication request must have success, error, and finally handling.
+* Always reset `isLoading` / `isSigningIn` in `finally`.
+* Handle invalid credentials separately from network/server errors.
+* Do not navigate away unless authentication actually succeeds.
+* Do not let an auth guard show a permanent spinner when authentication fails.
+
+Use logic equivalent to:
+
+```ts
+try {
+  setIsSigningIn(true);
+
+  const result = await signIn(email, password);
+
+  if (!result?.user) {
+    throw new Error('AUTH_USER_NOT_FOUND');
+  }
+
+  await loadUserProfile(result.user.id);
+
+  router.replace('/home');
+} catch (error) {
+  console.error('LOGIN_ERROR', error);
+
+  showFriendlyLoginError(error);
+} finally {
+  setIsSigningIn(false);
+}
+```
+
+Also inspect the root auth/loading guard.
+
+A failed login must result in:
+
+```text
+authenticated = false
+loading = false
+```
+
+not:
+
+```text
+authenticated = false
+loading = true forever
+```
+
+---
+
+## BUG 2 — USERS CANNOT SIGN UP
+
+Current behavior:
+
+* New user enters signup details.
+* Taps Create Account / Sign Up.
+* App starts loading.
+* Loading continues indefinitely.
+* Account creation does not complete.
+
+Trace the complete signup flow:
+
+1. Form validation
+2. Authentication account creation
+3. Profile/database record creation
+4. Terms acceptance state
+5. Onboarding state
+6. Session refresh
+7. Navigation
+8. Root authentication guard
+
+Find exactly where the signup promise or state gets stuck.
+
+Requirements:
+
+* New account creation must actually finish.
+* Always reset signup loading state in `finally`.
+* Do not wait forever for a profile record that failed to create.
+* Surface database/authentication errors to the user.
+* Do not swallow backend errors.
+* Do not navigate until required account/profile creation succeeds.
+* Do not create duplicate accounts from repeated taps.
+* Disable the signup button while submitting.
+
+If email verification is required:
+
+* handle that intentionally
+* show the appropriate verification screen/message
+* do not leave the user on an infinite spinner
+
+If email verification is not required:
+
+* create session
+* load profile
+* continue to Terms/onboarding/home as appropriate
+
+Test with a completely new email address.
+
+---
+
+## BUG 3 — “MARK AS PAID” DOES NOT PERSIST
+
+Current behavior:
+
+A completed job shows:
+
+“Payment Pending”
+
+The user opens the job and chooses the action to mark/consider the job paid.
+
+The UI may temporarily change or navigate back, but when the Jobs screen reloads it still says:
+
+“Payment Pending.”
+
+This must be fixed.
+
+Trace the full payment-status flow:
+
+1. User taps Mark as Paid / Consider Paid
+2. Confirmation is shown if applicable
+3. Backend/database update is executed
+4. Backend update response is checked
+5. Local job state is updated
+6. Jobs query/cache is refreshed
+7. Job detail screen reloads
+8. Jobs list reloads
+
+Find the exact cause of the status reverting to pending.
+
+Do not simply change the visual label.
+
+The database must actually persist the paid state.
+
+Use one authoritative payment-status field.
+
+For example:
+
+```text
+payment_status:
+pending
+paid
+```
+
+or the equivalent currently used by Torchy.
+
+Do not have conflicting fields such as:
+
+```text
+isPaid
+paymentStatus
+payment_status
+paidAt
+```
+
+being interpreted differently in different screens.
+
+If several fields already exist, normalize the logic so one source of truth controls payment status.
+
+When Mark as Paid succeeds, persist something equivalent to:
+
+```ts
+{
+  payment_status: 'paid',
+  paid_at: new Date().toISOString()
+}
+```
+
+Check the backend/database result.
+
+Example:
+
+```ts
+const { data, error } = await updateJobPaymentStatus(jobId, 'paid');
+
+if (error) {
+  throw error;
+}
+
+if (!data) {
+  throw new Error('PAYMENT_STATUS_UPDATE_FAILED');
+}
+```
+
+After successful persistence:
+
+* update local job state immediately
+* invalidate/refetch the jobs query
+* invalidate/refetch job detail
+* refresh earnings calculations if payment state affects earnings
+
+The UI should then show:
+
+“Paid”
+
+instead of:
+
+“Payment Pending”
+
+The state must remain Paid after:
+
+* navigating away
+* opening the job again
+* refreshing the Jobs screen
+* closing and reopening the app
+* logging out and logging back in
+
+---
+
+## CHECK DATABASE PERMISSIONS
+
+For all three bugs, inspect backend/database permissions and security rules.
+
+Specifically verify that authenticated users have permission to:
+
+* create their own user/profile during signup
+* read their own profile after login
+* update payment status where their role is allowed to do so
+
+If an update is failing because of RLS/security rules, fix the correct policy instead of hiding the error.
+
+Do not weaken security globally.
+
+---
+
+## REMOVE INFINITE LOADING STATES
+
+Search the authentication, signup, profile-loading, job-detail, and payment-update code for loading states that can remain true after an error.
+
+Every async operation should follow:
+
+```ts
+setLoading(true);
+
+try {
+  // operation
+} catch (error) {
+  // handle error
+} finally {
+  setLoading(false);
+}
+```
+
+No screen should spin forever after a failed request.
+
+Add a reasonable timeout/error fallback for requests that genuinely hang.
+
+---
+
+## ADD DEVELOPMENT LOGGING
+
+Add temporary development logs for:
+
+```text
+LOGIN_STARTED
+LOGIN_SUCCESS
+LOGIN_FAILED
+LOGIN_FINISHED
+
+SIGNUP_STARTED
+AUTH_ACCOUNT_CREATED
+PROFILE_CREATION_STARTED
+PROFILE_CREATION_SUCCESS
+PROFILE_CREATION_FAILED
+SIGNUP_FAILED
+SIGNUP_FINISHED
+
+MARK_PAID_PRESSED
+PAYMENT_UPDATE_STARTED
+PAYMENT_UPDATE_RESPONSE
+PAYMENT_UPDATE_SUCCESS
+PAYMENT_UPDATE_FAILED
+PAYMENT_CACHE_REFRESHED
+```
+
+Do not log passwords, tokens, or sensitive personal information.
+
+---
+
+## TEST EXACTLY THESE SCENARIOS
+
+### Login test
+
+1. Enter an email that has never registered.
+2. Tap Login.
+3. Confirm loading stops.
+4. Confirm a useful “account not found” or authentication error appears.
+5. Confirm user can try again or sign up.
+
+Then:
+
+1. Enter a valid existing account.
+2. Confirm normal login still works.
+
+### Signup test
+
+1. Use a completely new email.
+2. Create an account.
+3. Confirm signup completes.
+4. Confirm user reaches the correct Terms/onboarding flow.
+5. Confirm account/profile exists in backend.
+6. Close app.
+7. Reopen app.
+8. Confirm the account still works.
+
+### Payment test
+
+1. Open a completed job currently showing Payment Pending.
+2. Tap Mark as Paid / Consider Paid.
+3. Confirm the backend update succeeds.
+4. Return to Jobs.
+5. Confirm status says Paid.
+6. Open the job again.
+7. Confirm it still says Paid.
+8. Close and reopen Torchy.
+9. Confirm it still says Paid.
+
+---
+
+## FINAL ACCEPTANCE REQUIREMENTS
+
+Do not report completion until all of these are true:
+
+* nonexistent-account login never spins forever
+* failed login shows a useful message
+* valid login still works
+* new users can successfully sign up
+* signup never spins forever
+* signup errors are visible instead of swallowed
+* account/profile creation persists
+* Mark as Paid actually updates the backend
+* Paid status persists after refresh/restart
+* Jobs list and job detail agree on payment status
+* no stale cache changes Paid back to Pending
+* no unrelated features are broken
+
+At the end, report:
+
+1. exact root cause of the login loop
+2. exact root cause of the signup loop
+3. exact root cause of the payment-status bug
+4. files changed
+5. backend/database changes made
+6. test results for all three issues

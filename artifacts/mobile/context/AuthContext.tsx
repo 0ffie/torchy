@@ -41,14 +41,34 @@ export function useAuth(): AuthContextValue {
   return ctx;
 }
 
-async function apiPost(path: string, body: unknown): Promise<{ ok: boolean; data: unknown }> {
-  const res = await fetch(`${BASE_URL}/api${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json();
-  return { ok: res.ok, data };
+const REQUEST_TIMEOUT_MS = 15_000;
+
+function dlog(label: string, ...args: unknown[]) {
+  if (__DEV__) console.log(`[AUTH] ${label}`, ...args);
+}
+
+/** Fetch with a hard 15-second timeout so a hung server never leaves the app
+ *  in an infinite loading state. Returns { ok, status, data }. */
+async function apiPost(path: string, body: unknown): Promise<{ ok: boolean; status: number; data: unknown }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${BASE_URL}/api${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const data = await res.json();
+    return { ok: res.ok, status: res.status, data };
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error("Request timed out. Please check your connection and try again.");
+    }
+    throw new Error("Network error. Please check your connection and try again.");
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -93,27 +113,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
-    const { ok, data } = await apiPost("/auth/login", { email, password });
+    dlog("LOGIN_STARTED");
+    const { ok, status, data } = await apiPost("/auth/login", { email, password });
     if (!ok) {
-      const err = (data as { error?: string }).error ?? "Login failed";
-      throw new Error(err);
+      // Surface distinct messages for "no account" vs "wrong password" vs server error
+      const serverMsg = (data as { error?: string }).error;
+      const msg =
+        status === 404 ? (serverMsg ?? "No account found with this email address.") :
+        status === 401 ? (serverMsg ?? "Incorrect password. Please try again.") :
+        status >= 500  ? "Server error. Please try again in a moment." :
+                         (serverMsg ?? "Login failed. Please try again.");
+      dlog("LOGIN_FAILED", { status, msg });
+      throw new Error(msg);
     }
     const { accessToken: access, refreshToken: refresh, user: u } = data as { accessToken: string; refreshToken: string; user: AuthUser };
     await storeTokens(access, refresh);
     setAccessToken(access);
     setUser(u);
+    dlog("LOGIN_SUCCESS", { userId: u.id, role: u.role });
   }, []);
 
   const register = useCallback(async (email: string, password: string, name: string, role: "customer" | "business") => {
-    const { ok, data } = await apiPost("/auth/register", { email, password, name, role });
+    dlog("SIGNUP_STARTED");
+    const { ok, status, data } = await apiPost("/auth/register", { email, password, name, role });
     if (!ok) {
-      const err = (data as { error?: string }).error ?? "Registration failed";
-      throw new Error(err);
+      const serverMsg = (data as { error?: string }).error;
+      const msg =
+        status === 409 ? (serverMsg ?? "An account with this email already exists.") :
+        status >= 500  ? "Server error during signup. Please try again." :
+                         (serverMsg ?? "Registration failed. Please try again.");
+      dlog("SIGNUP_FAILED", { status, msg });
+      throw new Error(msg);
     }
+    dlog("AUTH_ACCOUNT_CREATED");
     const { accessToken: access, refreshToken: refresh, user: u } = data as { accessToken: string; refreshToken: string; user: AuthUser };
     await storeTokens(access, refresh);
     setAccessToken(access);
     setUser(u);
+    dlog("PROFILE_CREATION_SUCCESS", { userId: u.id, role: u.role });
   }, []);
 
   const logout = useCallback(async () => {

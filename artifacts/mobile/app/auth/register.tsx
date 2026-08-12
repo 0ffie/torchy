@@ -34,6 +34,10 @@ export default function RegisterScreen() {
 
   const C = Colors.dark;
 
+  const dlog = (label: string, ...args: unknown[]) => {
+    if (__DEV__) console.log(`[REGISTER] ${label}`, ...args);
+  };
+
   const handleRegister = async () => {
     if (!name.trim() || !email.trim() || !password) {
       setError(t.auth.errors.allFields);
@@ -45,10 +49,14 @@ export default function RegisterScreen() {
     }
     setError(null);
     setLoading(true);
+    dlog("SIGNUP_STARTED");
     try {
       await register(email.trim(), password, name.trim(), role);
+      dlog("SIGNUP_FINISHED");
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : t.auth.errors.registerFailed);
+      const msg = e instanceof Error ? e.message : t.auth.errors.registerFailed;
+      dlog("SIGNUP_FAILED", msg);
+      setError(msg);
     } finally {
       setLoading(false);
     }
