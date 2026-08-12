@@ -2,6 +2,7 @@
   "expo": {
     "name": "Torchy",
     "slug": "torchy",
+    "version": "1.1.1",
 
     "extra": {
       "eas": {
@@ -9,6 +10,7 @@
       }
     },
     "ios": {
+      "buildNumber": "13"
       "bundleIdentifier": "com.torchy.workspace",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
