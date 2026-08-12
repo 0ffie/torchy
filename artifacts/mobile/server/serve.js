@@ -117,6 +117,14 @@ const server = http.createServer((req, res) => {
     pathname = pathname.slice(basePath.length) || "/";
   }
 
+  // Health / readiness check — required by artifact.toml `ensurePreviewReachable = "/status"`
+  // In development Metro serves this; in production the serve script must handle it.
+  if (pathname === "/status") {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ status: "packager-status:running" }));
+    return;
+  }
+
   // Delete Account page — publicly accessible, no auth required
   if (pathname === "/delete-account" || pathname === "/delete-account/") {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
