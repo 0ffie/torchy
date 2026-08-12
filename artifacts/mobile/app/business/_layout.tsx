@@ -1,4 +1,4 @@
-import { Slot, useRouter, useSegments } from "expo-router";
+import { Stack, useRouter, useSegments } from "expo-router";
 import React, { useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { useAuth } from "@/context/AuthContext";
@@ -45,5 +45,17 @@ export default function BusinessLayout() {
     );
   }
 
-  return <Slot />;
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="dashboard" options={{ animation: "slide_from_bottom" }} />
+      <Stack.Screen name="create-business" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="jobs" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="earnings" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="business-profile" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="notifications" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="messages" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="requests" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="request-detail" options={{ animation: "slide_from_right" }} />
+    </Stack>
+  );
 }

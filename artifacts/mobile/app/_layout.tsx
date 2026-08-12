@@ -157,16 +157,8 @@ function RootLayoutNav({ onboarded, langSelected }: { onboarded: boolean; langSe
         <Stack.Screen name="notifications" options={{ headerShown: false, animation: "slide_from_right" }} />
         <Stack.Screen name="chat" options={{ headerShown: false, animation: "slide_from_right" }} />
 
-        {/* Business */}
-        <Stack.Screen name="business/dashboard" options={{ headerShown: false, animation: "slide_from_bottom" }} />
-        <Stack.Screen name="business/create-business" options={{ headerShown: false, animation: "slide_from_right" }} />
-        <Stack.Screen name="business/jobs" options={{ headerShown: false, animation: "slide_from_right" }} />
-        <Stack.Screen name="business/earnings" options={{ headerShown: false, animation: "slide_from_right" }} />
-        <Stack.Screen name="business/business-profile" options={{ headerShown: false, animation: "slide_from_right" }} />
-        <Stack.Screen name="business/notifications" options={{ headerShown: false, animation: "slide_from_right" }} />
-        <Stack.Screen name="business/messages" options={{ headerShown: false, animation: "slide_from_right" }} />
-        <Stack.Screen name="business/requests" options={{ headerShown: false, animation: "slide_from_right" }} />
-        <Stack.Screen name="business/request-detail" options={{ headerShown: false, animation: "slide_from_right" }} />
+        {/* Business — nested layout; screens are registered in app/business/_layout.tsx */}
+        <Stack.Screen name="business" options={{ headerShown: false }} />
 
         {/* Consumer profile sub-screens */}
         <Stack.Screen name="profile/personal-info" options={{ headerShown: false, animation: "slide_from_right" }} />
