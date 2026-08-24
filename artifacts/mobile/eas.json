@@ -9,7 +9,9 @@
         "buildType": "app-bundle",
         "gradleCommand": ":app:bundleRelease"
       },
-      "env": {}
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://gettorchy.com"
+      }
     }
   },
   "submit": {

@@ -28,10 +28,9 @@ import { ONBOARDING_KEY } from "@/app/onboarding";
 import { LANG_SELECTED_KEY } from "@/app/language-select";
 import { TERMS_ACCEPTED_KEY } from "@/app/terms";
 import { TermsProvider } from "@/context/TermsContext";
+import { API_URL_SOURCE, BASE_URL } from "@/lib/api";
 
-if (process.env.EXPO_PUBLIC_DOMAIN) {
-  setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
-}
+setBaseUrl(BASE_URL);
 
 SplashScreen.preventAutoHideAsync();
 
@@ -78,6 +77,12 @@ function AuthGate({ children, termsAccepted }: { children: React.ReactNode; term
     if (!user && !inAuthGroup && !inOnboarding) {
       router.replace("/auth/login" as any);
     } else if (user && inAuthGroup) {
+      if (__DEV__) {
+        console.log("[AUTH_GATE] LOGIN_NAVIGATION_STARTED", {
+          apiUrl: BASE_URL,
+          apiSource: API_URL_SOURCE,
+        });
+      }
       if (!onboardingCompleted) {
         const step = firstIncompleteStep(personalInfoCompleted, locationStepCompleted, notificationStepCompleted);
         router.replace(step as any);

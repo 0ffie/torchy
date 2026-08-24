@@ -8,7 +8,7 @@ import React, {
   useState,
 } from "react";
 import { useAuth } from "./AuthContext";
-import { buildApiClient } from "@/lib/api";
+import { BASE_URL, buildApiClient } from "@/lib/api";
 
 export type Urgency = "low" | "medium" | "high" | "emergency";
 
@@ -199,9 +199,6 @@ export function TorchyProvider({ children }: { children: React.ReactNode }) {
       setIsAnalyzing(true);
 
       const api = buildApiClient(token);
-      const baseUrl = process.env.EXPO_PUBLIC_DOMAIN
-        ? `https://${process.env.EXPO_PUBLIC_DOMAIN}`
-        : "";
 
       try {
         const created = await api.post<ServiceRequest>("/requests", {
@@ -213,7 +210,7 @@ export function TorchyProvider({ children }: { children: React.ReactNode }) {
         setRequests((prev) => [created, ...prev]);
         setActiveRequestId(created.id);
 
-        fetch(`${baseUrl}/api/ai/analyze`, {
+        fetch(`${BASE_URL}/api/ai/analyze`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

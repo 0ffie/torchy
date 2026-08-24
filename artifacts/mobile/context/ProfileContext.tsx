@@ -8,7 +8,7 @@ import React, {
   useState,
 } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { buildApiClient } from "@/lib/api";
+import { API_URL_SOURCE, BASE_URL, buildApiClient } from "@/lib/api";
 import type { Language } from "@/i18n";
 
 export interface UserProfile {
@@ -107,6 +107,10 @@ const DEFAULT_SETTINGS: AppSettings = {
 
 const SETTINGS_KEY = "torchy_settings_guest";
 const PAYMENT_KEY = "torchy_payment_methods_guest";
+
+function dlog(label: string, ...args: unknown[]) {
+  if (__DEV__) console.log(`[PROFILE] ${label}`, ...args);
+}
 
 const NOTIF_SETTING_TO_API: Partial<Record<keyof AppSettings, string>> = {
   notificationsEnabled: "notificationsEnabled",
@@ -208,6 +212,10 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    // A new authenticated session must wait for its profile result before the
+    // auth gate decides whether to send the user to onboarding or terms.
+    setIsLoaded(false);
+    dlog("PROFILE_LOAD_STARTED", { baseUrl: BASE_URL, source: API_URL_SOURCE });
     const api = buildApiClient(accessToken);
     api
       .get<ApiProfile>("/profile")
@@ -219,12 +227,16 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         setLocationStepCompleted(data.locationStepCompleted);
         setNotificationStepCompleted(data.notificationStepCompleted);
         setAddresses(data.addresses ?? []);
+        dlog("PROFILE_LOAD_SUCCESS");
       })
-      .catch(() => {
+      .catch((error) => {
         setOnboardingCompleted(false);
         setPersonalInfoCompleted(false);
         setLocationStepCompleted(false);
         setNotificationStepCompleted(false);
+        dlog("PROFILE_LOAD_FAILED", {
+          message: error instanceof Error ? error.message : "unknown",
+        });
       })
       .finally(() => {
         setIsLoaded(true);

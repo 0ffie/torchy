@@ -1,8 +1,65 @@
-const BASE_URL = process.env.EXPO_PUBLIC_DOMAIN
-  ? `https://${process.env.EXPO_PUBLIC_DOMAIN}`
-  : "http://localhost:80";
+const LOCAL_DEVELOPMENT_API_URL = "http://localhost:80";
+const PRODUCTION_API_URL = "https://gettorchy.com";
+const REQUEST_TIMEOUT_MS = 15_000;
 
-export { BASE_URL };
+type ApiUrlSource =
+  | "EXPO_PUBLIC_API_URL"
+  | "EXPO_PUBLIC_DOMAIN"
+  | "production-default"
+  | "development-default";
+
+function toAbsoluteUrl(value: string | undefined): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    return new URL(candidate).origin;
+  } catch {
+    return null;
+  }
+}
+
+function isUnsafeProductionUrl(url: string): boolean {
+  const host = new URL(url).hostname.toLowerCase();
+  return (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "::1" ||
+    host.endsWith(".replit.dev") ||
+    host.endsWith(".expo.dev")
+  );
+}
+
+function resolveApiBaseUrl(): { url: string; source: ApiUrlSource } {
+  const configuredApiUrl = toAbsoluteUrl(process.env.EXPO_PUBLIC_API_URL);
+  const configuredDomainUrl = toAbsoluteUrl(process.env.EXPO_PUBLIC_DOMAIN);
+  const isDevelopmentBuild = typeof __DEV__ !== "undefined" && __DEV__;
+
+  if (configuredApiUrl && (isDevelopmentBuild || !isUnsafeProductionUrl(configuredApiUrl))) {
+    return { url: configuredApiUrl, source: "EXPO_PUBLIC_API_URL" };
+  }
+
+  if (configuredDomainUrl && (isDevelopmentBuild || !isUnsafeProductionUrl(configuredDomainUrl))) {
+    return { url: configuredDomainUrl, source: "EXPO_PUBLIC_DOMAIN" };
+  }
+
+  // A native release must never fall back to a device-local API server.
+  // The EAS production profile supplies this same public URL explicitly.
+  if (!isDevelopmentBuild) {
+    return { url: PRODUCTION_API_URL, source: "production-default" };
+  }
+
+  return { url: LOCAL_DEVELOPMENT_API_URL, source: "development-default" };
+}
+
+const resolvedApi = resolveApiBaseUrl();
+export const BASE_URL = resolvedApi.url;
+export const API_URL_SOURCE = resolvedApi.source;
+
+export function buildApiUrl(path: string): string {
+  return `${BASE_URL}/api${path}`;
+}
 
 export function buildApiClient(accessToken: string | null) {
   async function request<T = unknown>(
@@ -17,10 +74,18 @@ export function buildApiClient(accessToken: string | null) {
       headers["Authorization"] = `Bearer ${accessToken}`;
     }
 
-    const res = await fetch(`${BASE_URL}/api${path}`, {
-      ...options,
-      headers,
-    });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    let res: Response;
+    try {
+      res = await fetch(buildApiUrl(path), {
+        ...options,
+        headers,
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
 
     if (!res.ok) {
       const body = await res.json().catch(() => ({ error: "Unknown error" }));
@@ -35,11 +100,19 @@ export function buildApiClient(accessToken: string | null) {
     if (accessToken) {
       headers["Authorization"] = `Bearer ${accessToken}`;
     }
-    const res = await fetch(`${BASE_URL}/api${path}`, {
-      method: "POST",
-      headers,
-      body: formData,
-    });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    let res: Response;
+    try {
+      res = await fetch(buildApiUrl(path), {
+        method: "POST",
+        headers,
+        body: formData,
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
     if (!res.ok) {
       const body = await res.json().catch(() => ({ error: "Unknown error" }));
       throw new ApiError(res.status, (body as { error?: string }).error ?? "Upload failed", body);

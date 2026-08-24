@@ -7,10 +7,7 @@ import React, {
 } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as storage from "@/lib/secureStorage";
-
-const BASE_URL = process.env.EXPO_PUBLIC_DOMAIN
-  ? `https://${process.env.EXPO_PUBLIC_DOMAIN}`
-  : "http://localhost:80";
+import { API_URL_SOURCE, BASE_URL, buildApiUrl } from "@/lib/api";
 
 const ACCESS_TOKEN_KEY = "torchy_access_token";
 const REFRESH_TOKEN_KEY = "torchy_refresh_token";
@@ -49,23 +46,32 @@ function dlog(label: string, ...args: unknown[]) {
 
 /** Fetch with a hard 15-second timeout so a hung server never leaves the app
  *  in an infinite loading state. Returns { ok, status, data }. */
-async function apiPost(path: string, body: unknown): Promise<{ ok: boolean; status: number; data: unknown }> {
+async function apiPost(
+  path: string,
+  body: unknown,
+  operation: "LOGIN" | "SIGNUP" | "SESSION" = "SESSION"
+): Promise<{ ok: boolean; status: number; data: unknown }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const res = await fetch(`${BASE_URL}/api${path}`, {
+    dlog(`${operation}_API_URL_RESOLVED`, { baseUrl: BASE_URL, source: API_URL_SOURCE });
+    dlog(`${operation}_AUTH_REQUEST_STARTED`);
+    const res = await fetch(buildApiUrl(path), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
       signal: controller.signal,
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
+    dlog(`${operation}_AUTH_RESPONSE_RECEIVED`, { status: res.status, ok: res.ok });
     return { ok: res.ok, status: res.status, data };
   } catch (err: unknown) {
     if (err instanceof Error && err.name === "AbortError") {
-      throw new Error("Request timed out. Please check your connection and try again.");
+      dlog(`${operation}_TIMEOUT`);
+      throw new Error("Torchy is taking longer than expected to respond. Please try again.");
     }
-    throw new Error("Network error. Please check your connection and try again.");
+    dlog(`${operation}_FAILED`, { reason: "network" });
+    throw new Error("Unable to connect. Check your internet connection and try again.");
   } finally {
     clearTimeout(timer);
   }
@@ -90,7 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const stored = await storage.getItem(REFRESH_TOKEN_KEY);
       if (!stored) return false;
-      const { ok, data } = await apiPost("/auth/refresh", { refreshToken: stored });
+      const { ok, data } = await apiPost("/auth/refresh", { refreshToken: stored }, "SESSION");
       if (!ok) {
         await clearTokens();
         return false;
@@ -99,8 +105,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await storeTokens(newAccess, newRefresh);
       setAccessToken(newAccess);
       setUser(newUser);
+      dlog("SESSION_READY", { userId: newUser.id, role: newUser.role });
       return true;
-    } catch {
+    } catch (error) {
+      dlog("SESSION_FAILED", { message: error instanceof Error ? error.message : "unknown" });
       return false;
     }
   }, []);
@@ -114,14 +122,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     dlog("LOGIN_STARTED");
-    const { ok, status, data } = await apiPost("/auth/login", { email, password });
+    const { ok, status, data } = await apiPost("/auth/login", { email, password }, "LOGIN");
     if (!ok) {
       // Surface distinct messages for "no account" vs "wrong password" vs server error
       const serverMsg = (data as { error?: string }).error;
       const msg =
-        status === 404 ? (serverMsg ?? "No account found with this email address.") :
-        status === 401 ? (serverMsg ?? "Incorrect password. Please try again.") :
-        status >= 500  ? "Server error. Please try again in a moment." :
+        status === 404 ? (serverMsg ?? "No account was found with this email.") :
+        status === 401 ? (serverMsg ?? "Incorrect email or password.") :
+        status >= 500  ? "We couldn’t sign you in right now. Please try again." :
                          (serverMsg ?? "Login failed. Please try again.");
       dlog("LOGIN_FAILED", { status, msg });
       throw new Error(msg);
@@ -130,12 +138,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await storeTokens(access, refresh);
     setAccessToken(access);
     setUser(u);
-    dlog("LOGIN_SUCCESS", { userId: u.id, role: u.role });
+    dlog("LOGIN_SESSION_READY", { userId: u.id, role: u.role });
   }, []);
 
   const register = useCallback(async (email: string, password: string, name: string, role: "customer" | "business") => {
     dlog("SIGNUP_STARTED");
-    const { ok, status, data } = await apiPost("/auth/register", { email, password, name, role });
+    const { ok, status, data } = await apiPost("/auth/register", { email, password, name, role }, "SIGNUP");
     if (!ok) {
       const serverMsg = (data as { error?: string }).error;
       const msg =
@@ -150,7 +158,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await storeTokens(access, refresh);
     setAccessToken(access);
     setUser(u);
-    dlog("PROFILE_CREATION_SUCCESS", { userId: u.id, role: u.role });
+    dlog("SIGNUP_SESSION_READY", { userId: u.id, role: u.role });
   }, []);
 
   const logout = useCallback(async () => {

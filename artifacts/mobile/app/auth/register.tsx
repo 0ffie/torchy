@@ -52,13 +52,13 @@ export default function RegisterScreen() {
     dlog("SIGNUP_STARTED");
     try {
       await register(email.trim(), password, name.trim(), role);
-      dlog("SIGNUP_FINISHED");
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : t.auth.errors.registerFailed;
       dlog("SIGNUP_FAILED", msg);
       setError(msg);
     } finally {
       setLoading(false);
+      dlog("SIGNUP_FINISHED");
     }
   };
 

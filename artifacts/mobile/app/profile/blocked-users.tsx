@@ -13,6 +13,7 @@ import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useAuth } from "@/context/AuthContext";
 import Colors from "@/constants/colors";
+import { BASE_URL } from "@/lib/api";
 
 const C = Colors.light;
 
@@ -25,11 +26,6 @@ interface BlockedUser {
   name: string;
   role: "customer" | "business";
   createdAt: string;
-}
-
-function buildApiUrl(path: string) {
-  const base = process.env.EXPO_PUBLIC_API_URL ?? "";
-  return `${base}${path}`;
 }
 
 function initials(name: string) {
@@ -62,7 +58,7 @@ export default function BlockedUsersScreen() {
     if (!accessToken) return;
     try {
       setError(null);
-      const res = await fetch(buildApiUrl("/api/blocks"), {
+      const res = await fetch(`${BASE_URL}/api/blocks`, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -102,7 +98,7 @@ export default function BlockedUsersScreen() {
               setUnblockingId(user.blockedUserId);
               try {
                 const res = await fetch(
-                  buildApiUrl(`/api/blocks/${user.blockedUserId}`),
+                  `${BASE_URL}/api/blocks/${user.blockedUserId}`,
                   {
                     method: "DELETE",
                     headers: { Authorization: `Bearer ${accessToken}` },
