@@ -1,0 +1,331 @@
+Fix Torchy’s production authentication problem and prepare version 1.2.1.
+
+Do not redesign the authentication screens and do not simply increase the timeout. Diagnose and fix the actual production failure.
+
+## CURRENT PRODUCTION BUG
+
+In the App Store version of Torchy, users enter a valid email and password and tap Sign In.
+
+The app eventually displays:
+
+“Request timed out. Please check your connection and try again.”
+
+The device internet connection is working normally.
+
+Also investigate the Sign Up flow because it may be affected by the same backend/authentication problem.
+
+This is occurring in the production/App Store app, so specifically compare production configuration against the working development environment.
+
+---
+
+## 1. TRACE THE LOGIN REQUEST
+
+Trace the complete production login flow:
+
+1. User taps Sign In
+2. Authentication request starts
+3. Production API/auth URL is resolved
+4. Request reaches authentication service
+5. Authentication result is returned
+6. User/profile data loads
+7. Terms/onboarding status loads
+8. Session state updates
+9. Navigation proceeds
+
+Add temporary development logging that identifies where the request stops.
+
+Use logs such as:
+
+LOGIN_STARTED
+LOGIN_API_URL_RESOLVED
+LOGIN_AUTH_REQUEST_STARTED
+LOGIN_AUTH_RESPONSE_RECEIVED
+LOGIN_PROFILE_LOAD_STARTED
+LOGIN_PROFILE_LOAD_SUCCESS
+LOGIN_SESSION_READY
+LOGIN_NAVIGATION_STARTED
+LOGIN_FAILED
+LOGIN_TIMEOUT
+LOGIN_FINISHED
+
+Do not log passwords, access tokens, refresh tokens, or other secrets.
+
+---
+
+## 2. CHECK PRODUCTION API / BACKEND CONFIGURATION
+
+This is especially important.
+
+Verify that the production iOS build uses the correct production backend/auth URL.
+
+Check:
+
+* API base URL
+* authentication endpoint
+* production domain
+* environment variables
+* Replit production deployment URL
+* Expo public environment variables
+* build-time environment variables
+* runtime environment variables
+* database connection
+* auth service configuration
+
+Make sure the App Store build is NOT trying to connect to:
+
+* localhost
+* 127.0.0.1
+* a Replit development URL
+* an expired temporary development URL
+* an Expo Go-only endpoint
+* a stale preview domain
+
+The production app must use the live production Torchy backend.
+
+Search the entire mobile project for hard-coded development URLs.
+
+---
+
+## 3. CHECK REPLIT PRODUCTION BACKEND
+
+Confirm that the production backend is actually running and reachable.
+
+Test the authentication endpoint directly from the production environment.
+
+Confirm:
+
+* server responds
+* authentication route responds
+* database is reachable
+* database connection pool is healthy
+* no production secrets are missing
+* no requests are hanging indefinitely
+* no server startup errors exist
+
+If the production server was redeployed or changed recently, confirm the mobile app still points to the correct deployment.
+
+---
+
+## 4. DO NOT MISREPORT BACKEND FAILURES AS INTERNET FAILURES
+
+Currently the app reports:
+
+“Request timed out. Please check your connection and try again.”
+
+That is misleading if Torchy’s own server is unavailable.
+
+Differentiate errors.
+
+For an actual network failure:
+“Unable to connect. Check your internet connection and try again.”
+
+For a Torchy server timeout:
+“Torchy is taking longer than expected to respond. Please try again.”
+
+For invalid credentials:
+“Incorrect email or password.”
+
+For nonexistent accounts:
+“No account was found with this email.”
+
+For server errors:
+“We couldn’t sign you in right now. Please try again.”
+
+Always stop the loading indicator after an error.
+
+---
+
+## 5. FIX INFINITE / LONG AUTH LOADING
+
+Every authentication operation must clear loading state.
+
+Use proper try/catch/finally behavior.
+
+Equivalent:
+
+```ts
+setLoading(true);
+
+try {
+  const result = await signIn(email, password);
+
+  if (!result?.user) {
+    throw new Error("LOGIN_FAILED");
+  }
+
+  await refreshSessionAndProfile();
+
+  // navigate only after successful authentication
+} catch (error) {
+  handleLoginError(error);
+} finally {
+  setLoading(false);
+}
+```
+
+Do not leave the auth guard waiting forever for a session/profile that failed to load.
+
+---
+
+## 6. FIX SIGN UP TOO
+
+Trace the full production signup process:
+
+1. Validate signup form
+2. Create authentication account
+3. Create user profile
+4. Save required Terms acceptance/onboarding state
+5. Create/refresh session
+6. Load user profile
+7. Navigate to the appropriate next screen
+
+Test signup using a completely new email address.
+
+Fix:
+
+* hanging requests
+* missing production environment variables
+* failed profile creation
+* database permission/RLS problems
+* auth account created but profile creation failing
+* session refresh loops
+* loading state never being cleared
+
+If email verification is required, show the verification state clearly rather than displaying an endless spinner.
+
+---
+
+## 7. CHECK DATABASE / AUTH PERMISSIONS
+
+Confirm production authorization rules allow:
+
+* account creation
+* authenticated users reading their own profile
+* authenticated users updating required profile fields
+* terms acceptance persistence
+* onboarding persistence
+
+Do not disable security or broadly weaken RLS policies.
+
+Fix only the incorrect policy if permissions are the problem.
+
+---
+
+## 8. TEST THE ACTUAL PRODUCTION ENDPOINT
+
+Do not only test Expo Go.
+
+Test using the same production environment configuration used by the App Store build.
+
+Login tests:
+
+1. Valid existing account
+2. Incorrect password
+3. Email with no account
+4. Temporarily unavailable backend
+5. Normal network connection
+
+Signup tests:
+
+1. Completely new email
+2. Account created
+3. Profile created
+4. User reaches correct Terms/onboarding screen
+5. Close/reopen app
+6. New account can sign in afterward
+
+No scenario should result in an indefinite spinner.
+
+---
+
+## 9. VERSION UPDATE
+
+Update the REAL mobile Expo configuration:
+
+`artifacts/mobile/app.json`
+
+Change:
+
+```json
+"version": "1.2.0"
+```
+
+to:
+
+```json
+"version": "1.2.1"
+```
+
+Set the iOS build number to:
+
+```json
+"buildNumber": "15"
+```
+
+Do not edit only the workspace-level app.json.
+
+Do not change:
+
+* Torchy bundle identifier
+* EAS project ID
+* Expo owner
+* existing App Store identity
+
+Confirm that the effective Expo configuration reports:
+
+Version:
+1.2.1
+
+iOS build:
+15
+
+---
+
+## 10. VERIFY EXPO CONFIGURATION
+
+After changes, run from:
+
+`artifacts/mobile`
+
+the appropriate Expo config and doctor checks.
+
+Confirm:
+
+* Expo configuration resolves correctly
+* expo-doctor passes
+* production environment variables resolve
+* EAS still points to the existing Torchy project
+
+Do not accidentally create a new EAS project.
+
+---
+
+## FINAL ACCEPTANCE REQUIREMENTS
+
+Do not report this fixed until:
+
+* existing users can sign in successfully in production
+* valid login no longer times out
+* wrong password produces a useful error
+* nonexistent email produces a useful error
+* signup with a brand-new email succeeds
+* signup does not loop indefinitely
+* profile creation succeeds
+* auth loading always stops after success or failure
+* production app uses the correct live backend
+* no localhost/development URL is used in production
+* version is 1.2.1
+* iOS build number is 15
+* expo-doctor passes
+* existing EAS project and bundle identifier remain unchanged
+
+At the end, tell me:
+
+1. exact root cause of the login timeout
+2. whether signup had the same root cause
+3. exact production API/auth URL source being used
+4. files changed
+5. environment/configuration changes made
+6. login test results
+7. signup test results
+8. confirmed app version and build number
