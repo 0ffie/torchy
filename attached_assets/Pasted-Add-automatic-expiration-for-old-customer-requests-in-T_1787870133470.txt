@@ -1,0 +1,206 @@
+Add automatic expiration for old customer requests in Torchy.
+
+CURRENT PROBLEM
+
+Business users can see very old customer requests in the dashboard/opportunity feed, including requests that are many days or weeks old.
+
+This makes the business feed cluttered with outdated opportunities.
+
+Do not redesign the dashboard.
+Keep the current request cards and layout.
+
+==================================================
+1. ADD REQUEST EXPIRATION
+==================================================
+
+Every new customer request should have:
+
+created_at
+expires_at
+status
+
+Use a default expiration period of 7 days.
+
+Example:
+
+expires_at = created_at + 7 days
+
+Statuses should support at minimum:
+
+open
+accepted
+completed
+cancelled
+expired
+
+==================================================
+2. BUSINESS FEED FILTERING
+==================================================
+
+The business opportunity feed should only return requests where:
+
+status = "open"
+
+AND
+
+expires_at > current time
+
+Do not show expired requests.
+
+Do not show:
+- completed requests
+- cancelled requests
+- accepted/closed requests that are no longer available
+- requests older than the expiration period
+
+Sort visible requests:
+
+newest first
+
+==================================================
+3. AUTO-EXPIRE OLD REQUESTS
+==================================================
+
+When a request passes expires_at:
+
+change its status to:
+
+expired
+
+This should happen automatically.
+
+Preferred implementation:
+- server-side scheduled job / cron task
+OR
+- database scheduled function
+OR
+- safe backend expiration check
+
+Do not rely only on the mobile UI to hide requests.
+
+==================================================
+4. HANDLE EXISTING OLD REQUESTS
+==================================================
+
+For existing requests already in the database:
+
+If:
+status = open
+
+and
+
+created_at is older than 7 days
+
+then mark them:
+
+expired
+
+Do this safely as a one-time migration/backfill.
+
+Do not change completed, cancelled, or already-accepted jobs.
+
+==================================================
+5. CUSTOMER VIEW
+==================================================
+
+If a customer opens one of their own expired requests, show:
+
+“Expired”
+
+instead of showing it as active.
+
+Optionally offer:
+
+“Post Again”
+
+which creates a new request using the old request details.
+
+Do not automatically repost expired requests.
+
+==================================================
+6. BUSINESS DASHBOARD UX
+==================================================
+
+Business dashboard should show:
+
+- only fresh open opportunities
+- newest first
+- no outdated 20/30/40-day-old requests
+
+Keep the existing age label such as:
+
+“2h ago”
+“1d ago”
+“4d ago”
+
+Once expired, it should disappear from the business discovery feed.
+
+==================================================
+7. REAL-TIME / REFRESH BEHAVIOR
+==================================================
+
+When a request expires:
+
+- remove it from the feed on next refresh
+- if realtime subscriptions are available, remove it immediately
+- do not require reinstalling or restarting the app
+
+When a new request is created:
+
+- it should appear normally for matching businesses
+
+==================================================
+8. DO NOT DELETE HISTORY
+==================================================
+
+Do not permanently delete expired requests.
+
+Keep them for:
+- customer history
+- analytics
+- moderation
+- support
+- audit history
+
+Use status = expired instead of deleting the database row.
+
+==================================================
+9. TESTS
+==================================================
+
+Test:
+
+1. Create a new request.
+2. Confirm it appears in business feed.
+3. Confirm newest requests appear first.
+4. Simulate expires_at in the past.
+5. Confirm it disappears from business feed.
+6. Confirm status becomes expired.
+7. Confirm customer can still see it in their history.
+8. Confirm completed/cancelled requests are unaffected.
+9. Confirm existing requests older than 7 days no longer appear.
+10. Confirm a fresh new request still appears immediately.
+
+==================================================
+FINAL ACCEPTANCE REQUIREMENTS
+==================================================
+
+Do not report completion until:
+
+- new requests receive expires_at
+- default expiry is 7 days
+- old open requests are marked expired
+- expired requests are removed from business dashboard
+- backend enforces expiration
+- new requests still appear correctly
+- customer history is preserved
+- no request history is permanently deleted
+
+At the end, report:
+
+1. files changed
+2. database fields added
+3. how automatic expiration runs
+4. how old existing requests were handled
+5. exact business feed query/filter
+6. test results

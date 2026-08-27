@@ -1,0 +1,214 @@
+==================================================
+10. CUSTOMER CAN CANCEL A REQUEST
+==================================================
+
+Add a visible “Cancel Request” option for customers on their own active/open requests.
+
+Do not show this option to businesses.
+
+Suggested locations:
+- request detail screen
+- customer request card overflow menu
+- active request management screen
+
+When customer taps:
+
+“Cancel Request”
+
+show confirmation:
+
+Title:
+“Cancel this request?”
+
+Message:
+“Businesses will no longer be able to see or send offers for this request.”
+
+Buttons:
+- Keep Request
+- Cancel Request
+
+==================================================
+11. CANCELLATION BEHAVIOR
+==================================================
+
+When the customer confirms cancellation:
+
+- update request status to:
+  cancelled
+
+- set:
+  cancelled_at = current timestamp
+
+- immediately remove the request from all business discovery/opportunity feeds
+
+- prevent businesses from sending any new offers
+
+- prevent the request from appearing in matching/search results
+
+- remove it from realtime feeds if the app uses subscriptions
+
+- refresh affected screens immediately without requiring app restart
+
+==================================================
+12. BACKEND ENFORCEMENT
+==================================================
+
+Cancellation must be enforced on the backend.
+
+Do not implement this as UI-only hiding.
+
+Every business request query must exclude:
+
+status = cancelled
+
+Every offer-creation endpoint must reject offers for cancelled requests.
+
+Example logic:
+
+if request.status !== 'open':
+    reject offer creation
+
+Do not allow a business to send an offer through:
+- stale cached request screen
+- old notification
+- direct API call
+- previously opened request detail
+
+==================================================
+13. WHAT “REMOVED FROM THE SYSTEM” MEANS
+==================================================
+
+For the business side:
+
+A cancelled request should effectively disappear completely.
+
+Businesses must no longer be able to:
+- discover it
+- search it
+- open it from the feed
+- send an offer
+- interact with it
+
+However, do NOT permanently delete the database record.
+
+Keep the cancelled request internally for:
+- customer history
+- support
+- moderation
+- analytics
+- audit purposes
+
+Use:
+status = cancelled
+
+instead of hard deletion.
+
+==================================================
+14. CUSTOMER HISTORY
+==================================================
+
+The customer may still see the cancelled request in:
+
+My Requests → Cancelled
+
+Show:
+“Cancelled”
+
+and the cancellation date.
+
+Do not show the request as active.
+
+Do not automatically reactivate it.
+
+Optionally provide:
+“Post Again”
+
+which creates a new request using the old details.
+
+==================================================
+15. OFFERS ALREADY RECEIVED
+==================================================
+
+If the request already has offers when the customer cancels:
+
+- mark those offers as no longer actionable
+- businesses must not be able to continue the offer flow
+- customer must not be able to accept those offers after cancellation
+
+Keep offer records for history, but mark them appropriately, for example:
+
+cancelled_by_request
+
+or equivalent.
+
+==================================================
+16. RACE CONDITION PROTECTION
+==================================================
+
+Handle the case where:
+
+- customer cancels the request
+- business tries to send an offer at the same moment
+
+The backend must re-check request status before accepting an offer.
+
+If request became cancelled, reject the offer.
+
+Return a user-friendly message:
+
+“This request is no longer available.”
+
+==================================================
+17. NOTIFICATIONS
+==================================================
+
+After cancellation:
+
+- do not send new business notifications for the request
+- remove pending opportunity notifications where possible
+- do not continue recommending the request to businesses
+
+If a business opens an old notification after cancellation, show:
+
+“This request is no longer available.”
+
+==================================================
+18. TEST CANCELLATION
+==================================================
+
+Test:
+
+1. Customer creates request.
+2. Confirm business can see it.
+3. Business opens request.
+4. Customer taps Cancel Request.
+5. Confirm customer sees confirmation dialog.
+6. Customer confirms.
+7. Request status becomes cancelled.
+8. Request disappears from business feed.
+9. Business refreshes and cannot see it.
+10. Business tries to send offer from stale screen.
+11. Backend rejects the offer.
+12. Customer still sees request under Cancelled history.
+13. Existing offers cannot be accepted.
+14. New notifications are not sent.
+15. App restart does not make cancelled request reappear.
+
+==================================================
+UPDATED FINAL ACCEPTANCE REQUIREMENTS
+==================================================
+
+Do not report completion until:
+
+- requests automatically expire after 7 days
+- expired requests disappear from business feed
+- customers can manually cancel active requests
+- Cancel Request has confirmation
+- cancelled requests immediately disappear from all business feeds
+- cancelled requests cannot receive new offers
+- backend enforces cancellation
+- stale business screens cannot bypass cancellation
+- existing offers become non-actionable
+- cancelled requests remain in customer history
+- no cancelled request ever reappears as an active opportunity
+- database history is preserved
