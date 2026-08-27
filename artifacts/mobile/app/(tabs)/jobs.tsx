@@ -17,6 +17,8 @@ import { LOCALE_CODES } from "@/i18n";
 import { buildApiClient } from "@/lib/api";
 import Colors from "@/constants/colors";
 import type { MockJob, JobStatus } from "@/types";
+import { useTorchy } from "@/context/TorchyContext";
+import RequestCard from "@/components/RequestCard";
 
 type Tab = "active" | "scheduled" | "completed" | "cancelled";
 const TABS: Tab[] = ["active", "scheduled", "completed", "cancelled"];
@@ -60,6 +62,7 @@ export default function JobsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { accessToken } = useAuth();
+  const { requests, refreshRequests } = useTorchy();
   const { t, language } = useI18n();
   const [activeTab, setActiveTab] = useState<Tab>("active");
   const [apiJobs, setApiJobs] = useState<ApiJob[]>([]);
@@ -77,7 +80,8 @@ export default function JobsScreen() {
 
   useEffect(() => {
     fetchJobs();
-  }, [fetchJobs]);
+    refreshRequests();
+  }, [fetchJobs, refreshRequests]);
 
   const bookedJobs: MockJob[] = apiJobs.map((job) => {
     const createdDate = new Date(job.createdAt);
@@ -115,6 +119,20 @@ export default function JobsScreen() {
 
   const statuses = STATUS_MAP[activeTab];
   const filtered = bookedJobs.filter((j) => statuses.includes(j.status));
+  const requestsForTab = (tab: Tab) => requests.filter((request) => {
+    if (tab === "active") {
+      return request.status === "broadcasting" || request.status === "receiving_offers";
+    }
+    if (tab === "completed") return request.status === "completed";
+    if (tab === "cancelled") {
+      return request.status === "cancelled" || request.status === "expired";
+    }
+    return request.status === "scheduled";
+  });
+  const filteredRequests = requestsForTab(activeTab);
+  const jobRequestIds = new Set(bookedJobs.map((job) => job.requestId));
+  const historyTotal =
+    bookedJobs.length + requests.filter((request) => !jobRequestIds.has(request.id)).length;
 
   const handleJobPress = (job: MockJob) => {
     if (job.status === "in_progress" || job.status === "accepted") {
@@ -129,12 +147,12 @@ export default function JobsScreen() {
     }
   };
 
-  if (bookedJobs.length === 0) {
+  if (bookedJobs.length === 0 && requests.length === 0) {
     return (
       <View style={[styles.container, { paddingTop: topPad }]}>
         <View style={styles.header}>
           <Text style={styles.title}>{t.jobs.title}</Text>
-          <Text style={styles.subtitle}>{t.jobs.total(0)}</Text>
+          <Text style={styles.subtitle}>{t.jobs.total(historyTotal)}</Text>
         </View>
         <View style={styles.globalEmpty}>
           <View style={styles.globalEmptyIcon}>
@@ -158,7 +176,7 @@ export default function JobsScreen() {
     <View style={[styles.container, { paddingTop: topPad }]}>
       <View style={styles.header}>
         <Text style={styles.title}>{t.jobs.title}</Text>
-        <Text style={styles.subtitle}>{t.jobs.total(bookedJobs.length)}</Text>
+        <Text style={styles.subtitle}>{t.jobs.total(historyTotal)}</Text>
       </View>
 
       <ScrollView
@@ -168,9 +186,9 @@ export default function JobsScreen() {
         contentContainerStyle={styles.tabs}
       >
         {TABS.map((tab) => {
-          const count = bookedJobs.filter((j) =>
-            STATUS_MAP[tab].includes(j.status)
-          ).length;
+          const count =
+            bookedJobs.filter((j) => STATUS_MAP[tab].includes(j.status)).length +
+            requestsForTab(tab).filter((request) => !jobRequestIds.has(request.id)).length;
           const isActive = tab === activeTab;
           return (
             <Pressable
@@ -224,7 +242,7 @@ export default function JobsScreen() {
         })}
       </ScrollView>
 
-      {filtered.length === 0 ? (
+      {filtered.length === 0 && filteredRequests.length === 0 ? (
         <View style={styles.empty}>
           <View style={[styles.emptyIcon, { backgroundColor: Colors.light.input }]}>
             <Feather name="briefcase" size={26} color={Colors.light.mutedForeground} />
@@ -239,6 +257,26 @@ export default function JobsScreen() {
           renderItem={({ item }) => (
             <JobCard job={item} onPress={() => handleJobPress(item)} />
           )}
+          ListFooterComponent={
+            filteredRequests.length > 0 ? (
+              <View style={styles.requestHistory}>
+                {filteredRequests.map((request) => (
+                  <RequestCard
+                    key={request.id}
+                    request={request}
+                    onPress={
+                      request.status === "broadcasting" || request.status === "receiving_offers"
+                        ? () => router.push({
+                            pathname: "/offers",
+                            params: { requestId: request.id },
+                          })
+                        : undefined
+                    }
+                  />
+                ))}
+              </View>
+            ) : null
+          }
           contentContainerStyle={[
             styles.list,
             { paddingBottom: insets.bottom + 100 },
@@ -400,6 +438,7 @@ const styles = StyleSheet.create({
   },
   tabBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
   list: { padding: 16 },
+  requestHistory: { marginTop: 4 },
   globalEmpty: {
     flex: 1,
     alignItems: "center",

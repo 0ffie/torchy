@@ -19,6 +19,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: keyof 
   scheduled: { label: "Scheduled", color: "#8B5CF6", icon: "calendar" },
   completed: { label: "Completed", color: "#22C55E", icon: "check-circle" },
   cancelled: { label: "Cancelled", color: "#8A8A8A", icon: "x-circle" },
+  expired: { label: "Expired", color: "#8A8A8A", icon: "clock" },
 };
 
 function formatTime(iso: string): string {
@@ -35,7 +36,11 @@ function formatTime(iso: string): string {
 
 export default function RequestCard({ request, onPress }: RequestCardProps) {
   const colors = useColors();
-  const config = STATUS_CONFIG[request.status];
+  const config = STATUS_CONFIG[request.status] ?? STATUS_CONFIG.cancelled;
+  const timestamp =
+    request.status === "cancelled" && request.cancelledAt
+      ? `Cancelled ${formatTime(request.cancelledAt)}`
+      : formatTime(request.createdAt);
 
   return (
     <Pressable
@@ -49,7 +54,7 @@ export default function RequestCard({ request, onPress }: RequestCardProps) {
       <View style={styles.topRow}>
         <ServiceBadge serviceType={request.serviceType} urgency={request.urgency} size="sm" />
         <Text style={[styles.time, { color: colors.mutedForeground }]}>
-          {formatTime(request.createdAt)}
+          {timestamp}
         </Text>
       </View>
 

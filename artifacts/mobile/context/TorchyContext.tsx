@@ -43,9 +43,12 @@ export interface ServiceRequest {
     | "in_progress"
     | "completed"
     | "cancelled"
+     | "expired"
     | "scheduled";
   offers: BusinessOffer[];
   acceptedOfferId?: string;
+  expiresAt: string;
+  cancelledAt?: string | null;
   createdAt: string;
 }
 
@@ -89,7 +92,7 @@ interface TorchyContextValue {
   addMessage: (msg: Omit<ChatMessage, "id" | "createdAt">) => ChatMessage;
   sendRequest: (userMessage: string) => Promise<string>;
   acceptOffer: (requestId: string, offerId: string) => Promise<{ jobId: string } | null>;
-  cancelRequest: (requestId: string) => void;
+  cancelRequest: (requestId: string) => Promise<void>;
   clearMessages: () => void;
   clearConversations: () => void;
   getActiveRequest: () => ServiceRequest | null;
@@ -141,7 +144,7 @@ export function TorchyProvider({ children }: { children: React.ReactNode }) {
       const active = data.find(
         (r) => r.status === "receiving_offers" || r.status === "broadcasting"
       );
-      if (active) setActiveRequestId(active.id);
+      setActiveRequestId(active?.id ?? null);
     } catch (_) {}
   }, []);
 
@@ -260,14 +263,17 @@ export function TorchyProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const cancelRequest = useCallback((requestId: string) => {
+  const cancelRequest = useCallback(async (requestId: string) => {
+    const token = accessTokenRef.current;
+    if (!token) throw new Error("Not authenticated");
+
+    const api = buildApiClient(token);
+    const cancelled = await api.post<ServiceRequest>(`/requests/${requestId}/cancel`);
     setRequests((prev) =>
-      prev.map((r) =>
-        r.id === requestId ? { ...r, status: "cancelled" as const } : r
-      )
+      prev.map((request) => (request.id === requestId ? cancelled : request))
     );
-    if (activeRequestId === requestId) setActiveRequestId(null);
-  }, [activeRequestId]);
+    setActiveRequestId((current) => (current === requestId ? null : current));
+  }, []);
 
   const clearMessages = useCallback(() => {
     setMessages([]);

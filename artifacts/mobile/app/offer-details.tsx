@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import {
+  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -37,6 +38,10 @@ export default function OfferDetailsScreen() {
   const liveRequest = requests.find((r) => r.id === requestId);
   const liveOffer = liveRequest?.offers.find((o) => o.id === offerId);
   const isAccepted = liveRequest?.acceptedOfferId === offerId;
+  const isUnavailable =
+    liveRequest?.status === "cancelled" ||
+    liveRequest?.status === "expired" ||
+    (liveOffer?.status !== undefined && liveOffer.status !== "pending" && !isAccepted);
 
   const whyChoose = useMemo(() => {
     if (!liveOffer) return [];
@@ -59,7 +64,13 @@ export default function OfferDetailsScreen() {
         const result = await acceptOffer(liveRequest.id, offerId);
         jobId = result?.jobId ?? "";
         if (jobId) setAcceptedJobId(jobId);
-      } catch (_) {}
+      } catch (error) {
+        Alert.alert(
+          "Offer unavailable",
+          error instanceof Error ? error.message : "This request or offer is no longer active.",
+        );
+        return;
+      }
       findOrCreateConversation({
         requestId: liveRequest.id,
         offerId,
@@ -256,11 +267,20 @@ export default function OfferDetailsScreen() {
           </View>
         )}
 
+        {isUnavailable && !isAccepted && (
+          <View style={styles.unavailableBanner}>
+            <Feather name="alert-circle" size={18} color={Colors.light.mutedForeground} />
+            <Text style={styles.unavailableText}>
+              This offer is kept for your history, but it can no longer be accepted.
+            </Text>
+          </View>
+        )}
+
         <View style={{ height: 140 }} />
       </ScrollView>
 
       {/* Bottom actions */}
-      {!isAccepted && (
+      {!isAccepted && !isUnavailable && (
         <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
           <Pressable
             onPress={() => setShowModal(true)}
@@ -586,6 +606,22 @@ const styles = StyleSheet.create({
     borderColor: Colors.light.success + "30",
     marginBottom: 16,
     gap: 10,
+  },
+  unavailableBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: Colors.light.input,
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 16,
+  },
+  unavailableText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: "Inter_500Medium",
+    color: Colors.light.mutedForeground,
   },
   acceptedTopRow: {
     flexDirection: "row",

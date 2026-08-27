@@ -1,9 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db, offers, serviceRequests, businesses, jobs, users, payments } from "@workspace/db";
-import { eq, and, ne } from "drizzle-orm";
+import { eq, and, ne, inArray, gt, sql } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middleware/requireAuth";
 import { createNotification } from "../lib/notifications";
+import { expireOverdueRequests } from "../lib/requestLifecycle";
 
 const router = Router();
 
@@ -47,21 +48,7 @@ router.post("/requests/:requestId/offers", requireAuth, requireRole("business"),
   }
 
   try {
-    const [serviceRequest] = await db
-      .select()
-      .from(serviceRequests)
-      .where(eq(serviceRequests.id, requestId))
-      .limit(1);
-
-    if (!serviceRequest) {
-      res.status(404).json({ error: "Request not found" });
-      return;
-    }
-
-    if (serviceRequest.status !== "open" && serviceRequest.status !== "receiving_offers") {
-      res.status(409).json({ error: "Request is no longer accepting offers" });
-      return;
-    }
+    await expireOverdueRequests(requestId);
 
     const [business] = await db
       .select()
@@ -74,52 +61,76 @@ router.post("/requests/:requestId/offers", requireAuth, requireRole("business"),
       return;
     }
 
-    if (business.ownerId === serviceRequest.customerId) {
+    const result = await db.transaction(async (tx) => {
+      const [existingRequest] = await tx
+        .select()
+        .from(serviceRequests)
+        .where(eq(serviceRequests.id, requestId))
+        .limit(1);
+      if (!existingRequest) return { kind: "not-found" as const };
+      if (business.ownerId === existingRequest.customerId) return { kind: "forbidden" as const };
+
+      const [serviceRequest] = await tx
+        .update(serviceRequests)
+        .set({ status: "receiving_offers" })
+        .where(and(
+          eq(serviceRequests.id, requestId),
+          inArray(serviceRequests.status, ["open", "receiving_offers"]),
+          gt(serviceRequests.expiresAt, new Date()),
+        ))
+        .returning();
+      if (!serviceRequest) return { kind: "unavailable" as const };
+
+      const existingOffer = await tx
+        .select({ id: offers.id })
+        .from(offers)
+        .where(and(eq(offers.requestId, requestId), eq(offers.businessId, business.id)))
+        .limit(1);
+      if (existingOffer.length > 0) return { kind: "duplicate" as const };
+
+      const [inserted] = await tx
+        .insert(offers)
+        .values({
+          requestId,
+          businessId: business.id,
+          price: parsed.data.price,
+          currency: parsed.data.currency,
+          etaMinutes: parsed.data.etaMinutes,
+          message: parsed.data.message,
+          includedServices: parsed.data.includedServices,
+          status: "pending",
+        })
+        .returning();
+
+      return { kind: "created" as const, serviceRequest, inserted: inserted! };
+    });
+
+    if (result.kind === "not-found") {
+      res.status(404).json({ error: "Request not found" });
+      return;
+    }
+    if (result.kind === "forbidden") {
       res.status(403).json({ error: "You cannot submit an offer for your own request." });
       return;
     }
-
-    const existingOffer = await db
-      .select()
-      .from(offers)
-      .where(and(eq(offers.requestId, requestId), eq(offers.businessId, business.id)))
-      .limit(1);
-
-    if (existingOffer.length > 0) {
+    if (result.kind === "unavailable") {
+      res.status(409).json({ error: "Request is no longer accepting offers", code: "REQUEST_UNAVAILABLE" });
+      return;
+    }
+    if (result.kind === "duplicate") {
       res.status(409).json({ error: "You have already submitted an offer for this request" });
       return;
     }
 
-    const [inserted] = await db
-      .insert(offers)
-      .values({
-        requestId,
-        businessId: business.id,
-        price: parsed.data.price,
-        currency: parsed.data.currency,
-        etaMinutes: parsed.data.etaMinutes,
-        message: parsed.data.message,
-        includedServices: parsed.data.includedServices,
-        status: "pending",
-      })
-      .returning();
-
-    if (serviceRequest.status === "open") {
-      await db
-        .update(serviceRequests)
-        .set({ status: "receiving_offers" })
-        .where(eq(serviceRequests.id, requestId));
-    }
-
     await createNotification(
-      serviceRequest.customerId,
+      result.serviceRequest.customerId,
       "new_offer",
       "New offer received",
       `${business.name} offered ${parsed.data.currency} ${parsed.data.price} for your service request.`,
-      { requestId: requestId.toString(), offerId: inserted!.id.toString() }
+      { requestId: requestId.toString(), offerId: result.inserted.id.toString() }
     );
 
-    res.status(201).json(await formatOffer(inserted!, business.name));
+    res.status(201).json(await formatOffer(result.inserted, business.name));
   } catch (err) {
     req.log.error({ err }, "Failed to create offer");
     res.status(500).json({ error: "Failed to submit offer" });
@@ -134,6 +145,7 @@ router.get("/requests/:requestId/offers", requireAuth, async (req, res) => {
   }
 
   try {
+    await expireOverdueRequests(requestId);
     if (req.user!.role === "customer") {
       const [serviceRequest] = await db
         .select()
@@ -166,6 +178,7 @@ router.get("/requests/:requestId/offers", requireAuth, async (req, res) => {
 
 router.get("/businesses/me/offers", requireAuth, requireRole("business"), async (req, res) => {
   try {
+    await expireOverdueRequests();
     const [business] = await db
       .select()
       .from(businesses)
@@ -199,67 +212,91 @@ router.post("/offers/:id/accept", requireAuth, requireRole("customer"), async (r
   }
 
   try {
-    const [offer] = await db.select().from(offers).where(eq(offers.id, offerId)).limit(1);
-    if (!offer) {
+    const [initialOffer] = await db.select().from(offers).where(eq(offers.id, offerId)).limit(1);
+    if (!initialOffer) {
       res.status(404).json({ error: "Offer not found" });
       return;
     }
+    await expireOverdueRequests(initialOffer.requestId);
 
-    const [serviceRequest] = await db
-      .select()
-      .from(serviceRequests)
-      .where(eq(serviceRequests.id, offer.requestId))
-      .limit(1);
+    const result = await db.transaction(async (tx) => {
+      const [offer] = await tx.select().from(offers).where(eq(offers.id, offerId)).limit(1);
+      if (!offer) return { kind: "not-found" as const };
+      if (offer.status !== "pending") return { kind: "unavailable" as const };
 
-    if (!serviceRequest) {
+      const [existingRequest] = await tx
+        .select()
+        .from(serviceRequests)
+        .where(eq(serviceRequests.id, offer.requestId))
+        .limit(1);
+      if (!existingRequest) return { kind: "request-not-found" as const };
+      if (existingRequest.customerId !== req.user!.id) return { kind: "forbidden" as const };
+
+      const [serviceRequest] = await tx
+        .update(serviceRequests)
+        .set({ status: "accepted" })
+        .where(and(
+          eq(serviceRequests.id, offer.requestId),
+          eq(serviceRequests.customerId, req.user!.id),
+          inArray(serviceRequests.status, ["open", "receiving_offers"]),
+          gt(serviceRequests.expiresAt, new Date()),
+        ))
+        .returning();
+      if (!serviceRequest) return { kind: "unavailable" as const };
+
+      const [acceptedOffer] = await tx
+        .update(offers)
+        .set({ status: "accepted" })
+        .where(and(eq(offers.id, offerId), eq(offers.status, "pending")))
+        .returning();
+      if (!acceptedOffer) throw new Error("Offer changed while accepting");
+
+      await tx
+        .update(offers)
+        .set({ status: "rejected" })
+        .where(and(eq(offers.requestId, offer.requestId), ne(offers.id, offerId), eq(offers.status, "pending")));
+
+      const [createdJob] = await tx
+        .insert(jobs)
+        .values({
+          requestId: offer.requestId,
+          offerId,
+          customerId: serviceRequest.customerId,
+          businessId: offer.businessId,
+          status: "waiting",
+        })
+        .returning();
+
+      await tx
+        .insert(payments)
+        .values({
+          jobId: createdJob!.id,
+          amount: offer.price,
+          currency: offer.currency,
+          status: "pending",
+        });
+
+      return { kind: "accepted" as const, offer, serviceRequest, createdJob: createdJob! };
+    });
+
+    if (result.kind === "not-found") {
+      res.status(404).json({ error: "Offer not found" });
+      return;
+    }
+    if (result.kind === "request-not-found") {
       res.status(404).json({ error: "Request not found" });
       return;
     }
-
-    if (serviceRequest.customerId !== req.user!.id) {
+    if (result.kind === "forbidden") {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
-
-    if (offer.status !== "pending") {
-      res.status(409).json({ error: "Offer is no longer available" });
+    if (result.kind === "unavailable") {
+      res.status(409).json({ error: "Offer is no longer available", code: "REQUEST_UNAVAILABLE" });
       return;
     }
 
-    await db
-      .update(offers)
-      .set({ status: "accepted" })
-      .where(eq(offers.id, offerId));
-
-    await db
-      .update(offers)
-      .set({ status: "rejected" })
-      .where(and(eq(offers.requestId, offer.requestId), ne(offers.id, offerId), eq(offers.status, "pending")));
-
-    await db
-      .update(serviceRequests)
-      .set({ status: "accepted" })
-      .where(eq(serviceRequests.id, offer.requestId));
-
-    const [createdJob] = await db
-      .insert(jobs)
-      .values({
-        requestId: offer.requestId,
-        offerId: offerId,
-        customerId: serviceRequest.customerId,
-        businessId: offer.businessId,
-        status: "waiting",
-      })
-      .returning();
-
-    await db
-      .insert(payments)
-      .values({
-        jobId: createdJob!.id,
-        amount: offer.price,
-        currency: offer.currency,
-        status: "pending",
-      });
+    const { offer, serviceRequest, createdJob } = result;
 
     const [customer] = await db.select().from(users).where(eq(users.id, serviceRequest.customerId)).limit(1);
     const [business] = await db.select().from(businesses).where(eq(businesses.id, offer.businessId)).limit(1);
@@ -269,16 +306,16 @@ router.post("/offers/:id/accept", requireAuth, requireRole("customer"), async (r
       "offer_accepted",
       "Offer accepted!",
       `${customer?.name ?? "A customer"} accepted your offer. Head to your jobs to get started.`,
-      { jobId: createdJob!.id.toString(), requestId: offer.requestId.toString() }
+      { jobId: createdJob.id.toString(), requestId: offer.requestId.toString() }
     );
 
     res.json({
       job: {
-        id: createdJob!.id.toString(),
-        requestId: createdJob!.requestId.toString(),
-        offerId: createdJob!.offerId.toString(),
-        customerId: createdJob!.customerId.toString(),
-        businessId: createdJob!.businessId.toString(),
+        id: createdJob.id.toString(),
+        requestId: createdJob.requestId.toString(),
+        offerId: createdJob.offerId.toString(),
+        customerId: createdJob.customerId.toString(),
+        businessId: createdJob.businessId.toString(),
         customerName: customer?.name ?? "Customer",
         businessName: business?.name ?? "Business",
         title: serviceRequest.summary ?? serviceRequest.description,
@@ -287,8 +324,8 @@ router.post("/offers/:id/accept", requireAuth, requireRole("customer"), async (r
         currency: offer.currency,
         status: "pending",
         isPaid: false,
-        createdAt: createdJob!.createdAt.toISOString(),
-        updatedAt: createdJob!.updatedAt.toISOString(),
+        createdAt: createdJob.createdAt.toISOString(),
+        updatedAt: createdJob.updatedAt.toISOString(),
       },
       acceptedOfferId: offerId.toString(),
     });
@@ -306,24 +343,63 @@ router.post("/offers/:id/reject", requireAuth, requireRole("customer"), async (r
   }
 
   try {
-    const [offer] = await db.select().from(offers).where(eq(offers.id, offerId)).limit(1);
-    if (!offer) {
+    const [initialOffer] = await db.select().from(offers).where(eq(offers.id, offerId)).limit(1);
+    if (!initialOffer) {
       res.status(404).json({ error: "Offer not found" });
       return;
     }
+    await expireOverdueRequests(initialOffer.requestId);
 
-    const [serviceRequest] = await db
-      .select()
-      .from(serviceRequests)
-      .where(eq(serviceRequests.id, offer.requestId))
-      .limit(1);
+    const result = await db.transaction(async (tx) => {
+      const [offer] = await tx.select().from(offers).where(eq(offers.id, offerId)).limit(1);
+      if (!offer) return { kind: "not-found" as const };
 
-    if (!serviceRequest || serviceRequest.customerId !== req.user!.id) {
+      const [existingRequest] = await tx
+        .select()
+        .from(serviceRequests)
+        .where(eq(serviceRequests.id, offer.requestId))
+        .limit(1);
+      if (!existingRequest) return { kind: "request-not-found" as const };
+      if (existingRequest.customerId !== req.user!.id) return { kind: "forbidden" as const };
+
+      const [lockedRequest] = await tx
+        .update(serviceRequests)
+        .set({ status: sql`${serviceRequests.status}` })
+        .where(and(
+          eq(serviceRequests.id, offer.requestId),
+          eq(serviceRequests.customerId, req.user!.id),
+          inArray(serviceRequests.status, ["open", "receiving_offers"]),
+          gt(serviceRequests.expiresAt, new Date()),
+        ))
+        .returning({ id: serviceRequests.id });
+      if (!lockedRequest) return { kind: "unavailable" as const };
+
+      const [rejected] = await tx
+        .update(offers)
+        .set({ status: "rejected" })
+        .where(and(eq(offers.id, offerId), eq(offers.status, "pending")))
+        .returning({ id: offers.id });
+      if (!rejected) return { kind: "unavailable" as const };
+
+      return { kind: "rejected" as const };
+    });
+
+    if (result.kind === "not-found") {
+      res.status(404).json({ error: "Offer not found" });
+      return;
+    }
+    if (result.kind === "request-not-found") {
+      res.status(404).json({ error: "Request not found" });
+      return;
+    }
+    if (result.kind === "forbidden") {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
-
-    await db.update(offers).set({ status: "rejected" }).where(eq(offers.id, offerId));
+    if (result.kind === "unavailable") {
+      res.status(409).json({ error: "Offer is no longer available", code: "REQUEST_UNAVAILABLE" });
+      return;
+    }
 
     res.json({ ok: true });
   } catch (err) {

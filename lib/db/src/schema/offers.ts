@@ -13,7 +13,9 @@ export const offers = pgTable("offers", {
   etaMinutes: integer("eta_minutes").notNull(),
   message: text("message").notNull(),
   includedServices: text("included_services").array().notNull().default([]),
-  status: text("status", { enum: ["pending", "accepted", "rejected"] }).notNull().default("pending"),
+  status: text("status", {
+    enum: ["pending", "accepted", "rejected", "cancelled", "expired"],
+  }).notNull().default("pending"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 

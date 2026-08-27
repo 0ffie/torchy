@@ -1,9 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db, businesses, serviceRequests, offers, jobs, payments, chatConversations, chatMessages, users, notifications } from "@workspace/db";
-import { eq, and, ne, desc, inArray, isNull, sum, count } from "drizzle-orm";
+import { eq, and, ne, desc, inArray, isNull, sum, count, gt } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middleware/requireAuth";
 import { openai } from "@workspace/integrations-openai-ai-server";
+import { expireOverdueRequests } from "../lib/requestLifecycle";
 
 const router = Router();
 
@@ -196,6 +197,7 @@ router.patch("/businesses/me", requireAuth, requireRole("business"), async (req,
 
 router.get("/businesses/me/stats", requireAuth, requireRole("business"), async (req, res) => {
   try {
+    await expireOverdueRequests();
     const [business] = await db
       .select()
       .from(businesses)
@@ -216,17 +218,13 @@ router.get("/businesses/me/stats", requireAuth, requireRole("business"), async (
       (j) => !["completed", "cancelled"].includes(j.status)
     ).length;
 
-    const allOpen = await db
+    const allOpenRequests = await db
       .select({ id: serviceRequests.id })
       .from(serviceRequests)
-      .where(and(eq(serviceRequests.status, "open")));
-
-    const alsoReceiving = await db
-      .select({ id: serviceRequests.id })
-      .from(serviceRequests)
-      .where(eq(serviceRequests.status, "receiving_offers"));
-
-    const allOpenRequests = [...allOpen, ...alsoReceiving];
+      .where(and(
+        inArray(serviceRequests.status, ["open", "receiving_offers"]),
+        gt(serviceRequests.expiresAt, new Date()),
+      ));
 
     const alreadyOffered = await db
       .select({ requestId: offers.requestId })
@@ -375,6 +373,7 @@ Include every request in the scores array.`,
 
 router.get("/businesses/me/requests", requireAuth, requireRole("business"), async (req, res) => {
   try {
+    await expireOverdueRequests();
     const [business] = await db
       .select()
       .from(businesses)
@@ -386,19 +385,14 @@ router.get("/businesses/me/requests", requireAuth, requireRole("business"), asyn
       return;
     }
 
-    const allOpen = await db
+    const allRequests = await db
       .select()
       .from(serviceRequests)
-      .where(eq(serviceRequests.status, "open"))
+      .where(and(
+        inArray(serviceRequests.status, ["open", "receiving_offers"]),
+        gt(serviceRequests.expiresAt, new Date()),
+      ))
       .orderBy(desc(serviceRequests.createdAt));
-
-    const alsoReceiving = await db
-      .select()
-      .from(serviceRequests)
-      .where(eq(serviceRequests.status, "receiving_offers"))
-      .orderBy(desc(serviceRequests.createdAt));
-
-    const allRequests = [...allOpen, ...alsoReceiving];
 
     const alreadyOffered = await db
       .select({ requestId: offers.requestId })
@@ -455,6 +449,8 @@ router.get("/businesses/me/requests", requireAuth, requireRole("business"), asyn
       offers: [],
       offerCount: offerCounts[i] ?? 0,
       acceptedOfferId: null,
+      expiresAt: r.expiresAt.toISOString(),
+      cancelledAt: r.cancelledAt?.toISOString() ?? null,
       createdAt: r.createdAt.toISOString(),
     }));
 

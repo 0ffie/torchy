@@ -1,6 +1,8 @@
 import React, { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import {
   ActivityIndicator,
+  Alert,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -48,12 +50,14 @@ export default function OffersScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { requestId } = useLocalSearchParams<{ requestId: string }>();
-  const { requests, updateRequestOffers } = useTorchy();
+  const { requests, updateRequestOffers, cancelRequest, refreshRequests } = useTorchy();
   const { accessToken } = useAuth();
   const [filter, setFilter] = useState<Filter>("Best Match");
   const [searchQuery, setSearchQuery] = useState("");
   const [showSearch, setShowSearch] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [showCancelModal, setShowCancelModal] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const liveRequest = requests.find((r) => r.id === requestId);
@@ -64,8 +68,9 @@ export default function OffersScreen() {
     try {
       const offers = await api.get<BusinessOffer[]>(`/requests/${requestId}/offers`);
       updateRequestOffers(requestId, offers);
+      await refreshRequests();
     } catch (_) {}
-  }, [requestId, accessToken, updateRequestOffers]);
+  }, [requestId, accessToken, updateRequestOffers, refreshRequests]);
 
   useEffect(() => {
     fetchOffers();
@@ -143,10 +148,38 @@ export default function OffersScreen() {
     : null;
 
   const hasOffers = sortedOffers.length > 0;
+  const hasExpiredByTime =
+    !!liveRequest?.expiresAt && new Date(liveRequest.expiresAt).getTime() <= Date.now();
+  const isCancellable =
+    !hasExpiredByTime &&
+    (liveRequest?.status === "broadcasting" || liveRequest?.status === "receiving_offers");
+  const isUnavailable =
+    hasExpiredByTime || liveRequest?.status === "cancelled" || liveRequest?.status === "expired";
   const isWaiting =
     liveRequest &&
     (liveRequest.status === "broadcasting" || liveRequest.status === "receiving_offers") &&
     (liveRequest.offers ?? []).length === 0;
+
+  const confirmCancel = useCallback(() => {
+    if (!requestId || isCancelling) return;
+    setShowCancelModal(true);
+  }, [isCancelling, requestId]);
+
+  const performCancel = useCallback(async () => {
+    if (!requestId || isCancelling) return;
+    setIsCancelling(true);
+    try {
+      await cancelRequest(requestId);
+      setShowCancelModal(false);
+    } catch (error) {
+      Alert.alert(
+        "Couldn’t cancel request",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setIsCancelling(false);
+    }
+  }, [cancelRequest, isCancelling, requestId]);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -241,6 +274,36 @@ export default function OffersScreen() {
 
         {/* Content */}
         <View style={styles.offersList}>
+          {isUnavailable && liveRequest ? (
+            <View style={styles.unavailableBanner}>
+              <Feather
+                name={liveRequest.status === "expired" || hasExpiredByTime ? "clock" : "x-circle"}
+                size={18}
+                color={Colors.light.mutedForeground}
+              />
+              <Text style={styles.unavailableText}>
+                This request was {liveRequest.status === "expired" || hasExpiredByTime ? "expired" : "cancelled"}.
+                Existing offers are kept for your history.
+              </Text>
+            </View>
+          ) : null}
+          {isCancellable && hasOffers ? (
+            <Pressable
+              disabled={isCancelling}
+              onPress={confirmCancel}
+              style={({ pressed }) => [
+                styles.cancelRequestBtn,
+                { opacity: pressed || isCancelling ? 0.65 : 1 },
+              ]}
+            >
+              {isCancelling ? (
+                <ActivityIndicator size="small" color="#EF4444" />
+              ) : (
+                <Feather name="x-circle" size={16} color="#EF4444" />
+              )}
+              <Text style={styles.cancelRequestText}>Cancel Request</Text>
+            </Pressable>
+          ) : null}
           {!liveRequest ? (
             <EmptyState
               icon="alert-circle"
@@ -248,11 +311,19 @@ export default function OffersScreen() {
               body="We couldn't locate this request. It may have been cancelled."
               action={{ label: "Go back", onPress: () => router.back() }}
             />
+          ) : isUnavailable && !hasOffers ? (
+            <EmptyState
+              icon={liveRequest.status === "expired" || hasExpiredByTime ? "clock" : "x-circle"}
+              title={liveRequest.status === "expired" || hasExpiredByTime ? "Request expired" : "Request cancelled"}
+              body="This request is no longer active. It will remain available in your history."
+              action={{ label: "View history", onPress: () => router.replace("/(tabs)/jobs" as any) }}
+            />
           ) : isWaiting ? (
             <WaitingState
               requestedAt={requestedAt}
               onRefresh={onRefresh}
-              onCancel={() => router.back()}
+              onCancel={confirmCancel}
+              isCancelling={isCancelling}
             />
           ) : !hasOffers ? (
             searchQuery.trim() ? (
@@ -303,6 +374,51 @@ export default function OffersScreen() {
           <View style={{ height: insets.bottom + 100 }} />
         </View>
       </ScrollView>
+
+      <Modal
+        visible={showCancelModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => !isCancelling && setShowCancelModal(false)}
+      >
+        <View style={styles.cancelModalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => !isCancelling && setShowCancelModal(false)}
+          />
+          <View style={styles.cancelModalCard}>
+            <View style={styles.cancelModalIcon}>
+              <Feather name="x-circle" size={26} color="#EF4444" />
+            </View>
+            <Text style={styles.cancelModalTitle}>Cancel request?</Text>
+            <Text style={styles.cancelModalBody}>
+              Businesses will no longer be able to send or accept offers for this request.
+              Your request and existing offers will stay in your history.
+            </Text>
+            <Pressable
+              disabled={isCancelling}
+              onPress={performCancel}
+              style={({ pressed }) => [
+                styles.confirmCancelBtn,
+                { opacity: pressed || isCancelling ? 0.7 : 1 },
+              ]}
+            >
+              {isCancelling ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text style={styles.confirmCancelText}>Cancel Request</Text>
+              )}
+            </Pressable>
+            <Pressable
+              disabled={isCancelling}
+              onPress={() => setShowCancelModal(false)}
+              style={styles.keepRequestBtn}
+            >
+              <Text style={styles.keepRequestText}>Keep Request</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -340,10 +456,12 @@ function WaitingState({
   requestedAt,
   onRefresh,
   onCancel,
+  isCancelling,
 }: {
   requestedAt: string | null;
   onRefresh: () => void;
   onCancel: () => void;
+  isCancelling: boolean;
 }) {
   return (
     <View style={emptyStyles.wrap}>
@@ -361,8 +479,10 @@ function WaitingState({
       <Pressable style={emptyStyles.btn} onPress={onRefresh}>
         <Text style={emptyStyles.btnText}>Refresh</Text>
       </Pressable>
-      <Pressable style={emptyStyles.cancelBtn} onPress={onCancel}>
-        <Text style={emptyStyles.cancelText}>Cancel request</Text>
+       <Pressable style={emptyStyles.cancelBtn} onPress={onCancel} disabled={isCancelling}>
+         <Text style={emptyStyles.cancelText}>
+           {isCancelling ? "Cancelling…" : "Cancel request"}
+         </Text>
       </Pressable>
     </View>
   );
@@ -499,6 +619,96 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginTop: 14,
     marginBottom: 4,
+  },
+  unavailableBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 12,
+    marginBottom: 12,
+    borderRadius: 12,
+    backgroundColor: Colors.light.input,
+  },
+  unavailableText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: "Inter_500Medium",
+    color: Colors.light.mutedForeground,
+  },
+  cancelRequestBtn: {
+    alignSelf: "flex-end",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 12,
+  },
+  cancelRequestText: {
+    color: "#EF4444",
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
+  cancelModalOverlay: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    backgroundColor: "rgba(11, 19, 43, 0.5)",
+  },
+  cancelModalCard: {
+    width: "100%",
+    maxWidth: 380,
+    alignItems: "center",
+    padding: 24,
+    borderRadius: 20,
+    backgroundColor: Colors.light.card,
+  },
+  cancelModalIcon: {
+    width: 56,
+    height: 56,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 14,
+    borderRadius: 28,
+    backgroundColor: "#FEF2F2",
+  },
+  cancelModalTitle: {
+    marginBottom: 8,
+    fontSize: 19,
+    fontFamily: "Inter_700Bold",
+    color: Colors.light.navy,
+  },
+  cancelModalBody: {
+    marginBottom: 22,
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: "center",
+    fontFamily: "Inter_400Regular",
+    color: Colors.light.mutedForeground,
+  },
+  confirmCancelBtn: {
+    width: "100%",
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 13,
+    backgroundColor: "#EF4444",
+  },
+  confirmCancelText: {
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
+    color: "#FFFFFF",
+  },
+  keepRequestBtn: {
+    paddingHorizontal: 20,
+    paddingVertical: 13,
+  },
+  keepRequestText: {
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+    color: Colors.light.navy,
   },
   filtersRow: {
     backgroundColor: Colors.light.background,
