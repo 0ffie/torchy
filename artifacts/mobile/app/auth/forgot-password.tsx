@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
 import { useI18n } from "@/context/I18nContext";
-import { BASE_URL } from "@/lib/api";
+import { ApiError, postPublicApi } from "@/lib/api";
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
@@ -36,14 +36,16 @@ export default function ForgotPasswordScreen() {
     setError(null);
     setLoading(true);
     try {
-      await fetch(`${BASE_URL}/api/auth/forgot-password`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() }),
-      });
+      await postPublicApi("/auth/forgot-password", { email: email.trim() });
       setSent(true);
-    } catch {
-      setError(t.common.error);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.code === "REQUEST_TIMEOUT") {
+        setError("Torchy is taking longer than expected to respond. Please try again.");
+      } else if (caught instanceof ApiError && caught.code === "NETWORK_OFFLINE") {
+        setError("You appear to be offline. Check your connection and try again.");
+      } else {
+        setError(t.common.error);
+      }
     } finally {
       setLoading(false);
     }

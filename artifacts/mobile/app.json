@@ -16,7 +16,7 @@
     "ios": {
       "supportsTablet": false,
       "icon": "./assets/images/icon.png",
-      "buildNumber": "15",
+      "buildNumber": "16",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Torchy uses your microphone so you can record and send voice messages in conversations with customers and service providers."
       }

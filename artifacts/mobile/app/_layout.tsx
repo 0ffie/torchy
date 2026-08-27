@@ -10,6 +10,13 @@ import { setBaseUrl } from "@workspace/api-client-react";
 import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -29,6 +36,7 @@ import { LANG_SELECTED_KEY } from "@/app/language-select";
 import { TERMS_ACCEPTED_KEY } from "@/app/terms";
 import { TermsProvider } from "@/context/TermsContext";
 import { API_URL_SOURCE, BASE_URL } from "@/lib/api";
+import Colors from "@/constants/colors";
 
 setBaseUrl(BASE_URL);
 
@@ -48,13 +56,21 @@ function firstIncompleteStep(
 }
 
 function AuthGate({ children, termsAccepted }: { children: React.ReactNode; termsAccepted: boolean }) {
-  const { user, isLoading: authLoading } = useAuth();
+  const {
+    user,
+    authStatus,
+    sessionError,
+    isLoading: authLoading,
+    retrySession,
+  } = useAuth();
   const {
     onboardingCompleted,
     personalInfoCompleted,
     locationStepCompleted,
     notificationStepCompleted,
     isLoaded: profileLoaded,
+    loadError: profileLoadError,
+    retryProfile,
   } = useProfile();
   const { accountMode, isLoaded: modeLoaded, setAccountMode } = useAccountMode();
   const { business, isLoading: bizLoading } = useBusiness();
@@ -62,8 +78,10 @@ function AuthGate({ children, termsAccepted }: { children: React.ReactNode; term
   const segments = useSegments();
 
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading || authStatus === "initializing") return;
+    if (authStatus === "recoverable-error" && !user) return;
     if (user && !profileLoaded) return;
+    if (user && profileLoadError) return;
     if (!modeLoaded) return;
     if (user?.role === "business" && accountMode === "business" && bizLoading) return;
 
@@ -74,7 +92,7 @@ function AuthGate({ children, termsAccepted }: { children: React.ReactNode; term
     const inTerms = segments[0] === "terms";
     const inCommunityGuidelines = segments[0] === "community-guidelines";
 
-    if (!user && !inAuthGroup && !inOnboarding) {
+    if (authStatus === "unauthenticated" && !inAuthGroup && !inOnboarding) {
       router.replace("/auth/login" as any);
     } else if (user && inAuthGroup) {
       if (__DEV__) {
@@ -114,24 +132,38 @@ function AuthGate({ children, termsAccepted }: { children: React.ReactNode; term
     } else if (user && user.role === "customer" && inBusinessGroup) {
       router.replace("/" as any);
     }
-  }, [user, authLoading, profileLoaded, onboardingCompleted, personalInfoCompleted, locationStepCompleted, notificationStepCompleted, segments, accountMode, modeLoaded, business, bizLoading, termsAccepted]);
+  }, [user, authStatus, authLoading, profileLoaded, profileLoadError, onboardingCompleted, personalInfoCompleted, locationStepCompleted, notificationStepCompleted, segments, accountMode, modeLoaded, business, bizLoading, termsAccepted]);
+
+  if (authStatus === "recoverable-error" && !user) {
+    return (
+      <RecoveryScreen
+        message={sessionError ?? "We’re having trouble reconnecting. Check your connection and try again."}
+        onRetry={retrySession}
+      />
+    );
+  }
+
+  if (user && profileLoadError) {
+    return <RecoveryScreen message={profileLoadError} onRetry={retryProfile} />;
+  }
 
   return <>{children}</>;
 }
 
 function RootLayoutNav({ onboarded, langSelected }: { onboarded: boolean; langSelected: boolean; }) {
-  const { user, isLoading } = useAuth();
+  const { user, authStatus, isLoading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
     if (isLoading) return;
     if (user) return;
+    if (authStatus !== "unauthenticated") return;
     if (!langSelected) {
       router.replace("/language-select" as any);
     } else if (!onboarded) {
       router.replace("/onboarding");
     }
-  }, [onboarded, langSelected, user, isLoading]);
+  }, [onboarded, langSelected, user, authStatus, isLoading]);
 
   return (
     <>
@@ -184,6 +216,78 @@ function RootLayoutNav({ onboarded, langSelected }: { onboarded: boolean; langSe
     </>
   );
 }
+
+function RecoveryScreen({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void | Promise<void>;
+}) {
+  const [retrying, setRetrying] = useState(false);
+  const C = Colors.dark;
+
+  const handleRetry = async () => {
+    setRetrying(true);
+    try {
+      await onRetry();
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  return (
+    <View style={[recoveryStyles.root, { backgroundColor: C.background }]}>
+      <Text style={[recoveryStyles.title, { color: C.text }]}>Unable to load your account</Text>
+      <Text style={[recoveryStyles.message, { color: C.mutedForeground }]}>{message}</Text>
+      <Pressable
+        accessibilityRole="button"
+        style={[recoveryStyles.button, { backgroundColor: C.primary }]}
+        onPress={handleRetry}
+        disabled={retrying}
+      >
+        {retrying ? (
+          <ActivityIndicator color={C.primaryForeground} />
+        ) : (
+          <Text style={[recoveryStyles.buttonText, { color: C.primaryForeground }]}>Try again</Text>
+        )}
+      </Pressable>
+    </View>
+  );
+}
+
+const recoveryStyles = StyleSheet.create({
+  root: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 28,
+  },
+  title: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 22,
+    marginBottom: 10,
+    textAlign: "center",
+  },
+  message: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 15,
+    lineHeight: 22,
+    marginBottom: 24,
+    textAlign: "center",
+  },
+  button: {
+    minWidth: 150,
+    alignItems: "center",
+    borderRadius: 14,
+    paddingHorizontal: 22,
+    paddingVertical: 14,
+  },
+  buttonText: {
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 15,
+  },
+});
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({

@@ -8,6 +8,37 @@ type ApiUrlSource =
   | "production-default"
   | "development-default";
 
+export type ApiErrorCode =
+  | "AUTH_INVALID_CREDENTIALS"
+  | "AUTH_EMAIL_IN_USE"
+  | "AUTH_INVALID_EMAIL"
+  | "AUTH_WEAK_PASSWORD"
+  | "AUTH_RATE_LIMITED"
+  | "AUTH_SESSION_EXPIRED"
+  | "AUTH_ACCOUNT_DISABLED"
+  | "AUTH_SERVER_ERROR"
+  | "AUTH_INVALID_REQUEST"
+  | "NETWORK_OFFLINE"
+  | "REQUEST_TIMEOUT"
+  | "UNKNOWN_ERROR";
+
+interface ApiErrorBody {
+  code?: ApiErrorCode;
+  error?: string;
+  message?: string;
+}
+
+interface AuthSessionAdapter {
+  getAccessToken: () => string | null;
+  refreshAccessToken: () => Promise<boolean>;
+}
+
+let authSessionAdapter: AuthSessionAdapter | null = null;
+
+export function configureApiAuth(adapter: AuthSessionAdapter | null): void {
+  authSessionAdapter = adapter;
+}
+
 function toAbsoluteUrl(value: string | undefined): string | null {
   const trimmed = value?.trim();
   if (!trimmed) return null;
@@ -44,8 +75,6 @@ function resolveApiBaseUrl(): { url: string; source: ApiUrlSource } {
     return { url: configuredDomainUrl, source: "EXPO_PUBLIC_DOMAIN" };
   }
 
-  // A native release must never fall back to a device-local API server.
-  // The EAS production profile supplies this same public URL explicitly.
   if (!isDevelopmentBuild) {
     return { url: PRODUCTION_API_URL, source: "production-default" };
   }
@@ -61,63 +90,118 @@ export function buildApiUrl(path: string): string {
   return `${BASE_URL}/api${path}`;
 }
 
+async function fetchWithTimeout(url: string, options: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new ApiError(
+        0,
+        "Torchy is taking longer than expected to respond. Please try again.",
+        { code: "REQUEST_TIMEOUT" },
+        "REQUEST_TIMEOUT",
+      );
+    }
+    throw new ApiError(
+      0,
+      "You appear to be offline. Check your connection and try again.",
+      { code: "NETWORK_OFFLINE" },
+      "NETWORK_OFFLINE",
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function parseError(response: Response, fallback: string): Promise<ApiError> {
+  const body = (await response.json().catch(() => ({}))) as ApiErrorBody;
+  return new ApiError(
+    response.status,
+    body.error ?? body.message ?? fallback,
+    body,
+    body.code ?? "UNKNOWN_ERROR",
+  );
+}
+
+function tokenForRequest(fallbackToken: string | null): string | null {
+  return authSessionAdapter?.getAccessToken() ?? fallbackToken;
+}
+
+async function authorizedFetch(
+  path: string,
+  options: RequestInit,
+  fallbackToken: string | null,
+  allowRefresh = true,
+): Promise<Response> {
+  const token = tokenForRequest(fallbackToken);
+  const headers: Record<string, string> = {
+    ...(options.headers as Record<string, string> | undefined),
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let response = await fetchWithTimeout(buildApiUrl(path), { ...options, headers });
+  if (
+    response.status !== 401 ||
+    !allowRefresh ||
+    !token ||
+    !authSessionAdapter
+  ) {
+    return response;
+  }
+
+  const refreshed = await authSessionAdapter.refreshAccessToken();
+  if (!refreshed) return response;
+
+  const refreshedToken = authSessionAdapter.getAccessToken();
+  const retryHeaders = { ...headers };
+  if (refreshedToken) retryHeaders.Authorization = `Bearer ${refreshedToken}`;
+  return fetchWithTimeout(buildApiUrl(path), { ...options, headers: retryHeaders });
+}
+
+export async function postPublicApi<T = unknown>(
+  path: string,
+  body: unknown,
+): Promise<T> {
+  const response = await fetchWithTimeout(buildApiUrl(path), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw await parseError(response, "Request failed");
+  return response.json() as Promise<T>;
+}
+
 export function buildApiClient(accessToken: string | null) {
   async function request<T = unknown>(
     path: string,
-    options: RequestInit = {}
+    options: RequestInit = {},
   ): Promise<T> {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       ...(options.headers as Record<string, string>),
     };
-    if (accessToken) {
-      headers["Authorization"] = `Bearer ${accessToken}`;
+    const response = await authorizedFetch(path, { ...options, headers }, accessToken);
+
+    if (!response.ok) {
+      throw await parseError(response, "Request failed");
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    let res: Response;
-    try {
-      res = await fetch(buildApiUrl(path), {
-        ...options,
-        headers,
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeout);
-    }
-
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({ error: "Unknown error" }));
-      throw new ApiError(res.status, (body as { error?: string }).error ?? "Request failed", body);
-    }
-
-    return res.json() as Promise<T>;
+    if (response.status === 204) return undefined as T;
+    return response.json() as Promise<T>;
   }
 
   async function uploadFile<T = unknown>(path: string, formData: FormData): Promise<T> {
-    const headers: Record<string, string> = {};
-    if (accessToken) {
-      headers["Authorization"] = `Bearer ${accessToken}`;
+    const response = await authorizedFetch(
+      path,
+      { method: "POST", body: formData },
+      accessToken,
+    );
+    if (!response.ok) {
+      throw await parseError(response, "Upload failed");
     }
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    let res: Response;
-    try {
-      res = await fetch(buildApiUrl(path), {
-        method: "POST",
-        headers,
-        body: formData,
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeout);
-    }
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({ error: "Unknown error" }));
-      throw new ApiError(res.status, (body as { error?: string }).error ?? "Upload failed", body);
-    }
-    return res.json() as Promise<T>;
+    return response.json() as Promise<T>;
   }
 
   return {
@@ -134,9 +218,13 @@ export function buildApiClient(accessToken: string | null) {
 export class ApiError extends Error {
   status: number;
   body: unknown;
-  constructor(status: number, message: string, body: unknown) {
+  code: ApiErrorCode;
+
+  constructor(status: number, message: string, body: unknown, code: ApiErrorCode = "UNKNOWN_ERROR") {
     super(message);
+    this.name = "ApiError";
     this.status = status;
     this.body = body;
+    this.code = code;
   }
 }

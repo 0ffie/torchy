@@ -130,6 +130,7 @@ interface ProfileContextValue {
   addresses: SavedAddress[];
   paymentMethods: PaymentMethod[];
   isLoaded: boolean;
+  loadError: string | null;
   onboardingCompleted: boolean | null;
   personalInfoCompleted: boolean | null;
   locationStepCompleted: boolean | null;
@@ -144,6 +145,7 @@ interface ProfileContextValue {
   removePaymentMethod: (id: string) => Promise<void>;
   setDefaultPaymentMethod: (id: string) => Promise<void>;
   clearProfile: () => Promise<void>;
+  retryProfile: () => void;
 }
 
 const ProfileContext = createContext<ProfileContextValue | null>(null);
@@ -184,6 +186,8 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadVersion, setReloadVersion] = useState(0);
 
   useEffect(() => {
     (async () => {
@@ -199,6 +203,8 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+
     if (authLoading) return;
 
     if (!accessToken) {
@@ -208,6 +214,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       setPersonalInfoCompleted(null);
       setLocationStepCompleted(null);
       setNotificationStepCompleted(null);
+      setLoadError(null);
       setIsLoaded(true);
       return;
     }
@@ -215,11 +222,13 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     // A new authenticated session must wait for its profile result before the
     // auth gate decides whether to send the user to onboarding or terms.
     setIsLoaded(false);
+    setLoadError(null);
     dlog("PROFILE_LOAD_STARTED", { baseUrl: BASE_URL, source: API_URL_SOURCE });
     const api = buildApiClient(accessToken);
     api
       .get<ApiProfile>("/profile")
       .then((data) => {
+        if (cancelled) return;
         setProfile(apiProfileToLocal(data));
         setSettings((prev) => apiProfileToSettings(data, prev));
         setOnboardingCompleted(data.onboardingCompleted);
@@ -230,18 +239,25 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         dlog("PROFILE_LOAD_SUCCESS");
       })
       .catch((error) => {
-        setOnboardingCompleted(false);
-        setPersonalInfoCompleted(false);
-        setLocationStepCompleted(false);
-        setNotificationStepCompleted(false);
+        if (cancelled) return;
+        setLoadError("We’re having trouble loading your account. Tap to retry.");
         dlog("PROFILE_LOAD_FAILED", {
           message: error instanceof Error ? error.message : "unknown",
         });
       })
       .finally(() => {
+        if (cancelled) return;
         setIsLoaded(true);
       });
-  }, [accessToken, authLoading]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, authLoading, reloadVersion]);
+
+  const retryProfile = useCallback(() => {
+    setReloadVersion((value) => value + 1);
+  }, []);
 
   const patchProfile = useCallback(async (updates: {
     addresses?: SavedAddress[];
@@ -391,6 +407,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     setPersonalInfoCompleted(null);
     setLocationStepCompleted(null);
     setNotificationStepCompleted(null);
+    setLoadError(null);
     await Promise.all([
       AsyncStorage.removeItem(SETTINGS_KEY),
       AsyncStorage.removeItem(PAYMENT_KEY),
@@ -405,6 +422,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         addresses,
         paymentMethods,
         isLoaded,
+        loadError,
         onboardingCompleted,
         personalInfoCompleted,
         locationStepCompleted,
@@ -419,6 +437,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         removePaymentMethod,
         setDefaultPaymentMethod,
         clearProfile,
+        retryProfile,
       }}
     >
       {children}
