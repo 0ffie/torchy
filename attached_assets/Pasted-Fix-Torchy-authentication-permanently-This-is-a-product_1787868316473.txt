@@ -1,0 +1,627 @@
+Fix Torchy authentication permanently.
+
+This is a production issue.
+
+CURRENT BEHAVIOR
+
+1. A user can sometimes sign in successfully the first time.
+2. Later, Torchy unexpectedly forces the user back to the login screen.
+3. After that, trying to sign in again times out with:
+   “Torchy is taking longer than expected to respond. Please try again.”
+4. Signup can show the same timeout.
+5. The phone’s internet connection is working.
+
+This must be treated as a session persistence / auth lifecycle / backend issue, not as a UI-only issue.
+
+Do not redesign the login/signup screens.
+Do not simply increase request timeout values.
+Do not hide the error.
+Find and fix the actual root cause.
+
+==================================================
+1. AUDIT THE ENTIRE AUTH ARCHITECTURE
+==================================================
+
+Trace:
+
+- signup
+- login
+- auth token/session creation
+- secure local storage
+- session restore
+- token refresh
+- profile loading
+- auth guards
+- logout
+- API authorization
+- backend session validation
+
+Map the exact lifecycle:
+
+APP START
+→ restore stored session
+→ validate/refresh session
+→ load user profile
+→ enter authenticated app
+
+LOGIN
+→ send credentials
+→ receive session/token
+→ securely persist session
+→ load profile
+→ update auth context
+→ navigate
+
+LOGOUT
+→ explicitly invalidate session if required
+→ clear local auth state
+→ navigate to login
+
+A user must NEVER be logged out simply because:
+- a profile request timed out
+- one API request failed
+- the app resumed from background
+- token refresh temporarily failed
+- network connectivity was briefly unavailable
+- user profile is still loading
+
+==================================================
+2. USE SECURE PERSISTENT SESSION STORAGE
+==================================================
+
+For iOS/Android, use expo-secure-store for auth session/token persistence.
+
+Do not store authentication tokens only in React state.
+
+Do not rely only on AsyncStorage for sensitive tokens.
+
+Use something equivalent to:
+
+import * as SecureStore from 'expo-secure-store';
+
+const SESSION_KEY = 'torchy_auth_session';
+
+async function saveSession(session) {
+  await SecureStore.setItemAsync(
+    SESSION_KEY,
+    JSON.stringify(session)
+  );
+}
+
+async function loadSession() {
+  const value = await SecureStore.getItemAsync(SESSION_KEY);
+
+  return value ? JSON.parse(value) : null;
+}
+
+async function clearSession() {
+  await SecureStore.deleteItemAsync(SESSION_KEY);
+}
+
+If the existing auth provider SDK already implements secure persistence,
+configure it correctly rather than duplicating storage.
+
+==================================================
+3. RESTORE SESSION ON APP START
+==================================================
+
+The app must have a clear auth initialization state:
+
+initializing
+authenticated
+unauthenticated
+
+Do NOT treat “still loading session” as unauthenticated.
+
+Correct flow:
+
+if (authInitializing) {
+  show splash/loading screen
+}
+
+if (validSession) {
+  show authenticated app
+}
+
+if (confirmedNoSession) {
+  show login
+}
+
+Never redirect to login before session restoration finishes.
+
+==================================================
+4. FIX TOKEN REFRESH
+==================================================
+
+Inspect whether Torchy uses:
+
+- access token
+- refresh token
+- JWT
+- auth provider session
+- cookies
+- custom server sessions
+
+If access tokens expire:
+
+- refresh them automatically
+- store refreshed session securely
+- retry the original request once after successful refresh
+
+Do NOT immediately log the user out when access token expires.
+
+Only force logout when the session is genuinely invalid and cannot be refreshed.
+
+Example:
+
+401 from API
+→ attempt token refresh
+→ if refresh succeeds:
+   save new session
+   retry request once
+→ if refresh definitively fails because refresh credentials are invalid:
+   clear session and show login
+
+Do not create infinite refresh loops.
+
+==================================================
+5. REMOVE ACCIDENTAL AUTO-LOGOUT LOGIC
+==================================================
+
+Search the entire codebase for:
+
+logout()
+signOut()
+clearSession()
+setUser(null)
+router.replace('/login')
+router.replace('/sign-in')
+
+and inspect every call site.
+
+Find any code that logs users out when:
+
+- API request fails
+- profile returns null
+- request times out
+- server returns 500
+- network error occurs
+- app resumes
+- auth initialization takes too long
+
+Remove that behavior.
+
+A transient server/network error must NOT destroy the valid local session.
+
+==================================================
+6. PRODUCTION BACKEND / API CHECK
+==================================================
+
+Verify the App Store build uses the live production backend.
+
+Search for:
+
+localhost
+127.0.0.1
+REPLIT_DEV_DOMAIN
+preview domains
+Expo development URLs
+hardcoded staging URLs
+
+The production app must use the stable Torchy production API.
+
+Log the resolved API origin in development:
+
+AUTH_API_ORIGIN_RESOLVED
+
+Do not log secrets.
+
+Test the production endpoint from outside Replit.
+
+Confirm:
+
+- login endpoint responds
+- signup endpoint responds
+- session refresh endpoint responds
+- profile endpoint responds
+- database is reachable
+- auth service does not hang
+
+==================================================
+7. REQUEST TIMEOUTS
+==================================================
+
+Every auth request must use an AbortController or equivalent timeout.
+
+But timeout must produce an error only — NOT logout.
+
+Example:
+
+const controller = new AbortController();
+
+const timeout = setTimeout(
+  () => controller.abort(),
+  15000
+);
+
+try {
+  const response = await fetch(url, {
+    signal: controller.signal,
+    ...
+  });
+} finally {
+  clearTimeout(timeout);
+}
+
+Never leave loading state active after timeout.
+
+==================================================
+8. LOGIN ERROR MESSAGES
+==================================================
+
+Implement professional error handling.
+
+IMPORTANT SECURITY REQUIREMENT:
+
+For LOGIN, do NOT reveal whether an email exists.
+
+Use:
+
+INVALID CREDENTIALS:
+“Invalid email or password.”
+
+Do not separately say:
+“No account exists with this email.”
+or
+“Wrong password.”
+
+This prevents account enumeration.
+
+Other login errors:
+
+NETWORK OFFLINE:
+“You appear to be offline. Check your connection and try again.”
+
+REQUEST TIMEOUT:
+“Torchy is taking longer than expected to respond. Please try again.”
+
+SERVER ERROR:
+“We couldn’t sign you in right now. Please try again.”
+
+ACCOUNT SUSPENDED:
+“Your account is currently unavailable. Contact Torchy Support.”
+
+TOO MANY ATTEMPTS:
+“Too many sign-in attempts. Please wait a moment and try again.”
+
+==================================================
+9. SIGNUP ERROR MESSAGES
+==================================================
+
+Signup should properly handle:
+
+EMAIL ALREADY USED:
+“An account already exists with this email. Try signing in instead.”
+
+INVALID EMAIL:
+“Enter a valid email address.”
+
+WEAK PASSWORD:
+“Choose a stronger password.”
+
+NETWORK OFFLINE:
+“You appear to be offline. Check your connection and try again.”
+
+REQUEST TIMEOUT:
+“Torchy is taking longer than expected to respond. Please try again.”
+
+SERVER ERROR:
+“We couldn’t create your account right now. Please try again.”
+
+Do not show raw backend/database errors to users.
+
+==================================================
+10. FORGOT PASSWORD
+==================================================
+
+Ensure Forgot Password works.
+
+For privacy/security, use a generic response:
+
+“If an account exists for that email, we’ll send password reset instructions.”
+
+Do not reveal whether the email is registered.
+
+==================================================
+11. SIGNUP FLOW
+==================================================
+
+Trace:
+
+Create Account button
+→ auth account creation
+→ profile creation
+→ terms status
+→ onboarding status
+→ session creation
+→ secure persistence
+→ authenticated app
+
+Do not allow signup to get stuck if profile creation fails.
+
+If auth account succeeds but profile creation fails:
+- retry safely
+- do not create duplicate accounts
+- provide recoverable error
+- allow profile completion on next login
+
+==================================================
+12. AUTH STATE MUST BE SINGLE SOURCE OF TRUTH
+==================================================
+
+Do not have multiple competing auth states such as:
+
+AsyncStorage says logged in
+SecureStore says logged out
+AuthContext says null
+profile query says loading
+
+Use one auth/session provider.
+
+Suggested shape:
+
+type AuthState =
+  | { status: 'initializing' }
+  | { status: 'authenticated'; user: User; session: Session }
+  | { status: 'unauthenticated' };
+
+All navigation decisions must use this single state.
+
+==================================================
+13. PROFILE FAILURE MUST NOT LOG OUT USER
+==================================================
+
+If session is valid but profile API temporarily fails:
+
+DO NOT log out.
+
+Instead show:
+
+“We’re having trouble loading your account. Tap to retry.”
+
+Keep the authenticated session.
+
+This is critical.
+
+==================================================
+14. BACKGROUND / FOREGROUND TESTING
+==================================================
+
+Test:
+
+1. Login successfully.
+2. Put app in background for 5 minutes.
+3. Return.
+4. Must remain signed in.
+
+Then:
+
+1. Login.
+2. Force close app.
+3. Reopen.
+4. Must remain signed in.
+
+Then:
+
+1. Login.
+2. Restart phone/app.
+3. Must remain signed in.
+
+Then:
+
+1. Temporarily disable internet.
+2. Reopen app.
+3. Do not erase valid session.
+4. Restore internet.
+5. App should recover without requiring login.
+
+==================================================
+15. LOGOUT BEHAVIOR
+==================================================
+
+User should only be logged out when:
+
+- they explicitly press Log Out
+- their account is revoked/banned
+- refresh credentials are definitively invalid
+- security policy requires reauthentication
+
+Do not log out users for ordinary request failures.
+
+==================================================
+16. RATE LIMITING / BRUTE FORCE PROTECTION
+==================================================
+
+Add server-side login protection.
+
+For repeated failed attempts:
+
+- rate limit by account/IP/device where appropriate
+- use temporary increasing delays
+- do not permanently lock legitimate users accidentally
+
+Do not implement this only on the client.
+
+==================================================
+17. DATABASE / SERVER ERROR NORMALIZATION
+==================================================
+
+Create a backend auth error mapping layer.
+
+Do not make UI screens parse random database error text.
+
+Map backend errors into stable codes like:
+
+AUTH_INVALID_CREDENTIALS
+AUTH_EMAIL_IN_USE
+AUTH_INVALID_EMAIL
+AUTH_WEAK_PASSWORD
+AUTH_RATE_LIMITED
+AUTH_SESSION_EXPIRED
+AUTH_ACCOUNT_DISABLED
+AUTH_SERVER_ERROR
+
+Mobile UI should switch on these stable codes.
+
+==================================================
+18. DEVELOPMENT LOGGING
+==================================================
+
+Add temporary logs:
+
+AUTH_INIT_STARTED
+AUTH_SECURE_SESSION_FOUND
+AUTH_SECURE_SESSION_NOT_FOUND
+AUTH_SESSION_VALIDATE_STARTED
+AUTH_SESSION_VALIDATE_SUCCESS
+AUTH_SESSION_VALIDATE_FAILED
+AUTH_REFRESH_STARTED
+AUTH_REFRESH_SUCCESS
+AUTH_REFRESH_FAILED
+AUTH_USER_RESTORED
+AUTH_LOGOUT_REQUESTED
+AUTH_FORCED_LOGOUT
+LOGIN_STARTED
+LOGIN_RESPONSE
+LOGIN_SUCCESS
+LOGIN_ERROR
+SIGNUP_STARTED
+SIGNUP_SUCCESS
+SIGNUP_ERROR
+PROFILE_LOAD_ERROR
+
+For AUTH_FORCED_LOGOUT, log a non-sensitive reason code.
+
+Do not log:
+- passwords
+- tokens
+- secrets
+- full authorization headers
+
+==================================================
+19. TEST EXACT SCENARIO THAT IS CURRENTLY BROKEN
+==================================================
+
+Test exactly:
+
+1. Fresh install.
+2. Sign in with valid account.
+3. Confirm Home loads.
+4. Use app normally.
+5. Close app.
+6. Reopen app.
+7. Confirm user remains signed in.
+8. Log out manually.
+9. Log back in with same credentials.
+10. Confirm login succeeds again.
+
+Repeat this 10 times.
+
+There must be zero timeout/login failures caused by stale auth state.
+
+==================================================
+20. LOGIN ERROR TESTS
+==================================================
+
+Test:
+
+- valid email + valid password → success
+- valid email + wrong password → “Invalid email or password.”
+- nonexistent email + any password → “Invalid email or password.”
+- offline device → offline message
+- backend timeout → timeout message
+- server 500 → server message
+- repeated login attempts → rate-limit message
+
+No infinite loading.
+
+==================================================
+21. SIGNUP ERROR TESTS
+==================================================
+
+Test:
+
+- new email → account created
+- already registered email → account-exists message
+- invalid email → validation message
+- weak password → password message
+- timeout → timeout message
+- backend failure → server message
+
+No infinite loading.
+
+==================================================
+22. DO NOT COPY RANDOM “MAJOR APP” CODE
+==================================================
+
+Do not copy proprietary or random authentication code from other apps.
+
+Implement standard production authentication architecture based on:
+- Expo / React Native auth patterns
+- secure session persistence
+- OWASP authentication practices
+- the authentication provider already used by Torchy
+
+Preserve the current backend where possible.
+
+Do not migrate authentication providers unless there is a clear technical reason.
+
+==================================================
+23. VERSION
+==================================================
+
+Keep the new Torchy release at:
+
+version: 1.2.1
+
+Increase the iOS build number beyond the previous uploaded build.
+
+Do not change:
+- bundle identifier
+- existing EAS project ID
+- App Store identity
+
+==================================================
+FINAL ACCEPTANCE REQUIREMENTS
+==================================================
+
+Do not say “fixed” until all of these pass:
+
+- first login works
+- logout then login works
+- app restart keeps user signed in
+- app background/foreground keeps user signed in
+- temporary network failure does not delete session
+- expired access token refreshes correctly
+- profile API failure does not force logout
+- signup works
+- duplicate signup handled correctly
+- invalid login handled correctly
+- no auth request spins forever
+- no accidental auto logout remains
+- correct production API is used
+- auth state has one source of truth
+- secure session storage is implemented correctly
+
+At the end provide:
+
+1. exact reason Torchy was forcing users out
+2. exact reason login failed after logout
+3. exact reason signup was timing out
+4. auth/session architecture used
+5. where session is securely persisted
+6. refresh-token/session refresh behavior
+7. all files changed
+8. production API configuration source
+9. results of every login/signup test
+10. confirmed version/build number
