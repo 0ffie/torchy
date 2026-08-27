@@ -78,6 +78,18 @@ interface AuthApiResponse {
   };
 }
 
+function isAuthResponse(data: AuthApiResponse["data"]): data is AuthResponse {
+  return (
+    typeof data.accessToken === "string" &&
+    typeof data.refreshToken === "string" &&
+    !!data.user &&
+    typeof data.user.id === "number" &&
+    typeof data.user.email === "string" &&
+    typeof data.user.name === "string" &&
+    (data.user.role === "customer" || data.user.role === "business")
+  );
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function useAuth(): AuthContextValue {
@@ -215,11 +227,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const storeSession = useCallback(async (session: AuthResponse) => {
-    await Promise.all([
-      storage.setItem(ACCESS_TOKEN_KEY, session.accessToken),
-      storage.setItem(REFRESH_TOKEN_KEY, session.refreshToken),
-      storage.setItem(USER_KEY, JSON.stringify(session.user)),
-    ]);
+    try {
+      await Promise.all([
+        storage.setItem(ACCESS_TOKEN_KEY, session.accessToken),
+        storage.setItem(REFRESH_TOKEN_KEY, session.refreshToken),
+        storage.setItem(USER_KEY, JSON.stringify(session.user)),
+      ]);
+    } catch (error) {
+      await Promise.allSettled([
+        storage.deleteItem(ACCESS_TOKEN_KEY),
+        storage.deleteItem(REFRESH_TOKEN_KEY),
+        storage.deleteItem(USER_KEY),
+      ]);
+      throw error;
+    }
   }, []);
 
   const clearSession = useCallback(async () => {
@@ -387,11 +408,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       dlog("LOGIN_ERROR", { status: response.status, code: response.data.code });
       throw new Error(message);
     }
-    const session = response.data as AuthResponse;
+    if (!isAuthResponse(response.data)) {
+      dlog("LOGIN_ERROR", { reason: "invalid_auth_response" });
+      throw new Error("We couldn’t sign you in right now. Please try again.");
+    }
+    const session = response.data;
     const generation = ++sessionGenerationRef.current;
-    await runSessionMutation(async () => {
-      if (generation === sessionGenerationRef.current) await storeSession(session);
-    });
+    let sessionPersisted = false;
+    for (let attempt = 1; attempt <= 2 && !sessionPersisted; attempt += 1) {
+      try {
+        await runSessionMutation(async () => {
+          if (generation === sessionGenerationRef.current) await storeSession(session);
+        });
+        sessionPersisted = generation === sessionGenerationRef.current;
+      } catch (error) {
+        dlog("LOGIN_SESSION_STORE_FAILED", {
+          attempt,
+          reason: error instanceof Error ? error.name : "unknown",
+        });
+      }
+    }
     if (generation !== sessionGenerationRef.current) return;
     lastRefreshAtRef.current = Date.now();
     setAuthState({
@@ -410,17 +446,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     role: "customer" | "business",
   ) => {
     dlog("SIGNUP_STARTED");
+    dlog("SIGNUP_AUTH_REQUEST_STARTED");
     const response = await apiPost("/auth/register", { email, password, name, role }, "SIGNUP");
     if (!response.ok) {
       const message = signupMessage(response);
+      dlog("SIGNUP_AUTH_FAILED", { status: response.status, code: response.data.code });
       dlog("SIGNUP_ERROR", { status: response.status, code: response.data.code });
       throw new Error(message);
     }
-    const session = response.data as AuthResponse;
+    if (!isAuthResponse(response.data)) {
+      dlog("SIGNUP_AUTH_FAILED", { reason: "invalid_auth_response" });
+      throw new Error("We couldn’t create your account right now. Please try again.");
+    }
+    const session = response.data;
+    dlog("SIGNUP_AUTH_SUCCESS", { userId: session.user?.id, role: session.user?.role });
     const generation = ++sessionGenerationRef.current;
-    await runSessionMutation(async () => {
-      if (generation === sessionGenerationRef.current) await storeSession(session);
-    });
+    let sessionPersisted = false;
+    for (let attempt = 1; attempt <= 2 && !sessionPersisted; attempt += 1) {
+      try {
+        await runSessionMutation(async () => {
+          if (generation === sessionGenerationRef.current) await storeSession(session);
+        });
+        sessionPersisted = generation === sessionGenerationRef.current;
+      } catch (error) {
+        dlog("SIGNUP_SESSION_STORE_FAILED", {
+          attempt,
+          reason: error instanceof Error ? error.name : "unknown",
+        });
+      }
+    }
     if (generation !== sessionGenerationRef.current) return;
     lastRefreshAtRef.current = Date.now();
     setAuthState({
@@ -429,6 +483,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       accessToken: session.accessToken,
       error: null,
     });
+    dlog("SIGNUP_SESSION_READY", { userId: session.user.id, persisted: sessionPersisted });
     dlog("SIGNUP_SUCCESS", { userId: session.user.id, role: session.user.role });
   }, [runSessionMutation, setAuthState, storeSession]);
 

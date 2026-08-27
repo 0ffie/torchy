@@ -113,12 +113,15 @@ function registrationValidationMessage(code: AuthErrorCode): string {
 }
 
 function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: string }).code === "23505"
-  );
+  let current: unknown = error;
+  for (let depth = 0; depth < 5; depth += 1) {
+    if (typeof current !== "object" || current === null) return false;
+    if ("code" in current && (current as { code?: string }).code === "23505") {
+      return true;
+    }
+    current = "cause" in current ? (current as { cause?: unknown }).cause : null;
+  }
+  return false;
 }
 
 const RegisterSchema = z.object({
@@ -158,27 +161,35 @@ router.post("/auth/register", registerLimiter, async (req, res) => {
   const normalizedEmail = email.toLowerCase();
 
   try {
-    const existing = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.email, normalizedEmail))
-      .limit(1);
-    if (existing.length > 0) {
-      sendAuthError(
-        res,
-        409,
-        "AUTH_EMAIL_IN_USE",
-        "An account already exists with this email. Try signing in instead.",
-      );
-      return;
-    }
-
+    getSecret();
     const passwordHash = await bcrypt.hash(password, 12);
-    const [user] = await db
-      .insert(users)
-      .values({ email: normalizedEmail, passwordHash, name, role })
-      .returning();
-    if (!user) throw new Error("User insert returned no record");
+    const { user, refreshToken } = await db.transaction(async (tx) => {
+      const existing = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.email, normalizedEmail))
+        .limit(1);
+      if (existing.length > 0) {
+        const error = new Error("Email already in use");
+        (error as Error & { code?: string }).code = "23505";
+        throw error;
+      }
+
+      const [createdUser] = await tx
+        .insert(users)
+        .values({ email: normalizedEmail, passwordHash, name, role })
+        .returning();
+      if (!createdUser) throw new Error("User insert returned no record");
+
+      const refresh = createRefreshToken();
+      await tx.insert(refreshTokens).values({
+        userId: createdUser.id,
+        tokenHash: refresh.tokenHash,
+        expiresAt: refresh.expiresAt,
+      });
+
+      return { user: createdUser, refreshToken: refresh.token };
+    });
 
     const authUser: AuthUser = {
       id: user.id,
@@ -187,7 +198,6 @@ router.post("/auth/register", registerLimiter, async (req, res) => {
       name: user.name,
     };
     const accessToken = signAccess(authUser);
-    const refreshToken = await issueRefreshToken(user.id);
 
     req.log.info({ userId: user.id, role }, "New user registered");
     res.status(201).json({ accessToken, refreshToken, user: authUser });

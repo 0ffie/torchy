@@ -6,8 +6,8 @@
  * terms version. When TERMS_VERSION changes, users see it again.
  *
  * On acceptance:
- *  1. Persists termsAccepted = "true" to AsyncStorage (instant local gate).
- *  2. POSTs to /api/terms/accept (server-side record for audit).
+ *  1. POSTs to /api/terms/accept for a durable, user-bound audit record.
+ *  2. Updates the in-memory gate only after the server confirms acceptance.
  */
 import React, { useState } from "react";
 import {
@@ -23,51 +23,36 @@ import {
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import Colors from "@/constants/colors";
 import Logo from "@/components/common/Logo";
-import { useAuth } from "@/context/AuthContext";
-import { buildApiClient } from "@/lib/api";
 import { useTermsAcceptance } from "@/context/TermsContext";
-
-export const TERMS_ACCEPTED_KEY = "torchy_terms_v1.0";
 
 export default function TermsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { accessToken } = useAuth();
-  const { setTermsAccepted } = useTermsAcceptance();
+  const { acceptTerms } = useTermsAcceptance();
   const [agreed, setAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const C = Colors.dark;
 
   const handleContinue = async () => {
     if (!agreed) return;
     setLoading(true);
+    setSaveError(null);
     try {
-      // 1. Persist to AsyncStorage FIRST so the gate passes on next cold launch.
-      await AsyncStorage.setItem(TERMS_ACCEPTED_KEY, "true");
-
-      // 2. Update in-memory state BEFORE navigating so AuthGate's effect sees
-      //    termsAccepted === true when it fires on the new segment — this is
-      //    what breaks the redirect loop.
-      setTermsAccepted(true);
-
-      // 3. Record server-side (best-effort; non-blocking).
-      if (accessToken) {
-        try {
-          const api = buildApiClient(accessToken);
-          await api.post("/terms/accept", {});
-        } catch {
-          // Local storage is the source of truth for the gate.
-        }
-      }
-
-      // 4. Navigate only after state is committed.
+      await acceptTerms();
       router.replace("/" as any);
     } catch (err) {
       console.error("TERMS_ACCEPT_FAILED", err);
-      Alert.alert("Couldn't save your agreement", "Please try again.");
+      setSaveError(
+        "We couldn't save your agreement. Check your connection and try again.",
+      );
+      Alert.alert(
+        "Couldn't save your agreement",
+        "Check your connection and try again. You won't be moved forward until your agreement is saved.",
+      );
+    } finally {
       setLoading(false);
     }
   };
@@ -161,6 +146,11 @@ export default function TermsScreen() {
             <Text style={styles.continueBtnText}>Continue</Text>
           )}
         </Pressable>
+        {saveError ? (
+          <Text accessibilityRole="alert" style={styles.errorText}>
+            {saveError}
+          </Text>
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -210,4 +200,11 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   continueBtnText: { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
+  errorText: {
+    color: "#FCA5A5",
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    lineHeight: 19,
+    textAlign: "center",
+  },
 });

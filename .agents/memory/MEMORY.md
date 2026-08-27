@@ -17,3 +17,4 @@
 - [Modal animation blocking native pickers](modal-picker-blocking.md) — animationType="none" required on any Modal that launches camera/photo/mic; "fade" silently blocks iOS native controllers
 - [Retry-safe refresh rotation](auth-refresh-rotation.md) — rotation must tolerate a lost success response and logout must revoke a concurrently derived child
 - [Request lifecycle races](request-lifecycle-races.md) — cancellation, expiry, and offer writes must share an atomic active-request guard
+- [Signup state isolation](signup-state-isolation.md) — terms and account mode are user-bound; preserve a valid signup session when secure storage fails

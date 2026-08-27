@@ -1,0 +1,230 @@
+==================================================
+19. VERIFY AND FIX NEW USER SIGNUP
+==================================================
+
+There may be a production bug preventing brand-new users from creating accounts.
+
+Do not assume signup works just because existing accounts can log in.
+
+Test the actual App Store / production signup flow with a completely new email address that has never been used in Torchy.
+
+If signup is broken, identify and fix the exact root cause.
+
+Trace the full flow:
+
+1. User opens Sign Up
+2. Selects Customer or Business
+3. Enters name
+4. Enters new email
+5. Enters password
+6. Taps Create Account
+7. Auth account is created
+8. Profile/database record is created
+9. Terms/onboarding state is initialized
+10. Session is created and securely stored
+11. User is taken to the correct next screen
+
+==================================================
+20. CHECK COMMON SIGNUP FAILURE CAUSES
+==================================================
+
+Inspect for:
+
+- wrong production API URL
+- missing production environment variables
+- auth provider misconfiguration
+- database/RLS permissions blocking profile creation
+- account created but profile insert failing
+- stale session after signup
+- duplicate email handling
+- email verification flow not completing
+- loading state never cleared
+- request timeout
+- backend exception being swallowed
+- app waiting forever for profile/session data
+- customer/business role creation failing
+
+Do not hide these errors behind a generic timeout.
+
+==================================================
+21. SIGNUP MUST NEVER SPIN FOREVER
+==================================================
+
+Every async signup step must have:
+
+- success path
+- explicit error handling
+- finally block
+- loading reset
+
+Example:
+
+try {
+  setSigningUp(true);
+
+  const authResult = await createAccount(...);
+
+  if (!authResult?.user) {
+    throw new Error('SIGNUP_AUTH_FAILED');
+  }
+
+  await createUserProfile(authResult.user.id);
+
+  await restoreOrCreateSession();
+
+  navigateToNextStep();
+} catch (error) {
+  handleSignupError(error);
+} finally {
+  setSigningUp(false);
+}
+
+No permanent loading state.
+
+==================================================
+22. PROFESSIONAL SIGNUP ERRORS
+==================================================
+
+Map signup failures into clear user-facing messages.
+
+EMAIL ALREADY IN USE:
+“An account already exists with this email. Try signing in instead.”
+
+INVALID EMAIL:
+“Enter a valid email address.”
+
+WEAK PASSWORD:
+“Choose a stronger password.”
+
+NETWORK OFFLINE:
+“You appear to be offline. Check your connection and try again.”
+
+TIMEOUT:
+“Torchy is taking longer than expected to respond. Please try again.”
+
+SERVER ERROR:
+“We couldn’t create your account right now. Please try again.”
+
+PROFILE CREATION ERROR:
+“We created your account but couldn’t finish setting it up. Please try signing in again.”
+
+Do not show raw database or server errors to users.
+
+==================================================
+23. PARTIAL SIGNUP RECOVERY
+==================================================
+
+Handle this important case:
+
+Auth account is successfully created,
+but profile/database setup fails afterward.
+
+Do not create duplicate auth accounts on retry.
+
+Instead:
+
+- detect existing auth account
+- resume profile creation safely
+- let the user finish setup
+- preserve any valid session if available
+
+Make this flow idempotent.
+
+==================================================
+24. BUSINESS AND CUSTOMER SIGNUP
+==================================================
+
+Test both:
+
+Customer signup
+Business signup
+
+Do not only test one role.
+
+Verify each role creates the correct:
+
+- user account
+- profile
+- role
+- onboarding state
+- terms state
+- permissions
+
+==================================================
+25. PRODUCTION-ONLY TEST
+==================================================
+
+Do not only test in Expo Go or development.
+
+Use the same production environment/configuration as the App Store build.
+
+Confirm:
+
+- production API responds
+- production auth works
+- production database accepts new users
+- profile creation succeeds
+- session persists after app restart
+
+==================================================
+26. EXACT TEST CASES
+==================================================
+
+Test with:
+
+1. Brand-new valid email → signup succeeds
+2. Already registered email → proper “account exists” error
+3. Invalid email → validation error
+4. Weak password → password error
+5. Offline device → offline error
+6. Backend timeout → timeout error
+7. Temporary server failure → server error
+8. Customer signup → success
+9. Business signup → success
+
+Then:
+
+1. Close app
+2. Reopen app
+3. Confirm newly created user remains signed in or can sign in successfully
+4. Log out
+5. Log back in
+6. Confirm account works normally
+
+==================================================
+27. LOGGING
+==================================================
+
+Add temporary development logs:
+
+SIGNUP_STARTED
+SIGNUP_AUTH_REQUEST_STARTED
+SIGNUP_AUTH_SUCCESS
+SIGNUP_AUTH_FAILED
+SIGNUP_PROFILE_CREATE_STARTED
+SIGNUP_PROFILE_CREATE_SUCCESS
+SIGNUP_PROFILE_CREATE_FAILED
+SIGNUP_SESSION_READY
+SIGNUP_NAVIGATION_SUCCESS
+SIGNUP_ERROR
+SIGNUP_FINISHED
+
+Do not log passwords, tokens, or secrets.
+
+==================================================
+UPDATED FINAL ACCEPTANCE REQUIREMENTS
+==================================================
+
+Do not say the authentication system is fixed until:
+
+- a completely new user can sign up in production
+- customer signup works
+- business signup works
+- duplicate email shows the correct message
+- invalid email shows the correct message
+- weak password shows the correct message
+- no signup request spins forever
+- partial signup can recover safely
+- newly created account can sign in afterward
+- session persists correctly
+- app does not force newly created users back to login

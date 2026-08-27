@@ -33,8 +33,8 @@ import { AccountModeProvider, useAccountMode } from "@/context/AccountModeContex
 import { I18nProvider } from "@/context/I18nContext";
 import { ONBOARDING_KEY } from "@/app/onboarding";
 import { LANG_SELECTED_KEY } from "@/app/language-select";
-import { TERMS_ACCEPTED_KEY } from "@/app/terms";
 import { TermsProvider } from "@/context/TermsContext";
+import { useTermsAcceptance } from "@/context/TermsContext";
 import { API_URL_SOURCE, BASE_URL } from "@/lib/api";
 import Colors from "@/constants/colors";
 
@@ -55,7 +55,7 @@ function firstIncompleteStep(
   return "/onboarding/personal-information";
 }
 
-function AuthGate({ children, termsAccepted }: { children: React.ReactNode; termsAccepted: boolean }) {
+function AuthGate({ children }: { children: React.ReactNode }) {
   const {
     user,
     authStatus,
@@ -74,6 +74,12 @@ function AuthGate({ children, termsAccepted }: { children: React.ReactNode; term
   } = useProfile();
   const { accountMode, isLoaded: modeLoaded, setAccountMode } = useAccountMode();
   const { business, isLoading: bizLoading } = useBusiness();
+  const {
+    termsAccepted,
+    isLoaded: termsLoaded,
+    loadError: termsLoadError,
+    retryTerms,
+  } = useTermsAcceptance();
   const router = useRouter();
   const segments = useSegments();
 
@@ -82,6 +88,8 @@ function AuthGate({ children, termsAccepted }: { children: React.ReactNode; term
     if (authStatus === "recoverable-error" && !user) return;
     if (user && !profileLoaded) return;
     if (user && profileLoadError) return;
+    if (user && !termsLoaded) return;
+    if (user && termsLoadError) return;
     if (!modeLoaded) return;
     if (user?.role === "business" && accountMode === "business" && bizLoading) return;
 
@@ -110,8 +118,7 @@ function AuthGate({ children, termsAccepted }: { children: React.ReactNode; term
         if (business) {
           router.replace("/business/dashboard" as any);
         } else {
-          void setAccountMode("customer");
-          router.replace("/" as any);
+          router.replace("/business/create-business" as any);
         }
       } else {
         router.replace("/" as any);
@@ -126,13 +133,12 @@ function AuthGate({ children, termsAccepted }: { children: React.ReactNode; term
       if (business) {
         router.replace("/business/dashboard" as any);
       } else {
-        void setAccountMode("customer");
-        router.replace("/" as any);
+        router.replace("/business/create-business" as any);
       }
     } else if (user && user.role === "customer" && inBusinessGroup) {
       router.replace("/" as any);
     }
-  }, [user, authStatus, authLoading, profileLoaded, profileLoadError, onboardingCompleted, personalInfoCompleted, locationStepCompleted, notificationStepCompleted, segments, accountMode, modeLoaded, business, bizLoading, termsAccepted]);
+  }, [user, authStatus, authLoading, profileLoaded, profileLoadError, termsLoaded, termsLoadError, onboardingCompleted, personalInfoCompleted, locationStepCompleted, notificationStepCompleted, segments, accountMode, modeLoaded, business, bizLoading, termsAccepted]);
 
   if (authStatus === "recoverable-error" && !user) {
     return (
@@ -145,6 +151,9 @@ function AuthGate({ children, termsAccepted }: { children: React.ReactNode; term
 
   if (user && profileLoadError) {
     return <RecoveryScreen message={profileLoadError} onRetry={retryProfile} />;
+  }
+  if (user && termsLoadError) {
+    return <RecoveryScreen message={termsLoadError} onRetry={retryTerms} />;
   }
 
   return <>{children}</>;
@@ -298,44 +307,38 @@ export default function RootLayout() {
   });
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
   const [langSelected, setLangSelected] = useState<boolean | null>(null);
-  const [termsAccepted, setTermsAccepted] = useState<boolean | null>(null);
 
   useEffect(() => {
     (async () => {
       try {
-        const [onboardVal, langVal, termsVal] = await Promise.all([
+        const [onboardVal, langVal] = await Promise.all([
           AsyncStorage.getItem(ONBOARDING_KEY),
           AsyncStorage.getItem(LANG_SELECTED_KEY),
-          AsyncStorage.getItem(TERMS_ACCEPTED_KEY),
         ]);
         setOnboarded(onboardVal === "true");
         setLangSelected(langVal === "true");
-        setTermsAccepted(termsVal === "true");
       } catch {
         setOnboarded(true);
         setLangSelected(true);
-        setTermsAccepted(false);
       }
     })();
   }, []);
 
   useEffect(() => {
-    if ((fontsLoaded || fontError) && onboarded !== null && langSelected !== null && termsAccepted !== null) {
+    if ((fontsLoaded || fontError) && onboarded !== null && langSelected !== null) {
       void SplashScreen.hideAsync();
     }
-  }, [fontsLoaded, fontError, onboarded, langSelected, termsAccepted]);
+  }, [fontsLoaded, fontError, onboarded, langSelected]);
 
-  if ((!fontsLoaded && !fontError) || onboarded === null || langSelected === null || termsAccepted === null) return null;
+  if ((!fontsLoaded && !fontError) || onboarded === null || langSelected === null) return null;
 
   return (
     <SafeAreaProvider>
       <ErrorBoundary>
-        {/* TermsProvider must be outermost so terms.tsx can call setTermsAccepted(true)
-            before router.replace fires — that's what breaks the redirect loop. */}
-        <TermsProvider setTermsAccepted={setTermsAccepted}>
-          <I18nProvider>
-            <QueryClientProvider client={queryClient}>
-              <AuthProvider>
+        <I18nProvider>
+          <QueryClientProvider client={queryClient}>
+            <AuthProvider>
+              <TermsProvider>
                 <ProfileProvider>
                   <AccountModeProvider>
                     <LocationProvider>
@@ -344,7 +347,7 @@ export default function RootLayout() {
                           <BusinessProvider>
                             <GestureHandlerRootView style={{ flex: 1 }}>
                               <KeyboardProvider>
-                                <AuthGate termsAccepted={termsAccepted ?? false}>
+                                <AuthGate>
                                   <RootLayoutNav onboarded={onboarded ?? false} langSelected={langSelected ?? false} />
                                 </AuthGate>
                               </KeyboardProvider>
@@ -355,10 +358,10 @@ export default function RootLayout() {
                     </LocationProvider>
                   </AccountModeProvider>
                 </ProfileProvider>
-              </AuthProvider>
-            </QueryClientProvider>
-          </I18nProvider>
-        </TermsProvider>
+              </TermsProvider>
+            </AuthProvider>
+          </QueryClientProvider>
+        </I18nProvider>
       </ErrorBoundary>
     </SafeAreaProvider>
   );

@@ -8,7 +8,8 @@
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test:request-lifecycle": "node --test tests/request-lifecycle.test.mjs"
+    "test:request-lifecycle": "node --test tests/request-lifecycle.test.mjs",
+    "test:signup": "node --test tests/signup.test.mjs"
   },
   "dependencies": {
     "@types/multer": "^2.2.0",

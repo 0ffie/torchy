@@ -80,7 +80,7 @@ const en = {
     namePlaceholder: "Your full name",
     errors: {
       invalidEmail: "Please enter a valid email",
-      shortPassword: "Password must be at least 8 characters",
+      shortPassword: "Choose a stronger password.",
       emailRequired: "Email is required",
       nameRequired: "Name is required",
       loginFailed: "Invalid email or password",
