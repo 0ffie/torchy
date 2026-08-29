@@ -1,0 +1,262 @@
+STOP making speculative login fixes.
+
+Torchy login works inside Replit development/preview, but the SAME login fails in the real iOS App Store production build with:
+
+“Torchy is taking longer than expected to respond. Please try again.”
+
+This proves there is likely a production-environment mismatch.
+
+I do NOT want another UI-only fix or timeout increase.
+
+Diagnose the actual difference between Replit development and the iOS production/App Store build.
+
+==================================================
+1. IDENTIFY THE EXACT API URL USED BY EACH ENVIRONMENT
+==================================================
+
+Determine and report the exact API base URL used by:
+
+A. Replit development/preview
+B. Replit production deployment
+C. Expo/EAS iOS production build
+
+Search for all sources of the API URL:
+
+- EXPO_PUBLIC_API_URL
+- API_URL
+- BASE_URL
+- REPLIT_DEV_DOMAIN
+- REPLIT_DEPLOYMENT
+- localhost
+- 127.0.0.1
+- hardcoded URLs
+- app.config
+- app.json
+- eas.json
+- environment files
+- production EAS environment variables
+- fetch wrappers
+- API clients
+
+The iOS production app MUST NOT use:
+
+- localhost
+- 127.0.0.1
+- REPLIT_DEV_DOMAIN
+- preview URLs
+- temporary development URLs
+- Expo Go proxy URLs
+
+It must use the stable live Torchy production backend.
+
+==================================================
+2. ADD SAFE PRODUCTION DIAGNOSTICS
+==================================================
+
+Add development-safe logging so we can determine:
+
+AUTH_ENVIRONMENT
+AUTH_API_BASE_URL
+AUTH_LOGIN_REQUEST_STARTED
+AUTH_LOGIN_REQUEST_REACHED_SERVER
+AUTH_LOGIN_RESPONSE_STATUS
+AUTH_LOGIN_TIMEOUT
+AUTH_LOGIN_SERVER_ERROR
+
+Do NOT log:
+
+- password
+- auth token
+- refresh token
+- cookies
+- secrets
+
+==================================================
+3. SERVER-SIDE LOGIN LOGGING
+==================================================
+
+On the production backend, add a safe log when the login endpoint is reached.
+
+For example:
+
+PROD_LOGIN_ENDPOINT_HIT
+PROD_LOGIN_AUTH_STARTED
+PROD_LOGIN_AUTH_SUCCESS
+PROD_LOGIN_AUTH_FAILURE
+PROD_LOGIN_DATABASE_ERROR
+
+This allows us to answer:
+
+“When the App Store app presses Sign In, does the request actually reach the production server?”
+
+==================================================
+4. ADD /health ENDPOINT
+==================================================
+
+Ensure the production backend has a lightweight endpoint:
+
+GET /health
+
+Return:
+
+{
+  "status": "ok"
+}
+
+without authentication.
+
+The production mobile app/backend configuration should be tested against this URL.
+
+Verify the endpoint is reachable externally over HTTPS.
+
+==================================================
+5. VERIFY IOS PRODUCTION ENVIRONMENT VARIABLES
+==================================================
+
+This is critical.
+
+Check EAS production environment configuration.
+
+Ensure the variables required by the MOBILE app are actually available DURING THE IOS BUILD.
+
+Remember:
+
+EXPO_PUBLIC_* variables are embedded into the native app at build time.
+
+A variable existing inside Replit runtime does NOT automatically mean it exists inside an EAS-built iOS binary.
+
+Explicitly verify the effective production value of the mobile API URL.
+
+Do not expose secrets through EXPO_PUBLIC_* variables.
+
+==================================================
+6. FORCE ONE STABLE PRODUCTION API SOURCE
+==================================================
+
+Create one centralized API configuration.
+
+Example:
+
+const API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_URL;
+
+For production, validate it.
+
+If it is missing or invalid, fail loudly during development/build rather than silently falling back to a development URL.
+
+DO NOT do this:
+
+process.env.EXPO_PUBLIC_API_URL ||
+process.env.REPLIT_DEV_DOMAIN ||
+'http://localhost:...'
+
+for production.
+
+Production must use an explicit stable URL.
+
+==================================================
+7. REMOVE DEVELOPMENT FALLBACKS FROM IOS PRODUCTION
+==================================================
+
+Search the entire mobile app for logic such as:
+
+__DEV__
+REPLIT_DEV_DOMAIN
+localhost
+Expo Go
+tunnel
+proxy
+
+Make sure none of these become the backend endpoint in an App Store build.
+
+==================================================
+8. TEST THE REAL PRODUCTION BACKEND
+==================================================
+
+Using the same URL that will be embedded into the iOS app, test:
+
+GET /health
+
+LOGIN with test account
+
+SIGNUP with a fresh test account
+
+PROFILE loading
+
+SESSION refresh
+
+Do not test only through Replit Preview.
+
+==================================================
+9. AUTH SESSION MUST NOT BE DESTROYED BY TIMEOUT
+==================================================
+
+If a request times out:
+
+- preserve an existing valid session
+- stop loading
+- show error
+- allow Retry
+
+Do NOT automatically call logout() or clear session storage.
+
+Search for all:
+
+logout()
+signOut()
+clearSession()
+setUser(null)
+
+and make sure timeout/server/network errors do not trigger them.
+
+==================================================
+10. VERIFY IOS BUILD CONFIG BEFORE NEXT RELEASE
+==================================================
+
+Before creating another App Store build, print/report:
+
+Expo app version
+iOS build number
+EAS project ID
+bundle identifier
+production API base URL domain
+
+Do not expose secrets.
+
+The build must use the existing Torchy EAS project and bundle ID.
+
+==================================================
+11. DO NOT CLAIM FIXED UNTIL THIS EXACT TEST PASSES
+==================================================
+
+Required real production-style test:
+
+1. Use production environment.
+2. Start production backend.
+3. Use the exact API URL embedded in EAS.
+4. Login with an existing account.
+5. Confirm production backend receives login request.
+6. Confirm response is returned.
+7. Confirm profile loads.
+8. Logout.
+9. Login again.
+10. Confirm second login works.
+11. Signup with brand-new email.
+12. Confirm signup works.
+13. Restart app.
+14. Confirm session persists.
+
+At the end, tell me EXACTLY:
+
+1. Development API URL
+2. Production backend URL
+3. API URL EAS iOS was previously using
+4. Whether they were different
+5. Whether App Store login requests reached the server
+6. Exact root cause
+7. Files changed
+8. Environment variables changed
+9. Production login test result
+10. Production signup test result
+
+Do not say “fixed” unless you identify the actual root cause.

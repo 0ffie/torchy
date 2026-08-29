@@ -102,6 +102,14 @@ function dlog(label: string, ...args: unknown[]) {
   if (__DEV__) console.log(`[AUTH] ${label}`, ...args);
 }
 
+function authDiagnostic(label: string, details?: Record<string, unknown>) {
+  if (details) {
+    console.info(`[AUTH_DIAGNOSTIC] ${label}`, details);
+    return;
+  }
+  console.info(`[AUTH_DIAGNOSTIC] ${label}`);
+}
+
 async function apiPost(
   path: string,
   body: unknown,
@@ -110,6 +118,16 @@ async function apiPost(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
+    if (operation === "LOGIN") {
+      authDiagnostic("AUTH_ENVIRONMENT", {
+        environment: __DEV__ ? "development" : "production",
+      });
+      authDiagnostic("AUTH_API_BASE_URL", {
+        baseUrl: BASE_URL,
+        source: API_URL_SOURCE,
+      });
+      authDiagnostic("AUTH_LOGIN_REQUEST_STARTED");
+    }
     dlog("AUTH_API_ORIGIN_RESOLVED", { baseUrl: BASE_URL, source: API_URL_SOURCE });
     dlog(`${operation}_REQUEST_STARTED`);
     const response = await fetch(buildApiUrl(path), {
@@ -118,11 +136,22 @@ async function apiPost(
       body: JSON.stringify(body),
       signal: controller.signal,
     });
+    if (operation === "LOGIN") {
+      authDiagnostic("AUTH_LOGIN_REQUEST_REACHED_SERVER");
+      authDiagnostic("AUTH_LOGIN_RESPONSE_STATUS", {
+        status: response.status,
+        ok: response.ok,
+      });
+      if (response.status >= 500) {
+        authDiagnostic("AUTH_LOGIN_SERVER_ERROR", { status: response.status });
+      }
+    }
     const data = await response.json().catch(() => ({}));
     dlog(`${operation}_RESPONSE`, { status: response.status, ok: response.ok });
     return { ok: response.ok, status: response.status, data };
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
+      if (operation === "LOGIN") authDiagnostic("AUTH_LOGIN_TIMEOUT");
       dlog(`${operation}_ERROR`, { reason: "timeout" });
       throw new ApiError(
         0,
@@ -130,6 +159,9 @@ async function apiPost(
         { code: "REQUEST_TIMEOUT" },
         "REQUEST_TIMEOUT",
       );
+    }
+    if (operation === "LOGIN") {
+      authDiagnostic("AUTH_LOGIN_SERVER_ERROR", { reason: "network" });
     }
     dlog(`${operation}_ERROR`, { reason: "network" });
     throw new ApiError(

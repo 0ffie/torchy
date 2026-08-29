@@ -222,14 +222,17 @@ router.post("/auth/register", registerLimiter, async (req, res) => {
 });
 
 router.post("/auth/login", loginIpLimiter, loginLimiter, async (req, res) => {
+  req.log.info("PROD_LOGIN_ENDPOINT_HIT");
   const parsed = LoginSchema.safeParse(req.body);
   if (!parsed.success) {
+    req.log.warn("PROD_LOGIN_AUTH_FAILURE");
     sendAuthError(res, 401, "AUTH_INVALID_CREDENTIALS", "Invalid email or password.");
     return;
   }
 
   const { email, password } = parsed.data;
   try {
+    req.log.info("PROD_LOGIN_AUTH_STARTED");
     const [user] = await db
       .select()
       .from(users)
@@ -239,6 +242,7 @@ router.post("/auth/login", loginIpLimiter, loginLimiter, async (req, res) => {
     const passwordHash = user?.passwordHash ?? (await dummyPasswordHashPromise);
     const valid = await bcrypt.compare(password, passwordHash);
     if (!user || !valid) {
+      req.log.warn("PROD_LOGIN_AUTH_FAILURE");
       sendAuthError(res, 401, "AUTH_INVALID_CREDENTIALS", "Invalid email or password.");
       return;
     }
@@ -252,9 +256,11 @@ router.post("/auth/login", loginIpLimiter, loginLimiter, async (req, res) => {
     const accessToken = signAccess(authUser);
     const refreshToken = await issueRefreshToken(user.id);
 
+    req.log.info({ userId: user.id }, "PROD_LOGIN_AUTH_SUCCESS");
     req.log.info({ userId: user.id }, "User logged in");
     res.json({ accessToken, refreshToken, user: authUser });
   } catch (error) {
+    req.log.error({ err: error }, "PROD_LOGIN_DATABASE_ERROR");
     req.log.error({ err: error }, "Login failed");
     sendAuthError(
       res,

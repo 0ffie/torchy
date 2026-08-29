@@ -1,11 +1,9 @@
 const LOCAL_DEVELOPMENT_API_URL = "http://localhost:80";
-const PRODUCTION_API_URL = "https://gettorchy.com";
 const REQUEST_TIMEOUT_MS = 15_000;
 
 type ApiUrlSource =
   | "EXPO_PUBLIC_API_URL"
   | "EXPO_PUBLIC_DOMAIN"
-  | "production-default"
   | "development-default";
 
 export type ApiErrorCode =
@@ -67,16 +65,29 @@ function resolveApiBaseUrl(): { url: string; source: ApiUrlSource } {
   const configuredDomainUrl = toAbsoluteUrl(process.env.EXPO_PUBLIC_DOMAIN);
   const isDevelopmentBuild = typeof __DEV__ !== "undefined" && __DEV__;
 
-  if (configuredApiUrl && (isDevelopmentBuild || !isUnsafeProductionUrl(configuredApiUrl))) {
+  if (!isDevelopmentBuild) {
+    if (!configuredApiUrl) {
+      throw new Error(
+        "EXPO_PUBLIC_API_URL must be set to the stable HTTPS backend for production builds.",
+      );
+    }
+    if (
+      !configuredApiUrl.startsWith("https://") ||
+      isUnsafeProductionUrl(configuredApiUrl)
+    ) {
+      throw new Error(
+        "EXPO_PUBLIC_API_URL must be a stable public HTTPS URL in production.",
+      );
+    }
     return { url: configuredApiUrl, source: "EXPO_PUBLIC_API_URL" };
   }
 
-  if (configuredDomainUrl && (isDevelopmentBuild || !isUnsafeProductionUrl(configuredDomainUrl))) {
-    return { url: configuredDomainUrl, source: "EXPO_PUBLIC_DOMAIN" };
+  if (configuredApiUrl) {
+    return { url: configuredApiUrl, source: "EXPO_PUBLIC_API_URL" };
   }
 
-  if (!isDevelopmentBuild) {
-    return { url: PRODUCTION_API_URL, source: "production-default" };
+  if (configuredDomainUrl) {
+    return { url: configuredDomainUrl, source: "EXPO_PUBLIC_DOMAIN" };
   }
 
   return { url: LOCAL_DEVELOPMENT_API_URL, source: "development-default" };
