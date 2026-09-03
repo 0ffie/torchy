@@ -15,7 +15,7 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.torchy.workspace",
+      "bundleIdentifier": "Torchy",
       "icon": "./assets/images/icon.png",
       "buildNumber": "21",
       "infoPlist": {

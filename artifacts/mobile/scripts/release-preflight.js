@@ -25,7 +25,10 @@ function requireValue(label, actual, expected) {
 
 requireValue("Expo app name", expo.name, "Torchy");
 requireValue("Expo slug", expo.slug, "torchy");
-requireValue("iOS bundle identifier", ios.bundleIdentifier, "com.torchy.workspace");
+requireValue("iOS bundle identifier", ios.bundleIdentifier, "Torchy");
+if (ios.bundleIdentifier === "com.torchy.workspace") {
+  failures.push("iOS bundle identifier must not be com.torchy.workspace");
+}
 requireValue(
   "EAS project ID",
   expo.extra?.eas?.projectId,
