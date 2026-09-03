@@ -50,6 +50,24 @@ requireValue(
 if (packageConfig.devDependencies?.["react-native-worklets"]) {
   failures.push("react-native-worklets must not be installed with the SDK 54 legacy architecture");
 }
+if (packageConfig.devDependencies?.["react-native-keyboard-controller"]) {
+  failures.push("react-native-keyboard-controller must not be mounted in the diagnostic startup build");
+}
+
+const babelConfig = fs.readFileSync(
+  path.join(projectRoot, "babel.config.js"),
+  "utf8",
+);
+const reanimatedPluginOccurrences =
+  babelConfig.match(/react-native-reanimated\/plugin/g)?.length ?? 0;
+if (reanimatedPluginOccurrences !== 1) {
+  failures.push(
+    `Babel must configure react-native-reanimated/plugin exactly once; found ${reanimatedPluginOccurrences}`,
+  );
+}
+if (!/plugins:\s*\[\s*["']react-native-reanimated\/plugin["']\s*\]/s.test(babelConfig)) {
+  failures.push("react-native-reanimated/plugin must be the only explicit Babel plugin");
+}
 
 const versionParts = String(expo.version ?? "")
   .split(".")
@@ -66,8 +84,8 @@ if (!versionIsNewerThanRejected) {
 }
 
 const buildNumber = Number.parseInt(String(ios.buildNumber ?? ""), 10);
-if (!Number.isInteger(buildNumber) || buildNumber <= 20) {
-  failures.push(`iOS build number must be greater than rejected build 20; received ${ios.buildNumber}`);
+if (!Number.isInteger(buildNumber) || buildNumber <= 23) {
+  failures.push(`iOS build number must be greater than crashing TestFlight build 23; received ${ios.buildNumber}`);
 }
 
 if (failures.length > 0) {

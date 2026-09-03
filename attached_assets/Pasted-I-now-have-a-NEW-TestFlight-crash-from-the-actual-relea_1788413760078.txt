@@ -1,0 +1,238 @@
+I now have a NEW TestFlight crash from the actual release build.
+
+Environment:
+
+Torchy version: 1.2.4
+Build: 23
+Device: iPhone16,1
+iOS: 26.6
+TestFlight: YES
+
+This is NOT the old build 20 crash.
+
+==================================================
+CRASH DETAILS
+==================================================
+
+Exception:
+
+EXC_CRASH (SIGABRT)
+Termination Reason: SIGNAL 6 Abort trap: 6
+
+The Last Exception Backtrace now clearly shows:
+
+RCTFatal
+RCTExceptionsManager reportFatal
+RCTExceptionsManager reportException
+RCTNativeModule invoke
+
+This indicates React Native is terminating the app because of a fatal JS/React Native exception.
+
+More importantly, Thread 0 contains:
+
+worklets::ShareableWorklet::toJSValue
+worklets::WorkletRuntime::runGuarded
+reanimated::ReanimatedModuleProxy::scheduleOnUI
+worklets::UIScheduler::triggerUI
+
+Therefore Reanimated / Worklets is now the strongest suspect.
+
+==================================================
+IMPORTANT CONTRADICTION
+==================================================
+
+You previously reported:
+
+- react-native-worklets removed
+- Reanimated downgraded to ~3.19.5
+- newArchEnabled: false
+
+However, the real TestFlight crash binary still contains and executes:
+
+worklets::ShareableWorklet
+worklets::WorkletRuntime
+worklets::UIScheduler
+
+DO NOT claim react-native-worklets/worklets are absent until you verify the actual native dependency graph used by the EAS iOS build.
+
+==================================================
+1. AUDIT REAL MOBILE DEPENDENCIES
+==================================================
+
+Inspect:
+
+artifacts/mobile/package.json
+pnpm-lock.yaml
+Podfile.lock / generated iOS Pods if available
+Expo autolinking output
+
+Run dependency inspection such as:
+
+pnpm why react-native-reanimated
+pnpm why react-native-worklets
+pnpm why react-native-worklets-core
+
+Also inspect whether another dependency brings Worklets transitively.
+
+Report exactly which package is introducing the native worklets runtime.
+
+==================================================
+2. VERIFY REANIMATED VERSION
+==================================================
+
+Confirm the exact installed version used by the release build.
+
+Do not just read package.json.
+
+Report the resolved version from the lockfile/install tree.
+
+We previously intended:
+
+react-native-reanimated ~3.19.5
+
+Verify that the actual native iOS build used that version.
+
+==================================================
+3. CHECK BABEL CONFIGURATION
+==================================================
+
+Inspect Babel configuration for Reanimated.
+
+For Reanimated 3, verify the correct plugin exists and is LAST in the plugins array:
+
+react-native-reanimated/plugin
+
+Check for:
+
+- missing Reanimated Babel plugin
+- plugin not last
+- duplicate worklets plugin
+- react-native-worklets/plugin
+- stale Reanimated 4 configuration
+- incompatible Babel config
+
+A mismatched worklet transform can produce fatal release-only crashes.
+
+==================================================
+4. SEARCH FOR WORKLETS USAGE
+==================================================
+
+Search the full mobile source for:
+
+'worklet'
+useSharedValue
+useAnimatedStyle
+withTiming
+withSpring
+runOnUI
+runOnJS
+useDerivedValue
+useAnimatedReaction
+Animated.
+createAnimatedComponent
+
+Identify what runs immediately during app startup.
+
+==================================================
+5. TEMPORARILY ISOLATE STARTUP ANIMATIONS
+==================================================
+
+Because the crash occurs immediately after launch, disable or replace Reanimated-dependent animations on the FIRST rendered screens only.
+
+Use standard React Native components/animations temporarily if necessary.
+
+The goal is to determine whether startup Reanimated code is causing the fatal exception.
+
+Do not remove functionality across the entire app unless necessary.
+
+==================================================
+6. CHECK RELEASE-ONLY JS EXCEPTION
+==================================================
+
+RCTExceptionsManager is calling reportFatal, so find the underlying JavaScript exception.
+
+The Apple .crash file does not include the actual JS error message.
+
+Add production-safe global error logging before app initialization so fatal JS exceptions are recorded before RCTFatal terminates the app.
+
+Capture:
+
+- error name
+- error message
+- JS stack
+- startup checkpoint
+
+Do NOT log tokens/passwords/secrets.
+
+Also configure any existing error boundary/global JS handler to preserve the fatal error message.
+
+==================================================
+7. VERIFY LEGACY ARCHITECTURE IS REALLY ACTIVE
+==================================================
+
+Confirm that build 23 was actually generated with:
+
+newArchEnabled: false
+
+Do not rely only on app.json.
+
+Inspect generated native build settings / Pod configuration.
+
+Report whether Fabric/TurboModules New Architecture was actually disabled in the produced iOS project.
+
+==================================================
+8. CLEAN BUILD ARTIFACTS
+==================================================
+
+Because stale native dependencies may be present:
+
+- clear EAS/native build cache
+- reinstall dependencies from lockfile
+- regenerate iOS native project cleanly
+- ensure removed packages are not left in Pods/native linkage
+
+Do not reuse a cached iOS archive.
+
+==================================================
+9. TEST WITHOUT REANIMATED STARTUP PATH
+==================================================
+
+Create a diagnostic release build where:
+
+- newArchEnabled remains false
+- Reanimated remains version-compatible with Expo SDK 54
+- first screen uses no Reanimated/worklet code
+
+If that build launches successfully on physical iOS 26, we have strong evidence Reanimated startup code is the cause.
+
+==================================================
+10. DO NOT CHANGE BACKEND OR LOGIN CODE
+==================================================
+
+This crash occurs at app startup before normal API/login behavior.
+
+Do not modify:
+- API timeout
+- login backend
+- production URL
+- auth server
+
+unless new evidence points there.
+
+==================================================
+FINAL REQUIREMENT
+==================================================
+
+Do not say "fixed" until a real TestFlight release build launches repeatedly on physical iOS 26.
+
+At the end report:
+
+1. Exact resolved Reanimated version
+2. Whether react-native-worklets exists anywhere in dependency graph
+3. Which package introduces worklets native code
+4. Babel plugins and order
+5. Whether new architecture was truly disabled in native build
+6. Startup Reanimated usages found
+7. Actual fatal JS exception, if captured
+8. Whether clean build removed stale Worklets linkage
+9. Physical TestFlight launch result

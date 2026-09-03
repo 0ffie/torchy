@@ -23,7 +23,6 @@ import {
   View,
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -41,9 +40,10 @@ import { LANG_SELECTED_KEY } from "@/app/language-select";
 import { TermsProvider } from "@/context/TermsContext";
 import { useTermsAcceptance } from "@/context/TermsContext";
 import { API_URL_SOURCE, BASE_URL } from "@/lib/api";
+import { recordStartupCheckpoint } from "@/lib/startupDiagnostics";
 import Colors from "@/constants/colors";
 
-console.info("[STARTUP] JS_RUNTIME_STARTED");
+recordStartupCheckpoint("JS_RUNTIME_STARTED");
 
 setBaseUrl(BASE_URL);
 
@@ -173,15 +173,15 @@ function RootLayoutNav({ onboarded, langSelected }: { onboarded: boolean; langSe
   const routerReadyLogged = useRef(false);
 
   useEffect(() => {
-    console.info("[STARTUP] ROUTER_INIT_STARTED");
+    recordStartupCheckpoint("ROUTER_INIT_STARTED");
   }, []);
 
   useEffect(() => {
     if (!rootNavigationState?.key || routerReadyLogged.current) return;
     routerReadyLogged.current = true;
-    console.info("[STARTUP] ROUTER_INIT_SUCCESS");
+    recordStartupCheckpoint("ROUTER_INIT_SUCCESS");
     const frame = requestAnimationFrame(() => {
-      console.info("[STARTUP] FIRST_SCREEN_RENDERED");
+      recordStartupCheckpoint("FIRST_SCREEN_RENDERED");
     });
     return () => cancelAnimationFrame(frame);
   }, [rootNavigationState?.key]);
@@ -332,7 +332,7 @@ export default function RootLayout() {
   const [langSelected, setLangSelected] = useState<boolean | null>(null);
 
   useEffect(() => {
-    console.info("[STARTUP] ROOT_LAYOUT_STARTED");
+    recordStartupCheckpoint("ROOT_LAYOUT_STARTED");
   }, []);
 
   useEffect(() => {
@@ -373,11 +373,9 @@ export default function RootLayout() {
                         <NotificationProvider>
                           <BusinessProvider>
                             <GestureHandlerRootView style={{ flex: 1 }}>
-                              <KeyboardProvider>
-                                <AuthGate>
-                                  <RootLayoutNav onboarded={onboarded ?? false} langSelected={langSelected ?? false} />
-                                </AuthGate>
-                              </KeyboardProvider>
+                              <AuthGate>
+                                <RootLayoutNav onboarded={onboarded ?? false} langSelected={langSelected ?? false} />
+                              </AuthGate>
                             </GestureHandlerRootView>
                           </BusinessProvider>
                         </NotificationProvider>
