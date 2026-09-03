@@ -1,3 +1,9 @@
 {
-  "expo": {}
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "378bc174-f3ac-4efa-99c5-c13f7948cc3d"
+      }
+    }
+  }
 }
