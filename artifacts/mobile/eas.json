@@ -14,6 +14,7 @@
       }
     },
     "diagnostic-minimal": {
+      "distribution": "store",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://gettorchy.com",
         "EXPO_PUBLIC_STARTUP_MODE": "minimal"

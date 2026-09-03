@@ -17,4 +17,4 @@ If removing a suspected startup consumer removes its frames but the release stil
 
 The App Store record and Apple's rejected binary both use the literal bundle identifier `Torchy`; this is intentional and must not be normalized to a reverse-DNS identifier.
 
-**How to apply:** Preserve the existing EAS project and literal bundle ID, and reject split Expo/EAS configuration outside the mobile project. Require a clean physical TestFlight-style build, repeated cold launches, fresh-install and stored-session cases, and raw Apple/device crash logs before declaring the crash fixed. Keep Reanimated v3's Babel plugin configured exactly once and last.
+**How to apply:** Preserve the existing EAS project and literal bundle ID. The authoritative Expo/EAS app root is `artifacts/mobile`; a root-level profile mirror may make profile lookup convenient, but full EAS builds must run from the mobile app directory. Require a clean physical TestFlight-style build, repeated cold launches, fresh-install and stored-session cases, and raw Apple/device crash logs before declaring the crash fixed. Keep Reanimated v3's Babel plugin configured exactly once and last.
