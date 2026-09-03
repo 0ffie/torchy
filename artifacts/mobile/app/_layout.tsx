@@ -9,12 +9,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { setBaseUrl } from "@workspace/api-client-react";
 import {
   Stack,
-  useRootNavigationState,
   useRouter,
   useSegments,
 } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -40,10 +39,7 @@ import { LANG_SELECTED_KEY } from "@/app/language-select";
 import { TermsProvider } from "@/context/TermsContext";
 import { useTermsAcceptance } from "@/context/TermsContext";
 import { API_URL_SOURCE, BASE_URL } from "@/lib/api";
-import { recordStartupCheckpoint } from "@/lib/startupDiagnostics";
 import Colors from "@/constants/colors";
-
-recordStartupCheckpoint("JS_RUNTIME_STARTED");
 
 setBaseUrl(BASE_URL);
 
@@ -169,22 +165,6 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 function RootLayoutNav({ onboarded, langSelected }: { onboarded: boolean; langSelected: boolean; }) {
   const { user, authStatus, isLoading } = useAuth();
   const router = useRouter();
-  const rootNavigationState = useRootNavigationState();
-  const routerReadyLogged = useRef(false);
-
-  useEffect(() => {
-    recordStartupCheckpoint("ROUTER_INIT_STARTED");
-  }, []);
-
-  useEffect(() => {
-    if (!rootNavigationState?.key || routerReadyLogged.current) return;
-    routerReadyLogged.current = true;
-    recordStartupCheckpoint("ROUTER_INIT_SUCCESS");
-    const frame = requestAnimationFrame(() => {
-      recordStartupCheckpoint("FIRST_SCREEN_RENDERED");
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [rootNavigationState?.key]);
 
   useEffect(() => {
     if (isLoading) return;
@@ -330,10 +310,6 @@ export default function RootLayout() {
   });
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
   const [langSelected, setLangSelected] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    recordStartupCheckpoint("ROOT_LAYOUT_STARTED");
-  }, []);
 
   useEffect(() => {
     (async () => {

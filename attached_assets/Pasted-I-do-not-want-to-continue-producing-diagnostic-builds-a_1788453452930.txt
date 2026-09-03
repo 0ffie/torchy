@@ -1,0 +1,86 @@
+I do not want to continue producing diagnostic builds and removing features one by one.
+
+Build 26 was an intentionally minimal React Native View/Text startup and it STILL crashed on physical iOS 26.
+
+Therefore I want to stop patching the existing native project.
+
+Create a CLEAN Expo SDK 54 mobile shell for Torchy and migrate the existing Torchy application code into it.
+
+IMPORTANT:
+This is NOT a redesign or rewrite of Torchy.
+
+Preserve:
+- all screens
+- UI/design
+- customer mode
+- business mode
+- authentication behavior
+- API/backend
+- https://gettorchy.com
+- database behavior
+- app assets/icons
+- localization
+- existing Torchy functionality
+
+The goal is to replace the potentially corrupted/incompatible native Expo/iOS project configuration with a clean one.
+
+Requirements:
+
+1. Create a fresh Expo SDK 54 project using versions officially compatible with SDK 54.
+
+2. Do NOT copy:
+- old ios native output
+- old Pods
+- old native caches
+- stale config files
+- unnecessary dependencies
+- deprecated packages
+
+3. Reinstall ONLY packages actually used by Torchy.
+
+4. Do not include:
+- react-native-keyboard-controller
+- expo-glass-effect
+- react-native-worklets as a standalone dependency
+- react-native-worklets-core unless an essential package explicitly requires it
+
+5. Use an Expo-compatible React Native/Reanimated configuration.
+
+6. Preserve:
+Bundle identifier: Torchy
+
+EAS project ID:
+378bc174-f3ac-4efa-99c5-c13f7948cc3d
+
+Production API:
+https://gettorchy.com
+
+7. Preserve all required iOS permission descriptions for:
+camera
+photo library
+microphone
+location
+notifications
+
+8. Do not request optional permissions automatically at startup.
+
+9. Migrate the existing Torchy source code into the clean project gradually, resolving dependency incompatibilities properly rather than copying old native configuration.
+
+10. Run:
+- Expo Doctor
+- dependency validation
+- TypeScript
+- production Hermes export
+- clean iOS prebuild
+
+11. Produce ONE fresh TestFlight build from this clean project.
+
+Do not claim the crash is fixed until that clean TestFlight build launches successfully on my physical iPhone running iOS 26.
+
+Do not modify my backend or database.
+
+At the end, tell me only:
+- whether the clean migration is complete
+- whether all Torchy features were preserved
+- whether Expo Doctor passes
+- the version/build number ready for TestFlight

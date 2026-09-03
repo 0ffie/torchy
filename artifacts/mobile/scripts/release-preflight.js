@@ -15,7 +15,10 @@ const packageConfig = JSON.parse(
 const expo = appConfig.expo ?? {};
 const ios = expo.ios ?? {};
 const production = easConfig.build?.production ?? {};
-const diagnosticMinimal = easConfig.build?.["diagnostic-minimal"] ?? {};
+const allDependencies = {
+  ...(packageConfig.dependencies ?? {}),
+  ...(packageConfig.devDependencies ?? {}),
+};
 const failures = [];
 
 function requireValue(label, actual, expected) {
@@ -37,42 +40,70 @@ requireValue(
 );
 requireValue("New Architecture", expo.newArchEnabled, false);
 requireValue("EAS app version source", easConfig.cli?.appVersionSource, "local");
+requireValue("EAS production distribution", production.distribution, "store");
 requireValue(
   "Production API URL",
   production.env?.EXPO_PUBLIC_API_URL,
   "https://gettorchy.com",
 );
-requireValue(
-  "Minimal diagnostic startup mode",
-  diagnosticMinimal.env?.EXPO_PUBLIC_STARTUP_MODE,
-  "minimal",
-);
-requireValue(
-  "Reanimated version",
-  packageConfig.devDependencies?.["react-native-reanimated"],
-  "~3.19.5",
-);
+requireValue("Expo entry point", packageConfig.main, "expo-router/entry");
 
-if (packageConfig.devDependencies?.["react-native-worklets"]) {
-  failures.push("react-native-worklets must not be installed with the SDK 54 legacy architecture");
-}
-if (packageConfig.devDependencies?.["react-native-keyboard-controller"]) {
-  failures.push("react-native-keyboard-controller must not be mounted in the diagnostic startup build");
+for (const bannedPackage of [
+  "react-native-reanimated",
+  "react-native-worklets",
+  "react-native-worklets-core",
+  "react-native-keyboard-controller",
+  "expo-glass-effect",
+]) {
+  if (allDependencies[bannedPackage]) {
+    failures.push(`${bannedPackage} must not be installed in the clean mobile shell`);
+  }
 }
 
-const babelConfig = fs.readFileSync(
-  path.join(projectRoot, "babel.config.js"),
-  "utf8",
-);
-const reanimatedPluginOccurrences =
-  babelConfig.match(/react-native-reanimated\/plugin/g)?.length ?? 0;
-if (reanimatedPluginOccurrences !== 1) {
-  failures.push(
-    `Babel must configure react-native-reanimated/plugin exactly once; found ${reanimatedPluginOccurrences}`,
-  );
+if (easConfig.build?.["diagnostic-minimal"]) {
+  failures.push("diagnostic-minimal must not remain in the clean production EAS config");
 }
-if (!/plugins:\s*\[\s*["']react-native-reanimated\/plugin["']\s*\]/s.test(babelConfig)) {
-  failures.push("react-native-reanimated/plugin must be the only explicit Babel plugin");
+
+const pluginNames = (expo.plugins ?? []).map((plugin) =>
+  Array.isArray(plugin) ? plugin[0] : plugin,
+);
+for (const requiredPlugin of [
+  "expo-router",
+  "expo-font",
+  "expo-location",
+  "expo-image-picker",
+  "expo-audio",
+  "expo-notifications",
+]) {
+  if (!pluginNames.includes(requiredPlugin)) {
+    failures.push(`Expo plugin is required: ${requiredPlugin}`);
+  }
+}
+
+for (const [label, value] of [
+  ["microphone", ios.infoPlist?.NSMicrophoneUsageDescription],
+  [
+    "location",
+    (expo.plugins ?? []).find(
+      (plugin) => Array.isArray(plugin) && plugin[0] === "expo-location",
+    )?.[1]?.locationWhenInUsePermission,
+  ],
+  [
+    "camera",
+    (expo.plugins ?? []).find(
+      (plugin) => Array.isArray(plugin) && plugin[0] === "expo-image-picker",
+    )?.[1]?.cameraPermission,
+  ],
+  [
+    "photo library",
+    (expo.plugins ?? []).find(
+      (plugin) => Array.isArray(plugin) && plugin[0] === "expo-image-picker",
+    )?.[1]?.photosPermission,
+  ],
+]) {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    failures.push(`Missing iOS ${label} permission description`);
+  }
 }
 
 const versionParts = String(expo.version ?? "")
@@ -89,10 +120,8 @@ if (!versionIsNewerThanRejected) {
   failures.push(`App version must be newer than rejected version 1.2.3; received ${expo.version}`);
 }
 
-const buildNumber = Number.parseInt(String(ios.buildNumber ?? ""), 10);
-if (!Number.isInteger(buildNumber) || buildNumber <= 25) {
-  failures.push(`iOS build number must be greater than crashing TestFlight build 25; received ${ios.buildNumber}`);
-}
+requireValue("Clean migration app version", expo.version, "1.2.4");
+requireValue("Clean migration iOS build number", ios.buildNumber, "27");
 
 if (failures.length > 0) {
   console.error("Torchy production build preflight failed:");

@@ -1,6 +1,5 @@
-import React from "react";
-import { Pressable, StyleSheet, Text } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import React, { useRef } from "react";
+import { Animated, Pressable, StyleSheet, Text } from "react-native";
 import Colors from "@/constants/colors";
 
 interface FilterChipProps {
@@ -12,11 +11,26 @@ interface FilterChipProps {
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export function FilterChip({ label, active, onPress }: FilterChipProps) {
-  const scale = useSharedValue(1);
-  const animStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const scale = useRef(new Animated.Value(1)).current;
 
   const handlePress = () => {
-    scale.value = withSpring(0.94, {}, () => { scale.value = withSpring(1); });
+    scale.stopAnimation();
+    Animated.sequence([
+      Animated.spring(scale, {
+        toValue: 0.94,
+        stiffness: 100,
+        damping: 10,
+        mass: 1,
+        useNativeDriver: true,
+      }),
+      Animated.spring(scale, {
+        toValue: 1,
+        stiffness: 100,
+        damping: 10,
+        mass: 1,
+        useNativeDriver: true,
+      }),
+    ]).start();
     onPress();
   };
 
@@ -24,7 +38,7 @@ export function FilterChip({ label, active, onPress }: FilterChipProps) {
     <AnimatedPressable
       onPress={handlePress}
       style={[
-        animStyle,
+        { transform: [{ scale }] },
         styles.chip,
         active
           ? { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary }

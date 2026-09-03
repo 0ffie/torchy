@@ -1,16 +1,12 @@
-import React from "react";
+import React, { useRef } from "react";
 import {
+  Animated,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withSpring,
-} from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
 import { useColors } from "@/hooks/useColors";
 import type { BusinessOffer } from "@/context/TorchyContext";
@@ -33,14 +29,26 @@ export default function OfferCard({
   onViewDetails,
 }: OfferCardProps) {
   const colors = useColors();
-  const scale = useSharedValue(1);
-
-  const animStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
+  const scale = useRef(new Animated.Value(1)).current;
 
   const handleViewOffer = async () => {
-    scale.value = withSpring(0.98, {}, () => { scale.value = withSpring(1); });
+    scale.stopAnimation();
+    Animated.sequence([
+      Animated.spring(scale, {
+        toValue: 0.98,
+        stiffness: 100,
+        damping: 10,
+        mass: 1,
+        useNativeDriver: true,
+      }),
+      Animated.spring(scale, {
+        toValue: 1,
+        stiffness: 100,
+        damping: 10,
+        mass: 1,
+        useNativeDriver: true,
+      }),
+    ]).start();
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     onViewDetails?.(offer.id);
   };
@@ -52,7 +60,7 @@ export default function OfferCard({
     <AnimatedPressable
       onPress={handleViewOffer}
       style={[
-        animStyle,
+        { transform: [{ scale }] },
         styles.card,
         {
           backgroundColor: colors.card,

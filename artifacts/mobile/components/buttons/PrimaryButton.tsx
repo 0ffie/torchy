@@ -1,6 +1,5 @@
-import React from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import React, { useRef } from "react";
+import { ActivityIndicator, Animated, Pressable, StyleSheet, Text } from "react-native";
 import Colors from "@/constants/colors";
 
 interface PrimaryButtonProps {
@@ -14,11 +13,26 @@ interface PrimaryButtonProps {
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export function PrimaryButton({ label, onPress, loading, disabled, fullWidth }: PrimaryButtonProps) {
-  const scale = useSharedValue(1);
-  const animStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const scale = useRef(new Animated.Value(1)).current;
 
   const handlePress = () => {
-    scale.value = withSpring(0.96, {}, () => { scale.value = withSpring(1); });
+    scale.stopAnimation();
+    Animated.sequence([
+      Animated.spring(scale, {
+        toValue: 0.96,
+        stiffness: 100,
+        damping: 10,
+        mass: 1,
+        useNativeDriver: true,
+      }),
+      Animated.spring(scale, {
+        toValue: 1,
+        stiffness: 100,
+        damping: 10,
+        mass: 1,
+        useNativeDriver: true,
+      }),
+    ]).start();
     onPress();
   };
 
@@ -29,7 +43,7 @@ export function PrimaryButton({ label, onPress, loading, disabled, fullWidth }: 
       onPress={handlePress}
       disabled={isDisabled}
       style={[
-        animStyle,
+        { transform: [{ scale }] },
         styles.btn,
         { backgroundColor: isDisabled ? "#CCCCCC" : Colors.light.primary },
         fullWidth && styles.fullWidth,

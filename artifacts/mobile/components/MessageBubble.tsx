@@ -1,8 +1,8 @@
 import React from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import Animated, { FadeInUp } from "react-native-reanimated";
 import { useColors } from "@/hooks/useColors";
+import { FadeInUpView } from "./AnimatedEntrance";
 import ServiceBadge from "./ServiceBadge";
 import type { ChatMessage } from "@/context/TorchyContext";
 import type { Urgency } from "@/context/TorchyContext";
@@ -34,11 +34,11 @@ export default function MessageBubble({ message, offerCount }: MessageBubbleProp
 
   if (isUser) {
     return (
-      <Animated.View entering={FadeInUp.duration(200)} style={[styles.userRow]}>
+      <FadeInUpView duration={200} style={styles.userRow}>
         <View style={[styles.userBubble, { backgroundColor: colors.primary }]}>
           <Text style={styles.userText}>{message.content}</Text>
         </View>
-      </Animated.View>
+      </FadeInUpView>
     );
   }
 
@@ -53,7 +53,7 @@ export default function MessageBubble({ message, offerCount }: MessageBubbleProp
     }
 
     return (
-      <Animated.View entering={FadeInUp.duration(250)} style={styles.assistantRow}>
+      <FadeInUpView duration={250} style={styles.assistantRow}>
         <View style={styles.torchyAvatar}>
           <Image source={LOGO} style={styles.avatarLogo} resizeMode="contain" />
         </View>
@@ -85,13 +85,13 @@ export default function MessageBubble({ message, offerCount }: MessageBubbleProp
             </View>
           )}
         </View>
-      </Animated.View>
+      </FadeInUpView>
     );
   }
 
   if (message.type === "offer_update") {
     return (
-      <Animated.View entering={FadeInUp.duration(250)} style={styles.assistantRow}>
+      <FadeInUpView duration={250} style={styles.assistantRow}>
         <View style={styles.torchyAvatar}>
           <Image source={LOGO} style={styles.avatarLogo} resizeMode="contain" />
         </View>
@@ -102,7 +102,7 @@ export default function MessageBubble({ message, offerCount }: MessageBubbleProp
           </Text>
           <Feather name="chevron-right" size={14} color={colors.primary} />
         </View>
-      </Animated.View>
+      </FadeInUpView>
     );
   }
 
@@ -111,14 +111,14 @@ export default function MessageBubble({ message, offerCount }: MessageBubbleProp
 
 function AssistantText({ message, colors }: { message: ChatMessage; colors: ReturnType<typeof useColors> }) {
   return (
-    <Animated.View entering={FadeInUp.duration(200)} style={styles.assistantRow}>
+    <FadeInUpView duration={200} style={styles.assistantRow}>
       <View style={styles.torchyAvatar}>
         <Image source={LOGO} style={styles.avatarLogo} resizeMode="contain" />
       </View>
       <View style={[styles.assistantBubble, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <Text style={[styles.assistantText, { color: colors.foreground }]}>{message.content}</Text>
       </View>
-    </Animated.View>
+    </FadeInUpView>
   );
 }
 

@@ -5,19 +5,13 @@
   },
   "build": {
     "production": {
+      "distribution": "store",
       "android": {
         "buildType": "app-bundle",
         "gradleCommand": ":app:bundleRelease"
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://gettorchy.com"
-      }
-    },
-    "diagnostic-minimal": {
-      "distribution": "store",
-      "env": {
-        "EXPO_PUBLIC_API_URL": "https://gettorchy.com",
-        "EXPO_PUBLIC_STARTUP_MODE": "minimal"
       }
     }
   },

@@ -1,8 +1,8 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import Animated, { FadeInDown } from "react-native-reanimated";
 import Colors from "@/constants/colors";
+import { FadeInDownSpringView } from "../AnimatedEntrance";
 
 interface ProgressStepProps {
   label: string;
@@ -13,7 +13,7 @@ interface ProgressStepProps {
 
 export function ProgressStep({ label, done, active, index }: ProgressStepProps) {
   return (
-    <Animated.View entering={FadeInDown.delay(index * 300).springify()} style={styles.row}>
+    <FadeInDownSpringView delay={index * 300} style={styles.row}>
       <View style={[styles.dot, done && styles.dotDone, active && styles.dotActive]}>
         {done ? (
           <Feather name="check" size={12} color="#fff" />
@@ -24,7 +24,7 @@ export function ProgressStep({ label, done, active, index }: ProgressStepProps) 
       <Text style={[styles.label, done && styles.labelDone, active && styles.labelActive]}>
         {label}
       </Text>
-    </Animated.View>
+    </FadeInDownSpringView>
   );
 }
 

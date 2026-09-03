@@ -1,6 +1,5 @@
-import React from "react";
-import { Pressable, StyleSheet, Text } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import React, { useRef } from "react";
+import { Animated, Pressable, StyleSheet, Text } from "react-native";
 import Colors from "@/constants/colors";
 
 interface SecondaryButtonProps {
@@ -13,11 +12,26 @@ interface SecondaryButtonProps {
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export function SecondaryButton({ label, onPress, disabled, fullWidth }: SecondaryButtonProps) {
-  const scale = useSharedValue(1);
-  const animStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const scale = useRef(new Animated.Value(1)).current;
 
   const handlePress = () => {
-    scale.value = withSpring(0.96, {}, () => { scale.value = withSpring(1); });
+    scale.stopAnimation();
+    Animated.sequence([
+      Animated.spring(scale, {
+        toValue: 0.96,
+        stiffness: 100,
+        damping: 10,
+        mass: 1,
+        useNativeDriver: true,
+      }),
+      Animated.spring(scale, {
+        toValue: 1,
+        stiffness: 100,
+        damping: 10,
+        mass: 1,
+        useNativeDriver: true,
+      }),
+    ]).start();
     onPress();
   };
 
@@ -26,7 +40,7 @@ export function SecondaryButton({ label, onPress, disabled, fullWidth }: Seconda
       onPress={handlePress}
       disabled={disabled}
       style={[
-        animStyle,
+        { transform: [{ scale }] },
         styles.btn,
         fullWidth && styles.fullWidth,
       ]}
