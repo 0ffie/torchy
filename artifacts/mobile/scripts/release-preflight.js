@@ -15,6 +15,7 @@ const packageConfig = JSON.parse(
 const expo = appConfig.expo ?? {};
 const ios = expo.ios ?? {};
 const production = easConfig.build?.production ?? {};
+const diagnosticMinimal = easConfig.build?.["diagnostic-minimal"] ?? {};
 const failures = [];
 
 function requireValue(label, actual, expected) {
@@ -40,6 +41,11 @@ requireValue(
   "Production API URL",
   production.env?.EXPO_PUBLIC_API_URL,
   "https://gettorchy.com",
+);
+requireValue(
+  "Minimal diagnostic startup mode",
+  diagnosticMinimal.env?.EXPO_PUBLIC_STARTUP_MODE,
+  "minimal",
 );
 requireValue(
   "Reanimated version",
@@ -84,8 +90,8 @@ if (!versionIsNewerThanRejected) {
 }
 
 const buildNumber = Number.parseInt(String(ios.buildNumber ?? ""), 10);
-if (!Number.isInteger(buildNumber) || buildNumber <= 23) {
-  failures.push(`iOS build number must be greater than crashing TestFlight build 23; received ${ios.buildNumber}`);
+if (!Number.isInteger(buildNumber) || buildNumber <= 25) {
+  failures.push(`iOS build number must be greater than crashing TestFlight build 25; received ${ios.buildNumber}`);
 }
 
 if (failures.length > 0) {

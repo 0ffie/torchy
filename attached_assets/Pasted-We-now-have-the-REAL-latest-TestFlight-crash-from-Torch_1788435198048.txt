@@ -1,0 +1,311 @@
+We now have the REAL latest TestFlight crash from:
+
+Torchy 1.2.4 (25)
+iPhone16,1
+iOS 26.6
+TestFlight release build
+
+This crash proves the build-24/25 keyboard-controller/Reanimated hypothesis
+did NOT fully solve the startup crash.
+
+==================================================
+IMPORTANT NEW FINDING
+==================================================
+
+Build 25 crashes approximately 141 ms after launch.
+
+Exception:
+
+EXC_CRASH / SIGABRT
+Abort trap: 6
+
+Triggered thread: Thread 8
+
+The build-25 Torchy frames are unsymbolicated, but their image offsets align
+almost exactly with the symbolicated build-23 React Native frames:
+
+0x23453c ≈ RCTFatal
+0x2a462c ≈ RCTExceptionsManager reportFatal
+0x2a5068 ≈ RCTExceptionsManager reportException
+0x265758 ≈ RCTModuleMethod invokeWithBridge
+0x26789c ≈ facebook::react::invokeInner
+0x267500 ≈ RCTNativeModule::invoke
+
+Therefore build 25 is still dying because React Native receives a fatal
+exception during a native module invocation.
+
+HOWEVER:
+
+The latest build-25 crash no longer contains the Reanimated / ShareableWorklet /
+WorkletRuntime / UIScheduler stack that appeared in build 23.
+
+Therefore:
+
+- Removing react-native-keyboard-controller changed the startup execution path.
+- But it did NOT eliminate the underlying crash.
+- Do NOT continue assuming Reanimated is the root cause without new evidence.
+
+==================================================
+1. FIND THE ACTUAL NATIVE MODULE BEING INVOKED
+==================================================
+
+The crash occurs inside RCTModuleMethod / RCTNativeModule invocation.
+
+Audit every native module invoked automatically during the first ~150 ms of
+app startup.
+
+Search root entry, root layout, providers, hooks, module-level code, and
+initial effects for calls involving:
+
+- expo-secure-store
+- AsyncStorage native bridge
+- expo-notifications
+- expo-location
+- expo-device
+- expo-constants
+- expo-file-system
+- expo-audio
+- image picker
+- splash screen
+- status/navigation native modules
+- permissions
+- any custom/native React Native package
+
+Produce an ordered list of every native call that can happen BEFORE the first
+screen is rendered.
+
+==================================================
+2. REMOVE ALL NONESSENTIAL NATIVE STARTUP CALLS
+==================================================
+
+Create a diagnostic startup configuration.
+
+For the FIRST render only, do not initialize:
+
+- location
+- notifications
+- audio
+- camera/photo services
+- optional analytics
+- optional device information
+- optional native UI features
+
+The app should initially do only:
+
+1. Start React
+2. Render a minimal safe screen
+3. Then initialize services incrementally
+
+Do not execute protected/native features during module import.
+
+==================================================
+3. ISOLATE SECURESTORE
+==================================================
+
+SecureStore/session restoration is still an important candidate because it
+runs at startup.
+
+Temporarily create a diagnostic release mode where SecureStore is NOT read
+during the initial 1–2 seconds.
+
+Render the application shell first.
+
+Then perform SecureStore session restoration after first render using guarded
+async code.
+
+Example concept:
+
+FIRST SCREEN RENDER
+→ wait until React is mounted
+→ guarded SecureStore read
+→ restore session
+→ continue auth routing
+
+Every SecureStore call must be try/catch protected.
+
+Do not permanently remove secure session persistence unless it is proven to
+cause the crash.
+
+==================================================
+4. YOUR GLOBAL JS LOGGER DID NOT SOLVE DIAGNOSTICS
+==================================================
+
+Build 25 still does not expose the underlying fatal JS/native exception text
+inside Apple's crash report.
+
+Console.log diagnostics are NOT sufficient because TestFlight crash reports
+do not necessarily include console output.
+
+Implement persistent release diagnostics.
+
+Use either:
+
+A. an existing error/crash reporting system if already configured,
+
+OR
+
+B. a small local startup diagnostic file/storage mechanism that records the
+last completed checkpoint.
+
+The diagnostic must survive the crash and be readable on the next launch.
+
+Record only non-sensitive checkpoint names such as:
+
+STARTUP_001_ENTRY
+STARTUP_002_ROOT_BEGIN
+STARTUP_003_FIRST_RENDER
+STARTUP_004_SECURESTORE_BEGIN
+STARTUP_005_SECURESTORE_DONE
+STARTUP_006_AUTH_BEGIN
+STARTUP_007_AUTH_DONE
+STARTUP_008_ROUTER_READY
+STARTUP_009_NOTIFICATIONS_BEGIN
+STARTUP_010_LOCATION_BEGIN
+
+Do not record credentials, tokens or personal data.
+
+==================================================
+5. BUILD A MINIMAL STARTUP BISECTION
+==================================================
+
+We need to stop guessing.
+
+Perform binary isolation of startup providers/modules.
+
+Temporarily make the release entry render a minimal React Native screen:
+
+<View>
+  <Text>Torchy startup test</Text>
+</View>
+
+No auth provider.
+No router providers beyond what is strictly necessary.
+No notification initialization.
+No location.
+No SecureStore.
+No custom providers.
+
+If a release build with this minimal startup still crashes:
+the problem is in native dependency/app initialization itself.
+
+If it DOES NOT crash:
+add startup systems back one at a time:
+
+1. Expo Router
+2. AuthContext WITHOUT SecureStore
+3. SecureStore restoration
+4. remaining providers
+5. notifications
+6. location
+7. other native modules
+
+Identify the exact addition that causes the physical TestFlight crash.
+
+This is the preferred method now.
+
+==================================================
+6. DO NOT MAKE ANOTHER FULL FEATURE BUILD BLINDLY
+==================================================
+
+Do NOT increment to another production/App Review build after making many
+changes simultaneously.
+
+Create diagnostic TestFlight builds and change ONE startup subsystem at a
+time until the crash trigger is isolated.
+
+==================================================
+7. SYMBOLICATE BUILD 25
+==================================================
+
+Use the dSYM from the exact EAS build 25 to symbolicate the Torchy frames.
+
+UUID/build must match build 25.
+
+The important unsymbolicated offsets include:
+
+2311484
+2770476
+2773096
+2512728
+2521244
+2520320
+2521828
+
+Confirm their actual symbols.
+
+Expected based on build-23 offset comparison:
+
+RCTFatal
+RCTExceptionsManager
+RCTModuleMethod
+RCTNativeModule
+
+Report the symbolicated result.
+
+==================================================
+8. CAPTURE THE ORIGINAL NSException
+==================================================
+
+The crash contains:
+
+objc_exception_throw
+→ React Native fatal handling
+→ abort
+
+But Apple's report does not include Exception Reason.
+
+Add native/release diagnostics where possible to capture:
+
+NSException name
+NSException reason
+
+BEFORE React Native aborts.
+
+Do not expose sensitive values.
+
+==================================================
+9. KEEP CURRENT STABLE CONFIG
+==================================================
+
+Do not re-enable New Architecture just yet.
+
+Keep:
+
+newArchEnabled: false
+Bundle ID: Torchy
+EAS project: 378bc174-f3ac-4efa-99c5-c13f7948cc3d
+API: https://gettorchy.com
+
+Do not reintroduce:
+react-native-keyboard-controller
+expo-glass-effect
+
+==================================================
+FINAL REQUIREMENT
+==================================================
+
+Do not tell me "fixed" based on:
+
+- Expo Doctor
+- TypeScript
+- Metro
+- Replit preview
+- Expo Go
+- JS export
+
+The only acceptable validation now is:
+
+A physical iOS 26 TestFlight release build cold-launches successfully.
+
+Before making another feature-complete release, first identify which startup
+subsystem causes the crash using minimal-startup/binary-isolation testing.
+
+At the end report:
+
+1. Symbolicated build-25 frames
+2. Every native module called in first 150 ms
+3. Whether minimal startup crashes
+4. First subsystem that reintroduces the crash
+5. Exact native module/method responsible
+6. NSException name/reason if captured
+7. Physical TestFlight result
