@@ -1,0 +1,147 @@
+The new iOS build is failing BEFORE upload to Apple.
+
+The Xcode build error is inside:
+
+expo-glass-effect
+
+Specific errors include:
+
+"method does not override any method from its superclass"
+
+for native methods such as:
+
+mountChildComponentView(...)
+unmountChildComponentView(...)
+
+The build ends with:
+
+xcodebuild failed with non-zero code: 1
+Exit status: 65
+
+This started after we intentionally changed Expo SDK 54 to:
+
+newArchEnabled: false
+
+to avoid the React Native 0.81.5 New Architecture release crash Apple reported.
+
+Do not re-enable New Architecture just to make expo-glass-effect compile.
+
+==================================================
+GOAL
+==================================================
+
+Keep:
+
+newArchEnabled: false
+
+and make the app compile successfully for iOS release.
+
+==================================================
+1. CHECK WHETHER TORCHY ACTUALLY USES expo-glass-effect
+==================================================
+
+Search the entire mobile project for:
+
+expo-glass-effect
+GlassView
+GlassContainer
+isGlassEffectAPIAvailable
+isLiquidGlassAvailable
+
+If Torchy does NOT actually use this package in production UI:
+
+REMOVE expo-glass-effect completely from the mobile package dependencies.
+
+Then regenerate/install dependencies and verify it is no longer autolinked into the iOS build.
+
+This is the preferred fix if the package is unused.
+
+==================================================
+2. IF IT IS USED
+==================================================
+
+Do not keep an incompatible native package just for visual effects.
+
+Replace GlassView / GlassContainer usage with standard React Native:
+
+View
+
+or, if blur is needed:
+
+expo-blur
+
+The visual glass effect is not worth breaking the production iOS build.
+
+Preserve the current Torchy design as closely as possible.
+
+==================================================
+3. DO NOT PATCH node_modules MANUALLY
+==================================================
+
+Do not directly edit:
+
+node_modules/expo-glass-effect/ios/*.swift
+
+because EAS will reinstall dependencies and lose the patch.
+
+Fix the dependency/configuration properly.
+
+==================================================
+4. KEEP CURRENT RELEASE CONFIGURATION
+==================================================
+
+Preserve:
+
+Bundle ID: Torchy
+EAS project ID:
+378bc174-f3ac-4efa-99c5-c13f7948cc3d
+
+Version: 1.2.4
+Build: 21
+
+Production API:
+https://gettorchy.com
+
+newArchEnabled: false
+
+Reanimated:
+~3.19.5
+
+Do NOT reinstall react-native-worklets.
+
+==================================================
+5. VERIFY DEPENDENCIES
+==================================================
+
+After removing/replacing expo-glass-effect:
+
+run dependency installation
+
+run:
+
+npx expo-doctor
+
+and ensure all checks pass.
+
+Then run the same production iOS release build/preflight that failed before.
+
+==================================================
+6. FINAL VERIFICATION
+==================================================
+
+Do not say fixed until:
+
+- expo-glass-effect no longer causes Swift compile errors
+- xcodebuild completes successfully
+- exit status 65 is gone
+- production iOS build completes
+- build 21 is generated successfully
+
+At the end report:
+
+1. Whether expo-glass-effect was actually used
+2. Whether it was removed or replaced
+3. Files changed
+4. Final newArchEnabled value
+5. Expo Doctor result
+6. iOS release build result
