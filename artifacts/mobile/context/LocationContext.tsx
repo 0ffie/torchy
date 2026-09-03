@@ -52,31 +52,17 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [showIntro, setShowIntro] = useState(false);
 
-  // On mount: load persisted location and check permission
+  // On mount, restore only persisted JS data. Native location initialization is
+  // deferred until the user explicitly enters a location flow.
   useEffect(() => {
     (async () => {
       try {
-        const [storedLoc, introSeen] = await Promise.all([
+        const [storedLoc] = await Promise.all([
           AsyncStorage.getItem(LAST_LOCATION_KEY),
-          AsyncStorage.getItem(INTRO_SEEN_KEY),
         ]);
 
         if (storedLoc) {
           setLocation(JSON.parse(storedLoc));
-        }
-
-        // Check existing OS permission
-        const { status } = await Location.getForegroundPermissionsAsync();
-
-        if (status === "granted") {
-          setPermissionStatus("granted");
-          await fetchLocation();
-        } else if (status === "denied") {
-          setPermissionStatus("denied");
-        } else {
-          // undetermined — do not show any modal or request permission automatically.
-          // The onboarding Step 2 screen is the sole entry point for first-time location permission.
-          setPermissionStatus("undetermined");
         }
       } catch (_) {}
     })();
@@ -136,8 +122,14 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const { status } = await Location.requestForegroundPermissionsAsync();
+    console.info("[STARTUP] LOCATION_INIT_STARTED");
+    const existing = await Location.getForegroundPermissionsAsync();
+    const status =
+      existing.status === "granted"
+        ? existing.status
+        : (await Location.requestForegroundPermissionsAsync()).status;
     setPermissionStatus(status === "granted" ? "granted" : "denied");
+    console.info("[STARTUP] LOCATION_INIT_SUCCESS", { status });
 
     if (status === "granted") {
       await fetchLocation();

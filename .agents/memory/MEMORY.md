@@ -18,3 +18,4 @@
 - [Retry-safe refresh rotation](auth-refresh-rotation.md) — rotation must tolerate a lost success response and logout must revoke a concurrently derived child
 - [Request lifecycle races](request-lifecycle-races.md) — cancellation, expiry, and offer writes must share an atomic active-request guard
 - [Signup state isolation](signup-state-isolation.md) — terms and account mode are user-bound; preserve a valid signup session when secure storage fails
+- [iOS 26 TurboModule release crash](ios26-turbomodule-crash.md) — SDK 54/RN 0.81 New Architecture can abort only in physical release builds; require hardware verification

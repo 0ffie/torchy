@@ -1,0 +1,297 @@
+Apple rejected Torchy because the production iOS app crashes immediately on launch.
+
+I have TWO Apple crash logs showing the same reproducible crash.
+
+ENVIRONMENT FROM APPLE:
+
+App: Torchy
+Version: 1.2.3
+Build: 20
+Device: iPad15,3
+OS: iOS 26.6.1
+
+CRASH:
+
+EXC_CRASH
+SIGABRT
+Abort trap: 6
+
+Faulting queue:
+
+com.meta.react.turbomodulemanager.queue
+
+Important crashing stack:
+
+objc_exception_rethrow
+facebook::react::ObjCTurboModule::performVoidMethodInvocation(...)
+std::__terminate
+abort
+
+The app crashes almost immediately after launch.
+
+This is a native React Native / Expo TurboModule exception.
+
+DO NOT make speculative UI changes.
+DO NOT change the API timeout.
+DO NOT claim this is fixed merely because Expo Go works.
+
+==================================================
+1. REPRODUCE THE PRODUCTION CRASH
+==================================================
+
+Create/run an iOS RELEASE/production build using the exact configuration
+used for App Store submission.
+
+This bug may not reproduce in Expo Go or development.
+
+Test startup with:
+
+- fresh install
+- no existing session
+- existing stored session
+- logged-out state
+- logged-in state
+
+Specifically test behavior corresponding to iOS 26.
+
+==================================================
+2. AUDIT EVERY NATIVE MODULE CALLED AT APP STARTUP
+==================================================
+
+Search startup/auth/root-layout code for native calls that execute before
+the first screen is fully rendered.
+
+Inspect especially:
+
+- expo-secure-store
+- authentication session restoration
+- Keychain access
+- expo-notifications
+- notification initialization
+- expo-location
+- location permission/status calls
+- expo-audio
+- image picker
+- file system
+- React Native Screens / Expo Router native initialization
+- any NativeModules/TurboModules
+
+List every native module invoked automatically during startup.
+
+==================================================
+3. INVESTIGATE SECURESTORE / AUTH RESTORATION FIRST
+==================================================
+
+Recent authentication changes added secure persistent session handling.
+
+Inspect every SecureStore call executed during app initialization.
+
+Examples:
+
+SecureStore.getItemAsync(...)
+SecureStore.setItemAsync(...)
+SecureStore.deleteItemAsync(...)
+
+Verify:
+
+- supported API is being used for Expo SDK 54
+- options passed to SecureStore are valid on iOS
+- no invalid accessibility/keychain configuration exists
+- no unsupported native arguments are passed
+- failures do not throw an uncaught native exception
+- stored data from older builds cannot crash the new build
+
+Temporarily isolate SecureStore startup restoration in a diagnostic
+production build to determine whether it triggers the crash.
+
+Do not permanently remove secure session storage unless proven necessary.
+
+==================================================
+4. CHECK EXPO SDK 54 / IOS 26 COMPATIBILITY
+==================================================
+
+The Apple crash signature is:
+
+ObjCTurboModule::performVoidMethodInvocation
+→ objc_exception_rethrow
+→ SIGABRT
+
+Investigate known Expo SDK 54 / React Native 0.81 native-module issues on
+iOS 26.
+
+Check the installed versions of:
+
+expo
+react-native
+expo-router
+react-native-screens
+expo-secure-store
+expo-modules-core
+expo-notifications
+expo-location
+expo-audio
+
+Run:
+
+npx expo-doctor
+
+Do not randomly upgrade packages.
+
+Use versions officially compatible with the project's Expo SDK.
+
+==================================================
+5. CHECK REACT-NATIVE-SCREENS / ROUTER
+==================================================
+
+There are iOS 26 production crash reports involving native screens/tab
+initialization with similar TurboModule crash signatures.
+
+Inspect:
+
+- Expo Router root layout
+- Tabs
+- react-native-screens
+- native tabs/navigation
+- any startup tab appearance calls
+
+Check whether the project uses versions compatible with Expo SDK 54.
+
+==================================================
+6. ADD STARTUP CHECKPOINT LOGGING
+==================================================
+
+Add safe logs around startup:
+
+APP_NATIVE_START
+JS_RUNTIME_STARTED
+ROOT_LAYOUT_STARTED
+
+AUTH_INIT_STARTED
+SECURE_STORE_READ_STARTED
+SECURE_STORE_READ_SUCCESS
+SECURE_STORE_READ_ERROR
+
+NOTIFICATIONS_INIT_STARTED
+NOTIFICATIONS_INIT_SUCCESS
+
+LOCATION_INIT_STARTED
+LOCATION_INIT_SUCCESS
+
+ROUTER_INIT_STARTED
+ROUTER_INIT_SUCCESS
+
+FIRST_SCREEN_RENDERED
+
+This should identify the last operation completed before the native crash.
+
+Do not log tokens, passwords, session contents, or secrets.
+
+==================================================
+7. DO NOT INITIALIZE UNNECESSARY NATIVE FEATURES AT LAUNCH
+==================================================
+
+Camera, microphone, location, notifications and other protected/native
+features should not initialize unnecessarily during application startup.
+
+Initialize them only when needed.
+
+For example:
+
+- microphone when user taps microphone
+- camera when user taps camera
+- location during the intended location flow
+- notifications when required by onboarding
+
+If an unnecessary native-module call currently runs immediately on import
+or root layout mount, defer it.
+
+==================================================
+8. CHECK TOP-LEVEL MODULE SIDE EFFECTS
+==================================================
+
+Search for native calls being executed at module import time.
+
+Bad example:
+
+const session = SecureStore.getItemAsync(...);
+
+or native initialization outside a component/function.
+
+Move startup work into controlled async initialization with proper error
+handling.
+
+==================================================
+9. TEST CLEAN INSTALL VS UPGRADE
+==================================================
+
+Apple's reviewer may have installed the build fresh.
+
+Test:
+
+A. clean install with empty Keychain/storage
+B. upgrade from previous Torchy build
+C. previous session stored
+D. no previous session
+
+The app must launch in all four conditions.
+
+==================================================
+10. VERIFY ON PHYSICAL IOS RELEASE BUILD
+==================================================
+
+Do not call this fixed based on:
+
+- web preview
+- Replit preview
+- Expo Go
+- Android
+- TypeScript compile
+- expo-doctor alone
+
+It must be tested using an actual iOS release/TestFlight-style build.
+
+==================================================
+11. KEEP CURRENT APP IDENTITY
+==================================================
+
+Do NOT create another EAS project.
+
+Preserve the existing:
+
+EAS Project ID:
+378bc174-f3ac-4efa-99c5-c13f7948cc3d
+
+Preserve the existing production bundle identifier and App Store app.
+
+==================================================
+FINAL REQUIREMENTS
+==================================================
+
+Do not say "fixed" until:
+
+1. exact startup native module causing the exception is identified, OR
+   the failing startup operation is isolated with strong evidence
+
+2. production iOS release build launches successfully
+
+3. app survives repeated cold launches
+
+4. fresh install works
+
+5. existing-session launch works
+
+6. logout/relaunch works
+
+7. expo-doctor passes
+
+At the end report:
+
+- exact suspected/root native module
+- exact startup operation causing the crash
+- why development did not reproduce it
+- files changed
+- dependencies changed, if any
+- Expo/React Native versions
+- whether SecureStore was involved
+- whether react-native-screens was involved
+- physical release-build test results

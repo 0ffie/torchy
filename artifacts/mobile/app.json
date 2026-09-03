@@ -2,12 +2,12 @@
   "expo": {
     "name": "Torchy",
     "slug": "torchy",
-    "version": "1.2.3",
+    "version": "1.2.4",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "mobile",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
+    "newArchEnabled": false,
     "splash": {
       "image": "./assets/images/icon.png",
       "resizeMode": "contain",
@@ -17,7 +17,7 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.torchy.workspace",
       "icon": "./assets/images/icon.png",
-      "buildNumber": "18",
+      "buildNumber": "21",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSMicrophoneUsageDescription": "Torchy uses your microphone so you can record and send voice messages in conversations with customers and service providers."

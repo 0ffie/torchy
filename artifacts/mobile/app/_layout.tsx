@@ -7,9 +7,14 @@ import {
 } from "@expo-google-fonts/inter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { setBaseUrl } from "@workspace/api-client-react";
-import { Stack, useRouter, useSegments } from "expo-router";
+import {
+  Stack,
+  useRootNavigationState,
+  useRouter,
+  useSegments,
+} from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -37,6 +42,8 @@ import { TermsProvider } from "@/context/TermsContext";
 import { useTermsAcceptance } from "@/context/TermsContext";
 import { API_URL_SOURCE, BASE_URL } from "@/lib/api";
 import Colors from "@/constants/colors";
+
+console.info("[STARTUP] JS_RUNTIME_STARTED");
 
 setBaseUrl(BASE_URL);
 
@@ -162,6 +169,22 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 function RootLayoutNav({ onboarded, langSelected }: { onboarded: boolean; langSelected: boolean; }) {
   const { user, authStatus, isLoading } = useAuth();
   const router = useRouter();
+  const rootNavigationState = useRootNavigationState();
+  const routerReadyLogged = useRef(false);
+
+  useEffect(() => {
+    console.info("[STARTUP] ROUTER_INIT_STARTED");
+  }, []);
+
+  useEffect(() => {
+    if (!rootNavigationState?.key || routerReadyLogged.current) return;
+    routerReadyLogged.current = true;
+    console.info("[STARTUP] ROUTER_INIT_SUCCESS");
+    const frame = requestAnimationFrame(() => {
+      console.info("[STARTUP] FIRST_SCREEN_RENDERED");
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [rootNavigationState?.key]);
 
   useEffect(() => {
     if (isLoading) return;
@@ -307,6 +330,10 @@ export default function RootLayout() {
   });
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
   const [langSelected, setLangSelected] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    console.info("[STARTUP] ROOT_LAYOUT_STARTED");
+  }, []);
 
   useEffect(() => {
     (async () => {

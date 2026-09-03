@@ -286,11 +286,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const performRefresh = useCallback(async (): Promise<boolean> => {
     const generation = sessionGenerationRef.current;
     dlog("AUTH_REFRESH_STARTED");
-    const [refreshToken, cachedAccessToken, cachedUserValue] = await Promise.all([
-      storage.getItem(REFRESH_TOKEN_KEY),
-      storage.getItem(ACCESS_TOKEN_KEY),
-      storage.getItem(USER_KEY),
-    ]);
+    authDiagnostic("SECURE_STORE_READ_STARTED");
+    let refreshToken: string | null;
+    let cachedAccessToken: string | null;
+    let cachedUserValue: string | null;
+    try {
+      [refreshToken, cachedAccessToken, cachedUserValue] = await Promise.all([
+        storage.getItem(REFRESH_TOKEN_KEY),
+        storage.getItem(ACCESS_TOKEN_KEY),
+        storage.getItem(USER_KEY),
+      ]);
+      authDiagnostic("SECURE_STORE_READ_SUCCESS");
+    } catch (error) {
+      authDiagnostic("SECURE_STORE_READ_ERROR", {
+        reason: error instanceof Error ? error.name : "unknown",
+      });
+      if (generation !== sessionGenerationRef.current) return false;
+      setAuthState({
+        status: "recoverable-error",
+        user: stateRef.current.user,
+        accessToken: stateRef.current.accessToken,
+        error: "We couldn’t restore your saved session. Please try again.",
+      });
+      return false;
+    }
     const cachedUser = parseCachedUser(cachedUserValue);
 
     if (!refreshToken) {
@@ -399,6 +418,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [performRefresh]);
 
   useEffect(() => {
+    authDiagnostic("AUTH_INIT_STARTED");
     dlog("AUTH_INIT_STARTED");
     void refreshAuth();
   }, [refreshAuth]);
