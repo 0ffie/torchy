@@ -5,6 +5,8 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { CustomerStatus } from './customerStatus';
+import type { JobResponseCancellationStatus } from './jobResponseCancellationStatus';
 
 export interface JobResponse {
   id: string;
@@ -18,7 +20,19 @@ export interface JobResponse {
   category: string;
   price: number;
   currency: string;
+  /** Tracking stage (pending, on_the_way, arrived, in_progress, completed, cancelled) */
   status: string;
+  displayStatus: CustomerStatus;
+  /** Proposed service date (YYYY-MM-DD) */
+  scheduledDate?: string | null;
+  /** Proposed service time (HH:MM) */
+  scheduledTime?: string | null;
+  scheduleProposedAt?: string | null;
+  scheduleConfirmedAt?: string | null;
+  cancellationStatus: JobResponseCancellationStatus;
+  cancellationReason?: string | null;
+  cancellationRequestedAt?: string | null;
+  cancellationResolvedAt?: string | null;
   isPaid: boolean;
   createdAt: string;
   updatedAt: string;

@@ -132,6 +132,22 @@ export const ServiceRequestResponseUrgency = {
   emergency: 'emergency',
 } as const;
 
+/**
+ * Customer-facing status derived from the request, offer and job workflows
+ */
+export type CustomerStatus = typeof CustomerStatus[keyof typeof CustomerStatus];
+
+
+export const CustomerStatus = {
+  pending: 'pending',
+  accepted: 'accepted',
+  scheduled: 'scheduled',
+  in_progress: 'in_progress',
+  completed: 'completed',
+  cancelled: 'cancelled',
+  rejected: 'rejected',
+} as const;
+
 export interface OfferResponse {
   id: string;
   businessId: string;
@@ -156,6 +172,8 @@ export interface ServiceRequestResponse {
   summary: string;
   followUpQuestion?: string | null;
   status: string;
+  displayStatus?: CustomerStatus;
+  jobId?: string | null;
   offers: OfferResponse[];
   acceptedOfferId?: string | null;
   createdAt: string;
@@ -206,6 +224,16 @@ export interface CreateOfferRequest {
   currency?: string;
 }
 
+export type JobResponseCancellationStatus = typeof JobResponseCancellationStatus[keyof typeof JobResponseCancellationStatus];
+
+
+export const JobResponseCancellationStatus = {
+  none: 'none',
+  requested: 'requested',
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
 export interface JobResponse {
   id: string;
   requestId: string;
@@ -218,7 +246,19 @@ export interface JobResponse {
   category: string;
   price: number;
   currency: string;
+  /** Tracking stage (pending, on_the_way, arrived, in_progress, completed, cancelled) */
   status: string;
+  displayStatus: CustomerStatus;
+  /** Proposed service date (YYYY-MM-DD) */
+  scheduledDate?: string | null;
+  /** Proposed service time (HH:MM) */
+  scheduledTime?: string | null;
+  scheduleProposedAt?: string | null;
+  scheduleConfirmedAt?: string | null;
+  cancellationStatus: JobResponseCancellationStatus;
+  cancellationReason?: string | null;
+  cancellationRequestedAt?: string | null;
+  cancellationResolvedAt?: string | null;
   isPaid: boolean;
   createdAt: string;
   updatedAt: string;
@@ -227,6 +267,18 @@ export interface JobResponse {
 export interface AcceptOfferResult {
   job: JobResponse;
   acceptedOfferId: string;
+}
+
+export interface JobScheduleRequest {
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:MM (24h) */
+  time: string;
+}
+
+export interface JobCancellationRequest {
+  /** @maxLength 500 */
+  reason?: string;
 }
 
 export type UpdateJobStatusRequestStatus = typeof UpdateJobStatusRequestStatus[keyof typeof UpdateJobStatusRequestStatus];
@@ -453,6 +505,12 @@ export const NotificationResponseType = {
   job_completed: 'job_completed',
   payment_received: 'payment_received',
   job_update: 'job_update',
+  offer_rejected: 'offer_rejected',
+  job_scheduled: 'job_scheduled',
+  cancellation_requested: 'cancellation_requested',
+  cancellation_approved: 'cancellation_approved',
+  cancellation_rejected: 'cancellation_rejected',
+  request_update: 'request_update',
 } as const;
 
 export type NotificationResponseData = { [key: string]: unknown } | null;

@@ -1,17 +1,7 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import type { JobStatus } from "@/types";
-
-const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
-  analyzing: { label: "Analyzing", color: "#8A94A6", bg: "#F0F2F5" },
-  broadcasting: { label: "Broadcasting", color: "#246BFD", bg: "#EEF4FF" },
-  receiving_offers: { label: "Offers In", color: "#FFB020", bg: "#FFF8EC" },
-  accepted: { label: "Accepted", color: "#FF5A1F", bg: "#FFF0EB" },
-  in_progress: { label: "In Progress", color: "#246BFD", bg: "#EEF4FF" },
-  completed: { label: "Completed", color: "#22C55E", bg: "#F0FDF4" },
-  cancelled: { label: "Cancelled", color: "#EF4444", bg: "#FEF2F2" },
-  scheduled: { label: "Scheduled", color: "#8B5CF6", bg: "#F5F3FF" },
-};
+import { useI18n } from "@/context/I18nContext";
+import { customerStatusLabel, customerStatusStyle } from "@/constants/customerStatus";
 
 interface StatusBadgeProps {
   status: string;
@@ -19,7 +9,9 @@ interface StatusBadgeProps {
 }
 
 export function StatusBadge({ status, size = "md" }: StatusBadgeProps) {
-  const cfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.completed;
+  const { t } = useI18n();
+  const style = customerStatusStyle(status);
+  const cfg = { label: customerStatusLabel(t, status), color: style.color, bg: style.bg };
 
   return (
     <View style={[styles.badge, { backgroundColor: cfg.bg }, size === "sm" && styles.sm]}>

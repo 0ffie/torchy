@@ -2,23 +2,14 @@ import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
-import type { MockJob, JobStatus } from "@/types";
+import type { MockJob } from "@/types";
+import { useI18n } from "@/context/I18nContext";
+import { customerStatusLabel, customerStatusStyle } from "@/constants/customerStatus";
 
 interface JobCardProps {
   job: MockJob;
   onPress?: () => void;
 }
-
-const STATUS_CONFIG: Record<JobStatus, { label: string; color: string; bg: string }> = {
-  analyzing: { label: "Analyzing", color: "#8A94A6", bg: "#F0F2F5" },
-  broadcasting: { label: "Broadcasting", color: "#246BFD", bg: "#EEF4FF" },
-  receiving_offers: { label: "Offers In", color: "#FFB020", bg: "#FFF8EC" },
-  accepted: { label: "Accepted", color: "#FF5A1F", bg: "#FFF0EB" },
-  in_progress: { label: "In Progress", color: "#246BFD", bg: "#EEF4FF" },
-  completed: { label: "Completed", color: "#22C55E", bg: "#F0FDF4" },
-  cancelled: { label: "Cancelled", color: "#EF4444", bg: "#FEF2F2" },
-  scheduled: { label: "Scheduled", color: "#8B5CF6", bg: "#F5F3FF" },
-};
 
 const SERVICE_ICONS: Record<string, string> = {
   Plumbing: "droplets",
@@ -31,7 +22,8 @@ const SERVICE_ICONS: Record<string, string> = {
 };
 
 export function JobCard({ job, onPress }: JobCardProps) {
-  const status = STATUS_CONFIG[job.status] ?? STATUS_CONFIG.completed;
+  const { t } = useI18n();
+  const status = { ...customerStatusStyle(job.status), label: customerStatusLabel(t, job.status) };
   const iconName = SERVICE_ICONS[job.serviceType] ?? "briefcase";
 
   return (

@@ -1,4 +1,4 @@
-import { integer, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { date, integer, pgTable, serial, text, time, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 
 import { businesses } from "./businesses";
@@ -13,8 +13,20 @@ export const jobs = pgTable("jobs", {
   customerId: integer("customer_id").notNull().references(() => users.id),
   businessId: integer("business_id").notNull().references(() => businesses.id),
   status: text("status", {
-    enum: ["waiting", "accepted", "provider_on_the_way", "arrived", "in_progress", "completed", "cancelled"],
+    enum: ["waiting", "accepted", "provider_on_the_way", "arrived", "in_progress", "completed", "cancelled", "declined"],
   }).notNull().default("waiting"),
+  // Provider proposes a service date/time; the job only counts as Scheduled once the customer confirms it.
+  scheduledDate: date("scheduled_date", { mode: "string" }),
+  scheduledTime: time("scheduled_time"),
+  scheduleProposedAt: timestamp("schedule_proposed_at", { withTimezone: true }),
+  scheduleConfirmedAt: timestamp("schedule_confirmed_at", { withTimezone: true }),
+  // Customer-initiated cancellation of an active job requires provider approval.
+  cancellationStatus: text("cancellation_status", {
+    enum: ["none", "requested", "approved", "rejected"],
+  }).notNull().default("none"),
+  cancellationReason: text("cancellation_reason"),
+  cancellationRequestedAt: timestamp("cancellation_requested_at", { withTimezone: true }),
+  cancellationResolvedAt: timestamp("cancellation_resolved_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

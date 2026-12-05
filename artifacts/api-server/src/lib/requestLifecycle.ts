@@ -1,5 +1,7 @@
 import { and, eq, inArray, lte } from "drizzle-orm";
 import { db, offers, serviceRequests } from "@workspace/db";
+import { requestCustomerStatus } from "./customerStatus";
+import { createNotification, notifyBusinessOwners } from "./notifications";
 
 const ACTIVE_REQUEST_STATUSES = ["open", "receiving_offers"] as const;
 
@@ -23,21 +25,51 @@ export async function expireOverdueRequests(requestId?: number): Promise<number[
     conditions.push(eq(serviceRequests.id, requestId));
   }
 
-  return db.transaction(async (tx) => {
+  const { expired, expiredOffers, offerStatuses } = await db.transaction(async (tx) => {
     const expired = await tx
       .update(serviceRequests)
       .set({ status: "expired" })
       .where(and(...conditions))
-      .returning({ id: serviceRequests.id });
+      .returning();
 
     const expiredIds = expired.map((request) => request.id);
-    if (expiredIds.length > 0) {
-      await tx
-        .update(offers)
-        .set({ status: "expired" })
-        .where(and(inArray(offers.requestId, expiredIds), eq(offers.status, "pending")));
-    }
+    if (expiredIds.length === 0) return { expired, expiredOffers: [], offerStatuses: [] };
 
-    return expiredIds;
+    const expiredOffers = await tx
+      .update(offers)
+      .set({ status: "expired" })
+      .where(and(inArray(offers.requestId, expiredIds), eq(offers.status, "pending")))
+      .returning({ requestId: offers.requestId, businessId: offers.businessId });
+    const offerStatuses = await tx
+      .select({ requestId: offers.requestId, status: offers.status })
+      .from(offers)
+      .where(inArray(offers.requestId, expiredIds));
+
+    return { expired, expiredOffers, offerStatuses };
   });
+
+  // The guarded update above expires each request exactly once, so these notifications never repeat.
+  for (const request of expired) {
+    const label = request.summary ?? request.category;
+    const statuses = offerStatuses.filter((o) => o.requestId === request.id).map((o) => o.status);
+    const rejected = requestCustomerStatus(request, statuses, null) === "rejected";
+    await createNotification(
+      request.customerId,
+      "request_update",
+      rejected ? "Request rejected" : "Request expired",
+      rejected
+        ? `"${label}" has closed. None of the offers were accepted.`
+        : `"${label}" expired before a provider was booked.`,
+      { requestId: request.id.toString() },
+    );
+    await notifyBusinessOwners(
+      expiredOffers.filter((o) => o.requestId === request.id).map((o) => o.businessId),
+      "request_update",
+      "Request expired",
+      `"${label}" expired before the customer chose an offer. Your offer is no longer active.`,
+      { requestId: request.id.toString() },
+    );
+  }
+
+  return expired.map((request) => request.id);
 }

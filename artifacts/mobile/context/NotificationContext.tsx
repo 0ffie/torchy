@@ -16,7 +16,13 @@ export type NotificationType =
   | "provider_arriving"
   | "job_completed"
   | "payment_received"
-  | "job_update";
+  | "job_update"
+  | "offer_rejected"
+  | "job_scheduled"
+  | "cancellation_requested"
+  | "cancellation_approved"
+  | "cancellation_rejected"
+  | "request_update";
 
 export interface AppNotification {
   id: string;

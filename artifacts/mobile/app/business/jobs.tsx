@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -7,11 +7,12 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   useBusiness,
   BusinessJob,
@@ -22,6 +23,7 @@ import {
 import BusinessBottomNav from "@/components/business/BusinessBottomNav";
 import { useI18n } from "@/context/I18nContext";
 import type { Translations } from "@/i18n/en";
+import { customerStatusLabel } from "@/constants/customerStatus";
 
 const DARK = {
   bg: "#0B132B",
@@ -40,7 +42,6 @@ const STATUS_TAB_KEYS: Array<"active" | "completed" | "cancelled" | "all"> = ["a
 
 const STATUS_COLORS: Record<JobStatus, string> = {
   pending: DARK.amber,
-  scheduled: DARK.blue,
   on_the_way: DARK.primary,
   arrived: DARK.primary,
   in_progress: DARK.success,
@@ -67,15 +68,73 @@ function JobDetailModal({
   visible: boolean;
   onClose: () => void;
 }) {
-  const { updateJobStatus, markJobPaid } = useBusiness();
+  const { updateJobStatus, proposeJobSchedule, respondToCancellation, respondToJob, markJobPaid } = useBusiness();
   const { t } = useI18n();
+  const tj = t.jobFlow;
   const [paidLoading, setPaidLoading] = useState(false);
   const [paidSuccess, setPaidSuccess] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [scheduleDate, setScheduleDate] = useState("");
+  const [scheduleTime, setScheduleTime] = useState("");
+
+  useEffect(() => {
+    setScheduleDate(job?.scheduledDate ?? "");
+    setScheduleTime(job?.scheduledTime ?? "");
+  }, [job?.id, job?.scheduledDate, job?.scheduledTime]);
 
   if (!job) return null;
 
-  const nextStatuses = VALID_NEXT_STATUSES[job.status];
+  const cancellationRequested = job.cancellationStatus === "requested";
+  // A job is Pending until the provider accepts or declines the customer's choice.
+  const awaitingResponse = job.displayStatus === "pending";
+  // While the customer's cancellation request is open, the provider must answer it first.
+  const nextStatuses = cancellationRequested || awaitingResponse ? [] : VALID_NEXT_STATUSES[job.status];
   const canMarkPaid = job.status === "completed" && !job.isPaid && !paidSuccess;
+  const canSchedule = job.status === "pending" && !awaitingResponse && !cancellationRequested;
+
+  async function runAction(action: () => Promise<void>, closeAfter = false) {
+    setActionLoading(true);
+    try {
+      await action();
+      if (closeAfter) onClose();
+    } catch (err) {
+      Alert.alert(t.common.error, err instanceof Error && err.message ? err.message : tj.actionFailed);
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  function submitSchedule() {
+    const date = scheduleDate.trim();
+    const time = scheduleTime.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+      Alert.alert(tj.proposeSchedule, tj.invalidSchedule);
+      return;
+    }
+    runAction(() => proposeJobSchedule(job!.id, date, time));
+  }
+
+  function confirmApproveCancellation() {
+    Alert.alert(tj.approveCancellationTitle, tj.approveCancellationBody, [
+      { text: t.common.cancel, style: "cancel" },
+      {
+        text: tj.approveCancellation,
+        style: "destructive",
+        onPress: () => runAction(() => respondToCancellation(job!.id, true), true),
+      },
+    ]);
+  }
+
+  function confirmDeclineJob() {
+    Alert.alert(tj.declineJobTitle, tj.declineJobBody, [
+      { text: t.common.cancel, style: "cancel" },
+      {
+        text: tj.declineJob,
+        style: "destructive",
+        onPress: () => runAction(() => respondToJob(job!.id, false), true),
+      },
+    ]);
+  }
 
   function confirmMarkPaid() {
     Alert.alert(
@@ -128,7 +187,9 @@ function JobDetailModal({
             <View style={modal.infoItem}>
               <Text style={modal.infoLabel}>{t.business.statusLabel}</Text>
               <Text style={[modal.infoValue, { color: STATUS_COLORS[job.status] }]}>
-                {JOB_STATUS_LABELS[job.status]}
+                {job.displayStatus === "scheduled" || job.displayStatus === "rejected"
+                  ? customerStatusLabel(t, job.displayStatus)
+                  : JOB_STATUS_LABELS[job.status]}
               </Text>
             </View>
             <View style={modal.infoItem}>
@@ -139,19 +200,106 @@ function JobDetailModal({
             </View>
           </View>
 
+          {awaitingResponse && (
+            <View style={modal.cancelBox}>
+              <Text style={modal.cancelTitle}>{tj.respondToJobPrompt}</Text>
+              <View style={modal.cancelActions}>
+                <Pressable
+                  style={[modal.actionBtn, modal.flex1, { borderColor: DARK.danger }, actionLoading && { opacity: 0.6 }]}
+                  onPress={confirmDeclineJob}
+                  disabled={actionLoading}
+                >
+                  <Text style={[modal.actionBtnText, { color: DARK.danger }]}>{tj.declineJob}</Text>
+                </Pressable>
+                <Pressable
+                  style={[modal.actionBtn, modal.flex1, { borderColor: DARK.success }, actionLoading && { opacity: 0.6 }]}
+                  onPress={() => runAction(() => respondToJob(job.id, true))}
+                  disabled={actionLoading}
+                >
+                  <Text style={[modal.actionBtnText, { color: DARK.success }]}>{tj.acceptJob}</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+
+          {cancellationRequested && (
+            <View style={modal.cancelBox}>
+              <Text style={modal.cancelTitle}>{tj.customerRequestedCancellation}</Text>
+              {job.cancellationReason ? (
+                <Text style={modal.cancelReason}>"{job.cancellationReason}"</Text>
+              ) : null}
+              <View style={modal.cancelActions}>
+                <Pressable
+                  style={[modal.actionBtn, modal.flex1, { borderColor: DARK.danger }, actionLoading && { opacity: 0.6 }]}
+                  onPress={confirmApproveCancellation}
+                  disabled={actionLoading}
+                >
+                  <Text style={[modal.actionBtnText, { color: DARK.danger }]}>{tj.approveCancellation}</Text>
+                </Pressable>
+                <Pressable
+                  style={[modal.actionBtn, modal.flex1, { borderColor: DARK.success }, actionLoading && { opacity: 0.6 }]}
+                  onPress={() => runAction(() => respondToCancellation(job.id, false))}
+                  disabled={actionLoading}
+                >
+                  <Text style={[modal.actionBtnText, { color: DARK.success }]}>{tj.rejectCancellation}</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+
+          {canSchedule && (
+            <View style={modal.scheduleBox}>
+              <Text style={modal.sectionLabel}>{tj.proposeSchedule}</Text>
+              {job.scheduledDate && job.scheduledTime ? (
+                <Text style={modal.scheduleState}>
+                  {job.scheduleConfirmedAt
+                    ? tj.scheduledFor(job.scheduledDate, job.scheduledTime)
+                    : `${tj.proposedFor(job.scheduledDate, job.scheduledTime)} · ${tj.awaitingConfirmation}`}
+                </Text>
+              ) : null}
+              <View style={modal.scheduleRow}>
+                <TextInput
+                  style={[modal.input, modal.flex1]}
+                  value={scheduleDate}
+                  onChangeText={setScheduleDate}
+                  placeholder={tj.dateLabel}
+                  placeholderTextColor={DARK.muted}
+                  autoCapitalize="none"
+                  maxLength={10}
+                />
+                <TextInput
+                  style={[modal.input, modal.timeInput]}
+                  value={scheduleTime}
+                  onChangeText={setScheduleTime}
+                  placeholder={tj.timeLabel}
+                  placeholderTextColor={DARK.muted}
+                  autoCapitalize="none"
+                  maxLength={5}
+                />
+              </View>
+              <Pressable
+                style={[modal.actionBtn, { borderColor: DARK.blue }, actionLoading && { opacity: 0.6 }]}
+                onPress={submitSchedule}
+                disabled={actionLoading}
+              >
+                <Text style={[modal.actionBtnText, { color: DARK.blue }]}>{tj.sendProposal}</Text>
+              </Pressable>
+            </View>
+          )}
+
           <Text style={modal.sectionLabel}>{t.business.updateStatus}</Text>
           {nextStatuses.length === 0 ? (
-            <Text style={modal.noActions}>{t.business.noFurtherStatus}</Text>
+            <Text style={modal.noActions}>
+              {cancellationRequested ? tj.customerRequestedCancellation : t.business.noFurtherStatus}
+            </Text>
           ) : (
             <View style={modal.actionsCol}>
               {nextStatuses.map((s) => (
                 <Pressable
                   key={s}
-                  style={[modal.actionBtn, { borderColor: STATUS_COLORS[s] }]}
-                  onPress={() => {
-                    updateJobStatus(job.id, s);
-                    onClose();
-                  }}
+                  style={[modal.actionBtn, { borderColor: STATUS_COLORS[s] }, actionLoading && { opacity: 0.6 }]}
+                  disabled={actionLoading}
+                  onPress={() => runAction(() => updateJobStatus(job.id, s), true)}
                 >
                   <Text style={[modal.actionBtnText, { color: STATUS_COLORS[s] }]}>
                     {t.business.markAs(JOB_STATUS_LABELS[s])}
@@ -232,6 +380,33 @@ const modal = StyleSheet.create({
     alignItems: "center",
   },
   actionBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  flex1: { flex: 1 },
+  cancelBox: {
+    backgroundColor: DARK.danger + "18",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: DARK.danger + "55",
+    padding: 12,
+    gap: 8,
+  },
+  cancelTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: DARK.text },
+  cancelReason: { fontSize: 13, fontFamily: "Inter_400Regular", color: DARK.muted, fontStyle: "italic" },
+  cancelActions: { flexDirection: "row", gap: 8 },
+  scheduleBox: { gap: 8 },
+  scheduleState: { fontSize: 13, fontFamily: "Inter_500Medium", color: DARK.text },
+  scheduleRow: { flexDirection: "row", gap: 8 },
+  input: {
+    backgroundColor: DARK.bg,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: DARK.border,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    color: DARK.text,
+  },
+  timeInput: { width: 130 },
   paidBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -259,8 +434,19 @@ export default function JobsScreen() {
   const insets = useSafeAreaInsets();
   const { jobs, business } = useBusiness();
   const { t } = useI18n();
+  const { jobId: focusJobId } = useLocalSearchParams<{ jobId?: string }>();
   const [activeTab, setActiveTab] = useState<"active" | "completed" | "cancelled" | "all">("active");
-  const [selectedJob, setSelectedJob] = useState<BusinessJob | null>(null);
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  // Always render the latest server copy so actions and polling refresh the open sheet.
+  const selectedJob = jobs.find((j) => j.id === selectedJobId) ?? null;
+
+  // Opened from a notification: show that job's details once jobs have loaded.
+  useEffect(() => {
+    if (focusJobId && jobs.some((j) => j.id === focusJobId)) {
+      setSelectedJobId(focusJobId);
+      router.setParams({ jobId: undefined });
+    }
+  }, [focusJobId, jobs, router]);
 
   const filtered = jobs.filter((j) => {
     if (activeTab === "all") return true;
@@ -322,7 +508,7 @@ export default function JobsScreen() {
             <Pressable
               key={job.id}
               style={styles.jobCard}
-              onPress={() => setSelectedJob(job)}
+              onPress={() => setSelectedJobId(job.id)}
             >
               <View style={styles.jobCardTop}>
                 <View style={[styles.jobIcon, { backgroundColor: STATUS_COLORS[job.status] + "22" }]}>
@@ -338,13 +524,29 @@ export default function JobsScreen() {
                   </Text>
                   <View style={[styles.statusPill, { backgroundColor: STATUS_COLORS[job.status] + "22" }]}>
                     <Text style={[styles.statusText, { color: STATUS_COLORS[job.status] }]}>
-                      {JOB_STATUS_LABELS[job.status]}
+                      {job.displayStatus === "scheduled"
+                        ? customerStatusLabel(t, "scheduled")
+                        : JOB_STATUS_LABELS[job.status]}
                     </Text>
                   </View>
                 </View>
               </View>
               <View style={styles.jobCardBottom}>
                 <Text style={styles.jobTime}>{timeAgo(job.createdAt, t.notifications)}</Text>
+                {job.displayStatus === "pending" && (
+                  <View style={styles.paidTag}>
+                    <Feather name="alert-circle" size={10} color={DARK.amber} />
+                    <Text style={[styles.paidTagText, { color: DARK.amber }]}>{t.jobFlow.awaitingYourResponse}</Text>
+                  </View>
+                )}
+                {job.cancellationStatus === "requested" && (
+                  <View style={styles.paidTag}>
+                    <Feather name="alert-circle" size={10} color={DARK.danger} />
+                    <Text style={[styles.paidTagText, { color: DARK.danger }]}>
+                      {t.jobFlow.notifTypeCancellationRequested}
+                    </Text>
+                  </View>
+                )}
                 {job.isPaid ? (
                   <View style={styles.paidTag}>
                     <Feather name="check-circle" size={10} color={DARK.success} />
@@ -366,7 +568,7 @@ export default function JobsScreen() {
       <JobDetailModal
         job={selectedJob}
         visible={!!selectedJob}
-        onClose={() => setSelectedJob(null)}
+        onClose={() => setSelectedJobId(null)}
       />
 
       <BusinessBottomNav />
@@ -395,8 +597,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: DARK.border,
   },
-  tabsRow: { maxHeight: 50 },
-  tabsContent: { paddingHorizontal: 16, gap: 8, alignItems: "center" },
+  tabsRow: { flexGrow: 0, flexShrink: 0 },
+  tabsContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 8, alignItems: "center" },
   tab: {
     paddingHorizontal: 16,
     paddingVertical: 8,

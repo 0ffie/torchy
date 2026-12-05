@@ -7,15 +7,20 @@ export type ServiceCategory =
   | "Moving"
   | "General";
 
-export type JobStatus =
-  | "analyzing"
-  | "broadcasting"
-  | "receiving_offers"
+/**
+ * The seven customer-facing statuses. The server derives them (`displayStatus`)
+ * from the separate request, offer and job workflows; the app never computes them.
+ */
+export type CustomerStatus =
+  | "pending"
   | "accepted"
+  | "scheduled"
   | "in_progress"
   | "completed"
   | "cancelled"
-  | "scheduled";
+  | "rejected";
+
+export type JobStatus = CustomerStatus;
 
 export type Urgency = "low" | "medium" | "high" | "emergency";
 

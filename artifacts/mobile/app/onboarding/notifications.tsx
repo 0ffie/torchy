@@ -13,15 +13,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import Constants from "expo-constants";
 import { useProfile } from "@/context/ProfileContext";
 import { useAuth } from "@/context/AuthContext";
-import { buildApiClient } from "@/lib/api";
+import { configurePushNotifications, registerPushDevice } from "@/lib/pushNotifications";
 import Colors from "@/constants/colors";
 import { useI18n } from "@/context/I18nContext";
 
-export const PUSH_TOKEN_KEY = "torchy_push_token";
+export { PUSH_TOKEN_KEY } from "@/lib/pushNotifications";
 
 export default function OnboardingNotificationsScreen() {
   const router = useRouter();
@@ -43,7 +41,12 @@ export default function OnboardingNotificationsScreen() {
 
     setLoading(true);
     try {
-      const Notifications = await import("expo-notifications");
+      // Creates the Android channel first; Android 13+ needs it before the permission prompt.
+      const Notifications = await configurePushNotifications();
+      if (!Notifications) {
+        await finishOnboarding();
+        return;
+      }
       const { status: existingStatus } = await Notifications.getPermissionsAsync();
       let finalStatus = existingStatus;
 
@@ -66,21 +69,7 @@ export default function OnboardingNotificationsScreen() {
         return;
       }
 
-      try {
-        const projectId =
-          Constants.expoConfig?.extra?.eas?.projectId ??
-          (Constants as any).easConfig?.projectId;
-
-        if (projectId && accessToken) {
-          const tokenData = await Notifications.getExpoPushTokenAsync({ projectId });
-          await AsyncStorage.setItem(PUSH_TOKEN_KEY, tokenData.data);
-          const api = buildApiClient(accessToken);
-          await api.post("/devices", {
-            pushToken: tokenData.data,
-            platform: Platform.OS === "ios" ? "ios" : "android",
-          });
-        }
-      } catch (_) {}
+      if (accessToken) await registerPushDevice(accessToken);
 
       await finishOnboarding();
     } catch (_) {

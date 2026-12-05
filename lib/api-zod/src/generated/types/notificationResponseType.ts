@@ -17,4 +17,10 @@ export const NotificationResponseType = {
   job_completed: 'job_completed',
   payment_received: 'payment_received',
   job_update: 'job_update',
+  offer_rejected: 'offer_rejected',
+  job_scheduled: 'job_scheduled',
+  cancellation_requested: 'cancellation_requested',
+  cancellation_approved: 'cancellation_approved',
+  cancellation_rejected: 'cancellation_rejected',
+  request_update: 'request_update',
 } as const;

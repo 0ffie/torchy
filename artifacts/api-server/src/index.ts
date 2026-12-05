@@ -1,5 +1,6 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { expireOverdueRequests } from "./lib/requestLifecycle";
 
 const rawPort = process.env["PORT"];
 
@@ -23,3 +24,9 @@ app.listen(port, (err) => {
 
   logger.info({ port }, "Server listening");
 });
+
+// Requests also expire lazily on read; this sweep makes expiry (and its notifications) arrive on time.
+const EXPIRY_SWEEP_MS = 60_000;
+setInterval(() => {
+  expireOverdueRequests().catch((err) => logger.error({ err }, "Request expiry sweep failed"));
+}, EXPIRY_SWEEP_MS).unref();

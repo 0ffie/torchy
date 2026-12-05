@@ -11,6 +11,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useNotifications, type AppNotification } from "@/context/NotificationContext";
+import { useAuth } from "@/context/AuthContext";
+import { notificationRoute } from "@/lib/notificationRouting";
 import { useI18n } from "@/context/I18nContext";
 import Colors from "@/constants/colors";
 
@@ -63,6 +65,36 @@ const TYPE_CONFIG: Record<
     color: "#246BFD",
     bg: "#246BFD15",
   },
+  offer_rejected: {
+    icon: "slash",
+    color: "#EF4444",
+    bg: "#EF444415",
+  },
+  job_scheduled: {
+    icon: "calendar",
+    color: "#8B5CF6",
+    bg: "#8B5CF615",
+  },
+  cancellation_requested: {
+    icon: "alert-circle",
+    color: "#FFB020",
+    bg: "#FFB02015",
+  },
+  cancellation_approved: {
+    icon: "x-circle",
+    color: "#EF4444",
+    bg: "#EF444415",
+  },
+  cancellation_rejected: {
+    icon: "rotate-ccw",
+    color: "#246BFD",
+    bg: "#246BFD15",
+  },
+  request_update: {
+    icon: "inbox",
+    color: "#8A94A6",
+    bg: "#8A94A615",
+  },
 };
 
 type TimeAgoT = { timeJustNow: string; timeAgoMin: (m: number) => string; timeAgoHour: (h: number) => string; timeAgoDay: (d: number) => string };
@@ -108,6 +140,7 @@ export default function NotificationsScreen() {
   const insets = useSafeAreaInsets();
   const { t, isRTL } = useI18n();
   const { notifications, unreadCount, isLoading, markRead, markAllRead } = useNotifications();
+  const { user } = useAuth();
 
   const sorted = [...notifications].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -116,20 +149,8 @@ export default function NotificationsScreen() {
   const handlePress = (n: AppNotification) => {
     markRead(n.id);
 
-    const data = n.data as Record<string, string> | undefined;
-    if (n.type === "new_offer") {
-      if (data?.requestId) {
-        router.push({ pathname: "/offers", params: { requestId: data.requestId } } as any);
-      }
-    } else if (n.type === "offer_accepted" || n.type === "job_update" || n.type === "job_completed") {
-      if (data?.jobId) {
-        router.push({ pathname: "/tracking", params: { jobId: data.jobId } } as any);
-      }
-    } else if (n.type === "new_message") {
-      if (data?.jobId) {
-        router.push({ pathname: "/chat", params: { jobId: data.jobId } } as any);
-      }
-    }
+    const route = notificationRoute(n.type, n.data, user?.role);
+    if (route) router.push(route);
   };
 
   return (

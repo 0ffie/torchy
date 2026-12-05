@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { CustomerStatus } from './customerStatus';
 import type { OfferResponse } from './offerResponse';
 import type { ServiceRequestResponseUrgency } from './serviceRequestResponseUrgency';
 
@@ -16,6 +17,8 @@ export interface ServiceRequestResponse {
   summary: string;
   followUpQuestion?: string | null;
   status: string;
+  displayStatus?: CustomerStatus;
+  jobId?: string | null;
   offers: OfferResponse[];
   acceptedOfferId?: string | null;
   createdAt: string;

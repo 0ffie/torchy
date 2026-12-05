@@ -10,6 +10,7 @@ import React, {
 import { useAuth } from "./AuthContext";
 import { buildApiClient } from "@/lib/api";
 import type { ServiceRequest } from "./TorchyContext";
+import type { CustomerStatus } from "@/types";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -39,9 +40,9 @@ export interface BusinessProfile {
   workingHours?: Record<string, string> | null;
 }
 
+/** Tracking stage the provider drives; customers see the derived `displayStatus`. */
 export type JobStatus =
   | "pending"
-  | "scheduled"
   | "on_the_way"
   | "arrived"
   | "in_progress"
@@ -50,7 +51,6 @@ export type JobStatus =
 
 export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
   pending: "Pending",
-  scheduled: "Scheduled",
   on_the_way: "On The Way",
   arrived: "Arrived",
   in_progress: "In Progress",
@@ -60,7 +60,6 @@ export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
 
 export const VALID_NEXT_STATUSES: Record<JobStatus, JobStatus[]> = {
   pending: ["on_the_way", "cancelled"],
-  scheduled: ["on_the_way", "cancelled"],
   on_the_way: ["arrived", "cancelled"],
   arrived: ["in_progress", "cancelled"],
   in_progress: ["completed", "cancelled"],
@@ -80,8 +79,13 @@ export interface BusinessJob {
   price: number;
   currency: string;
   status: JobStatus;
+  displayStatus?: CustomerStatus;
+  scheduledDate?: string | null;
+  scheduledTime?: string | null;
+  scheduleConfirmedAt?: string | null;
+  cancellationStatus?: "none" | "requested" | "approved" | "rejected";
+  cancellationReason?: string | null;
   isPaid: boolean;
-  scheduledAt?: string;
   completedAt?: string;
   createdAt: string;
   updatedAt?: string;
@@ -169,6 +173,9 @@ interface BusinessContextValue {
   ) => Promise<void>;
   declineRequest: (requestId: string) => Promise<void>;
   updateJobStatus: (jobId: string, status: JobStatus) => Promise<void>;
+  proposeJobSchedule: (jobId: string, date: string, time: string) => Promise<void>;
+  respondToCancellation: (jobId: string, approve: boolean) => Promise<void>;
+  respondToJob: (jobId: string, accept: boolean) => Promise<void>;
   markJobPaid: (jobId: string) => Promise<void>;
   markNotificationRead: (id: string) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
@@ -448,7 +455,8 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
       _requestTitle: string
     ) => {
       const token = accessTokenRef.current;
-      if (!token || !business) return;
+      // Throw rather than return, so the caller does not report a send that never happened.
+      if (!token || !business) throw new Error("Business session is not ready. Please try again.");
       const api = buildApiClient(token);
       const offerCurrency = business.currency ?? "QAR";
       const created = await api.post<any>(`/requests/${requestId}/offers`, {
@@ -497,6 +505,42 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
       if (!token) return;
       const api = buildApiClient(token);
       const updated = await api.patch<BusinessJob>(`/jobs/${jobId}/status`, { status });
+      setJobs((prev) => prev.map((j) => (j.id === jobId ? updated : j)));
+    },
+    []
+  );
+
+  const proposeJobSchedule = useCallback(
+    async (jobId: string, date: string, time: string) => {
+      const token = accessTokenRef.current;
+      if (!token) throw new Error("Not authenticated");
+      const updated = await buildApiClient(token).post<BusinessJob>(`/jobs/${jobId}/schedule`, { date, time });
+      setJobs((prev) => prev.map((j) => (j.id === jobId ? updated : j)));
+    },
+    []
+  );
+
+  const respondToCancellation = useCallback(
+    async (jobId: string, approve: boolean) => {
+      const token = accessTokenRef.current;
+      if (!token) throw new Error("Not authenticated");
+      const updated = await buildApiClient(token).post<BusinessJob>(
+        `/jobs/${jobId}/cancellation/${approve ? "approve" : "reject"}`,
+        {}
+      );
+      setJobs((prev) => prev.map((j) => (j.id === jobId ? updated : j)));
+    },
+    []
+  );
+
+  const respondToJob = useCallback(
+    async (jobId: string, accept: boolean) => {
+      const token = accessTokenRef.current;
+      if (!token) throw new Error("Not authenticated");
+      const updated = await buildApiClient(token).post<BusinessJob>(
+        `/jobs/${jobId}/${accept ? "accept" : "decline"}`,
+        {}
+      );
       setJobs((prev) => prev.map((j) => (j.id === jobId ? updated : j)));
     },
     []
@@ -643,6 +687,9 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         sendOffer,
         declineRequest,
         updateJobStatus,
+        proposeJobSchedule,
+        respondToCancellation,
+        respondToJob,
         markJobPaid,
         markNotificationRead,
         markAllNotificationsRead,

@@ -3,7 +3,6 @@ import {
   Alert,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -67,33 +66,42 @@ function SendOfferModal({
   const [services, setServices] = useState("");
   const [sending, setSending] = useState(false);
 
-  const canSubmit = price.trim().length > 0 && Number(price) > 0 && arrival.trim().length > 0;
+  // Accept a comma as the decimal separator, as some locales' numeric keyboards type one.
+  const priceValue = Number(price.trim().replace(",", "."));
+  // The API stores arrival time as whole minutes.
+  const arrivalValue = Math.round(Number(arrival.trim().replace(",", ".")));
+  const canSubmit =
+    Number.isFinite(priceValue) && priceValue > 0 && Number.isFinite(arrivalValue) && arrivalValue > 0;
 
   const handleSend = async () => {
+    if (!canSubmit || sending) return;
     setSending(true);
-    await onSubmit({
-      price: Number(price),
-      arrivalMinutes: Number(arrival) || 30,
-      message: message.trim(),
-      services: services
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
-    });
-    setSending(false);
-    setPrice("");
-    setArrival("");
-    setMessage("");
-    setServices("");
-    onClose();
+    try {
+      await onSubmit({
+        price: priceValue,
+        arrivalMinutes: arrivalValue,
+        message: message.trim(),
+        services: services
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+      });
+      setPrice("");
+      setArrival("");
+      setMessage("");
+      setServices("");
+      onClose();
+    } catch (err) {
+      // Keep the modal open with what was typed, so the business can fix it and retry.
+      Alert.alert(t.common.error, err instanceof Error && err.message ? err.message : t.common.retry);
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={{ flex: 1 }}
-      >
+    <Modal visible={visible} animationType="slide" transparent statusBarTranslucent>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View style={offerModal.overlay}>
           <View style={offerModal.sheet}>
             <View style={offerModal.handle} />

@@ -20,15 +20,16 @@ import { buildApiClient } from "@/lib/api";
 import { MapPlaceholder } from "@/components/maps/MapPlaceholder";
 import { PaymentStatusBadge } from "@/components/common/PaymentStatusBadge";
 import Colors from "@/constants/colors";
-import type { ChatEntry } from "@/types";
-
-const STATUS_STEPS = [
-  "Offer accepted",
-  "Provider on the way",
-  "Provider arrived",
-  "Work started",
-  "Job completed",
-];
+import { useI18n } from "@/context/I18nContext";
+import { ApiError } from "@/lib/api";
+import {
+  FREE_CANCEL_STATUSES,
+  customerStatusLabel,
+  customerStatusStyle,
+  jobReachedStatus,
+} from "@/constants/customerStatus";
+import { CustomerStatusTimeline } from "@/components/feedback/CustomerStatusTimeline";
+import type { ChatEntry, CustomerStatus } from "@/types";
 
 const JOB_STATUS_TO_STEP: Record<string, number> = {
   waiting: 0,
@@ -39,12 +40,17 @@ const JOB_STATUS_TO_STEP: Record<string, number> = {
   arrived: 2,
   in_progress: 3,
   completed: 4,
-  cancelled: 0,
+  cancelled: -1,
 };
 
 interface JobData {
   id: string;
   status: string;
+  displayStatus?: CustomerStatus;
+  scheduledDate?: string | null;
+  scheduledTime?: string | null;
+  scheduleConfirmedAt?: string | null;
+  cancellationStatus?: "none" | "requested" | "approved" | "rejected";
   price: number;
   currency: string;
   category: string;
@@ -103,6 +109,8 @@ export default function TrackingScreen() {
   }>();
   const { requests, updateConversationMessage } = useTorchy();
   const { accessToken, user } = useAuth();
+  const { t } = useI18n();
+  const tj = t.jobFlow;
 
   const [jobData, setJobData] = useState<JobData | null>(null);
   const [paymentData, setPaymentData] = useState<PaymentData | null>(null);
@@ -119,6 +127,7 @@ export default function TrackingScreen() {
   const [ratingSubmitting, setRatingSubmitting] = useState(false);
   const [existingRating, setExistingRating] = useState<RatingData | null>(null);
   const [ratingChecked, setRatingChecked] = useState(false);
+  const [jobActionLoading, setJobActionLoading] = useState(false);
 
   const liveRequest = requests.find((r) => r.id === requestId);
   const liveOffer = liveRequest?.offers.find((o) => o.id === offerId);
@@ -126,7 +135,14 @@ export default function TrackingScreen() {
   const etaMinutes = liveOffer?.etaMinutes ?? 0;
 
   const isCompleted = jobData?.status === "completed";
+  const isCancelled = jobData?.status === "cancelled";
+  const isCustomer = user?.role === "customer";
   const currentStep = jobData ? (JOB_STATUS_TO_STEP[jobData.status] ?? 0) : 0;
+  const isPreService = jobData?.status === "pending";
+  const cancellationRequested = jobData?.cancellationStatus === "requested";
+  // Until the provider sets off, the customer cancels without needing approval.
+  const cancelsFreely = !!jobData?.displayStatus && FREE_CANCEL_STATUSES.includes(jobData.displayStatus);
+  const statusStyle = customerStatusStyle(jobData?.displayStatus);
 
   const fetchJob = useCallback(async () => {
     if (!accessToken || !jobId) return;
@@ -234,6 +250,44 @@ export default function TrackingScreen() {
     }
   }
 
+  async function runJobAction(path: string, body?: object) {
+    if (!accessToken || !jobId) return;
+    setJobActionLoading(true);
+    try {
+      const updated = await buildApiClient(accessToken).post<JobData>(`/jobs/${jobId}/${path}`, body ?? {});
+      setJobData(updated);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "SCHEDULE_CHANGED") {
+        Alert.alert(tj.proposedTime, tj.scheduleChanged);
+      } else {
+        Alert.alert(t.common.error, err instanceof Error && err.message ? err.message : tj.actionFailed);
+      }
+      fetchJob();
+    } finally {
+      setJobActionLoading(false);
+    }
+  }
+
+  function confirmRequestCancellation() {
+    Alert.alert(
+      cancelsFreely ? tj.cancelFreeTitle : tj.cancelJobTitle,
+      cancelsFreely ? tj.cancelFreeBody : tj.cancelJobBody,
+      [
+        { text: tj.keepJob, style: "cancel" },
+        {
+          text: cancelsFreely ? tj.cancelNow : tj.requestCancellation,
+          style: "destructive",
+          onPress: () => runJobAction("cancellation"),
+        },
+      ],
+    );
+  }
+
+  function confirmSchedule() {
+    if (!jobData?.scheduledDate || !jobData.scheduledTime) return;
+    runJobAction("schedule/confirm", { date: jobData.scheduledDate, time: jobData.scheduledTime });
+  }
+
   async function submitRating() {
     if (!accessToken || !jobId || ratingScore === 0) return;
     setRatingSubmitting(true);
@@ -272,7 +326,9 @@ export default function TrackingScreen() {
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
   };
 
-  const showPayNow = jobId && (!paymentData || paymentData.status === "pending");
+  const showPayNow = jobId && !isCancelled && (!paymentData || paymentData.status === "pending");
+  const canRequestCancellation =
+    isCustomer && !!jobData && !isCompleted && !isCancelled && !cancellationRequested;
 
   return (
     <KeyboardAvoidingView
@@ -286,7 +342,9 @@ export default function TrackingScreen() {
           <Feather name="arrow-left" size={22} color={Colors.light.navy} />
         </Pressable>
         <View style={styles.headerInfo}>
-          <Text style={styles.headerTitle}>Job in Progress</Text>
+          <Text style={styles.headerTitle}>
+            {jobData?.displayStatus ? customerStatusLabel(t, jobData.displayStatus) : "Job in Progress"}
+          </Text>
           <Text style={styles.headerSub}>
             {providerName}
             {(jobData?.category || liveRequest?.serviceType)
@@ -327,10 +385,77 @@ export default function TrackingScreen() {
           >
             <View style={[styles.dot, { backgroundColor: Colors.light.primary }]} />
             <Text style={[styles.etaStatus, { color: Colors.light.primary }]}>
-              {currentStep >= 2 ? "Arrived" : currentStep >= 1 ? "En Route" : "Accepted"}
+              {currentStep >= 2
+                ? tj.etaArrived
+                : currentStep >= 1
+                  ? tj.etaEnRoute
+                  : jobData?.displayStatus === "pending"
+                    ? customerStatusLabel(t, "pending")
+                    : tj.etaAccepted}
             </Text>
           </View>
         </View>
+
+        {/* Customer-facing status */}
+        {jobData?.displayStatus && (
+          <View style={[styles.statusChip, { backgroundColor: statusStyle.bg }]}>
+            <Feather name={statusStyle.icon} size={13} color={statusStyle.color} />
+            <Text style={[styles.statusChipText, { color: statusStyle.color }]}>
+              {customerStatusLabel(t, jobData.displayStatus)}
+            </Text>
+          </View>
+        )}
+
+        {isCancelled && (
+          <View style={[styles.noticeCard, { borderColor: Colors.light.destructive }]}>
+            <Feather name="x-circle" size={16} color={Colors.light.destructive} />
+            <Text style={styles.noticeText}>{tj.jobCancelled}</Text>
+          </View>
+        )}
+
+        {!isCancelled && !isCompleted && cancellationRequested && (
+          <View style={[styles.noticeCard, { borderColor: Colors.light.warning }]}>
+            <Feather name="clock" size={16} color={Colors.light.warning} />
+            <Text style={styles.noticeText}>{tj.cancellationPending}</Text>
+          </View>
+        )}
+
+        {!isCancelled && !isCompleted && jobData?.cancellationStatus === "rejected" && (
+          <View style={[styles.noticeCard, { borderColor: Colors.light.blue }]}>
+            <Feather name="info" size={16} color={Colors.light.blue} />
+            <Text style={styles.noticeText}>{tj.cancellationRejected}</Text>
+          </View>
+        )}
+
+        {/* Service schedule: proposed by the provider, confirmed by the customer */}
+        {isPreService && jobData?.scheduledDate && jobData.scheduledTime && (
+          <View style={styles.scheduleCard}>
+            <Feather name="calendar" size={18} color="#8B5CF6" />
+            <View style={{ flex: 1, gap: 2 }}>
+              {jobData.scheduleConfirmedAt ? (
+                <Text style={styles.scheduleTitle}>
+                  {tj.scheduledFor(jobData.scheduledDate, jobData.scheduledTime)}
+                </Text>
+              ) : (
+                <>
+                  <Text style={styles.scheduleLabel}>{tj.proposedTime}</Text>
+                  <Text style={styles.scheduleTitle}>
+                    {tj.proposedFor(jobData.scheduledDate, jobData.scheduledTime)}
+                  </Text>
+                </>
+              )}
+            </View>
+            {!jobData.scheduleConfirmedAt && isCustomer && (
+              <Pressable
+                onPress={confirmSchedule}
+                disabled={jobActionLoading}
+                style={({ pressed }) => [styles.scheduleBtn, { opacity: pressed || jobActionLoading ? 0.7 : 1 }]}
+              >
+                <Text style={styles.scheduleBtnText}>{tj.confirmTime}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
 
         {/* Payment status */}
         {paymentData && (
@@ -351,48 +476,11 @@ export default function TrackingScreen() {
         />
 
         {/* Status timeline */}
-        <View style={styles.timeline}>
-          <Text style={styles.timelineTitle}>Status</Text>
-          {STATUS_STEPS.map((s, i) => (
-            <View key={i} style={styles.timelineRow}>
-              <View style={styles.timelineLeft}>
-                <View
-                  style={[
-                    styles.timelineDot,
-                    i < currentStep && { backgroundColor: Colors.light.success },
-                    i === currentStep && { backgroundColor: Colors.light.primary },
-                    i > currentStep && { backgroundColor: Colors.light.border },
-                  ]}
-                />
-                {i < STATUS_STEPS.length - 1 && (
-                  <View
-                    style={[
-                      styles.timelineLine,
-                      {
-                        backgroundColor:
-                          i < currentStep
-                            ? Colors.light.success
-                            : Colors.light.border,
-                      },
-                    ]}
-                  />
-                )}
-              </View>
-              <Text
-                style={[
-                  styles.timelineLabel,
-                  i < currentStep && { color: Colors.light.success },
-                  i === currentStep && {
-                    color: Colors.light.primary,
-                    fontFamily: "Inter_600SemiBold",
-                  },
-                ]}
-              >
-                {s}
-              </Text>
-            </View>
-          ))}
-        </View>
+        <CustomerStatusTimeline
+          status={jobData?.displayStatus}
+          reached={jobData ? jobReachedStatus(jobData) : undefined}
+          wasScheduled={!!jobData?.scheduleConfirmedAt}
+        />
 
         {/* Rating section — visible to customers after completion */}
         {isCompleted && user?.role === "customer" && ratingChecked && (
@@ -493,7 +581,7 @@ export default function TrackingScreen() {
           </Pressable>
         </View>
 
-        {!isCompleted && (
+        {!isCompleted && !isCancelled && (
           <View style={styles.bottomActions}>
             {showPayNow && (
               <Pressable
@@ -523,6 +611,18 @@ export default function TrackingScreen() {
                 Mark Job Complete
               </Text>
             </Pressable>
+            {canRequestCancellation && (
+              <Pressable
+                onPress={confirmRequestCancellation}
+                disabled={jobActionLoading}
+                style={({ pressed }) => [styles.completeBtn, { opacity: pressed || jobActionLoading ? 0.7 : 1 }]}
+              >
+                <Feather name="x-circle" size={16} color={Colors.light.destructive} />
+                <Text style={[styles.completeBtnText, { color: Colors.light.destructive }]}>
+                  {cancelsFreely ? tj.cancelNow : tj.requestCancellation}
+                </Text>
+              </Pressable>
+            )}
           </View>
         )}
       </View>
@@ -655,6 +755,51 @@ const styles = StyleSheet.create({
   },
   dot: { width: 6, height: 6, borderRadius: 3 },
   etaStatus: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  statusChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 100,
+  },
+  statusChipText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  noticeCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: Colors.light.card,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 14,
+  },
+  noticeText: {
+    flex: 1,
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    color: Colors.light.navy,
+    lineHeight: 18,
+  },
+  scheduleCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: Colors.light.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.light.border,
+    padding: 14,
+  },
+  scheduleLabel: { fontSize: 12, fontFamily: "Inter_400Regular", color: Colors.light.mutedForeground },
+  scheduleTitle: { fontSize: 14, fontFamily: "Inter_600SemiBold", color: Colors.light.navy },
+  scheduleBtn: {
+    backgroundColor: "#8B5CF6",
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  scheduleBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#fff" },
   paymentRow: {
     alignItems: "flex-start",
     gap: 4,
@@ -663,44 +808,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: "Inter_400Regular",
     color: Colors.light.mutedForeground,
-  },
-  timeline: {
-    backgroundColor: Colors.light.card,
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: Colors.light.border,
-    gap: 0,
-  },
-  timelineTitle: {
-    fontSize: 15,
-    fontFamily: "Inter_700Bold",
-    color: Colors.light.navy,
-    marginBottom: 12,
-  },
-  timelineRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-  },
-  timelineLeft: { alignItems: "center", width: 16 },
-  timelineDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    marginTop: 2,
-  },
-  timelineLine: {
-    width: 2,
-    height: 24,
-    marginVertical: 2,
-  },
-  timelineLabel: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    color: Colors.light.mutedForeground,
-    paddingTop: 1,
-    paddingBottom: 16,
   },
   ratingCard: {
     backgroundColor: Colors.light.card,

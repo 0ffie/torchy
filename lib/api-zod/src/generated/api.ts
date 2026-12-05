@@ -224,6 +224,8 @@ export const CreateServiceRequestResponse = zod.object({
   "summary": zod.string(),
   "followUpQuestion": zod.string().nullish(),
   "status": zod.string(),
+  "displayStatus": zod.enum(['pending', 'accepted', 'scheduled', 'in_progress', 'completed', 'cancelled', 'rejected']).optional().describe('Customer-facing status derived from the request, offer and job workflows'),
+  "jobId": zod.string().nullish(),
   "offers": zod.array(zod.object({
   "id": zod.string(),
   "businessId": zod.string(),
@@ -255,6 +257,8 @@ export const ListServiceRequestsResponseItem = zod.object({
   "summary": zod.string(),
   "followUpQuestion": zod.string().nullish(),
   "status": zod.string(),
+  "displayStatus": zod.enum(['pending', 'accepted', 'scheduled', 'in_progress', 'completed', 'cancelled', 'rejected']).optional().describe('Customer-facing status derived from the request, offer and job workflows'),
+  "jobId": zod.string().nullish(),
   "offers": zod.array(zod.object({
   "id": zod.string(),
   "businessId": zod.string(),
@@ -291,6 +295,8 @@ export const GetServiceRequestResponse = zod.object({
   "summary": zod.string(),
   "followUpQuestion": zod.string().nullish(),
   "status": zod.string(),
+  "displayStatus": zod.enum(['pending', 'accepted', 'scheduled', 'in_progress', 'completed', 'cancelled', 'rejected']).optional().describe('Customer-facing status derived from the request, offer and job workflows'),
+  "jobId": zod.string().nullish(),
   "offers": zod.array(zod.object({
   "id": zod.string(),
   "businessId": zod.string(),
@@ -333,6 +339,8 @@ export const UpdateServiceRequestResponse = zod.object({
   "summary": zod.string(),
   "followUpQuestion": zod.string().nullish(),
   "status": zod.string(),
+  "displayStatus": zod.enum(['pending', 'accepted', 'scheduled', 'in_progress', 'completed', 'cancelled', 'rejected']).optional().describe('Customer-facing status derived from the request, offer and job workflows'),
+  "jobId": zod.string().nullish(),
   "offers": zod.array(zod.object({
   "id": zod.string(),
   "businessId": zod.string(),
@@ -430,7 +438,16 @@ export const AcceptOfferResponse = zod.object({
   "category": zod.string(),
   "price": zod.number(),
   "currency": zod.string(),
-  "status": zod.string(),
+  "status": zod.string().describe('Tracking stage (pending, on_the_way, arrived, in_progress, completed, cancelled)'),
+  "displayStatus": zod.enum(['pending', 'accepted', 'scheduled', 'in_progress', 'completed', 'cancelled', 'rejected']).describe('Customer-facing status derived from the request, offer and job workflows'),
+  "scheduledDate": zod.string().nullish().describe('Proposed service date (YYYY-MM-DD)'),
+  "scheduledTime": zod.string().nullish().describe('Proposed service time (HH:MM)'),
+  "scheduleProposedAt": zod.string().nullish(),
+  "scheduleConfirmedAt": zod.string().nullish(),
+  "cancellationStatus": zod.enum(['none', 'requested', 'approved', 'rejected']),
+  "cancellationReason": zod.string().nullish(),
+  "cancellationRequestedAt": zod.string().nullish(),
+  "cancellationResolvedAt": zod.string().nullish(),
   "isPaid": zod.boolean(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
@@ -487,7 +504,16 @@ export const ListJobsResponseItem = zod.object({
   "category": zod.string(),
   "price": zod.number(),
   "currency": zod.string(),
-  "status": zod.string(),
+  "status": zod.string().describe('Tracking stage (pending, on_the_way, arrived, in_progress, completed, cancelled)'),
+  "displayStatus": zod.enum(['pending', 'accepted', 'scheduled', 'in_progress', 'completed', 'cancelled', 'rejected']).describe('Customer-facing status derived from the request, offer and job workflows'),
+  "scheduledDate": zod.string().nullish().describe('Proposed service date (YYYY-MM-DD)'),
+  "scheduledTime": zod.string().nullish().describe('Proposed service time (HH:MM)'),
+  "scheduleProposedAt": zod.string().nullish(),
+  "scheduleConfirmedAt": zod.string().nullish(),
+  "cancellationStatus": zod.enum(['none', 'requested', 'approved', 'rejected']),
+  "cancellationReason": zod.string().nullish(),
+  "cancellationRequestedAt": zod.string().nullish(),
+  "cancellationResolvedAt": zod.string().nullish(),
   "isPaid": zod.boolean(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
@@ -514,7 +540,16 @@ export const GetJobResponse = zod.object({
   "category": zod.string(),
   "price": zod.number(),
   "currency": zod.string(),
-  "status": zod.string(),
+  "status": zod.string().describe('Tracking stage (pending, on_the_way, arrived, in_progress, completed, cancelled)'),
+  "displayStatus": zod.enum(['pending', 'accepted', 'scheduled', 'in_progress', 'completed', 'cancelled', 'rejected']).describe('Customer-facing status derived from the request, offer and job workflows'),
+  "scheduledDate": zod.string().nullish().describe('Proposed service date (YYYY-MM-DD)'),
+  "scheduledTime": zod.string().nullish().describe('Proposed service time (HH:MM)'),
+  "scheduleProposedAt": zod.string().nullish(),
+  "scheduleConfirmedAt": zod.string().nullish(),
+  "cancellationStatus": zod.enum(['none', 'requested', 'approved', 'rejected']),
+  "cancellationReason": zod.string().nullish(),
+  "cancellationRequestedAt": zod.string().nullish(),
+  "cancellationResolvedAt": zod.string().nullish(),
   "isPaid": zod.boolean(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
@@ -544,7 +579,288 @@ export const UpdateJobStatusResponse = zod.object({
   "category": zod.string(),
   "price": zod.number(),
   "currency": zod.string(),
-  "status": zod.string(),
+  "status": zod.string().describe('Tracking stage (pending, on_the_way, arrived, in_progress, completed, cancelled)'),
+  "displayStatus": zod.enum(['pending', 'accepted', 'scheduled', 'in_progress', 'completed', 'cancelled', 'rejected']).describe('Customer-facing status derived from the request, offer and job workflows'),
+  "scheduledDate": zod.string().nullish().describe('Proposed service date (YYYY-MM-DD)'),
+  "scheduledTime": zod.string().nullish().describe('Proposed service time (HH:MM)'),
+  "scheduleProposedAt": zod.string().nullish(),
+  "scheduleConfirmedAt": zod.string().nullish(),
+  "cancellationStatus": zod.enum(['none', 'requested', 'approved', 'rejected']),
+  "cancellationReason": zod.string().nullish(),
+  "cancellationRequestedAt": zod.string().nullish(),
+  "cancellationResolvedAt": zod.string().nullish(),
+  "isPaid": zod.boolean(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Propose a service date and time (business only)
+ */
+export const ProposeJobScheduleParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const ProposeJobScheduleBody = zod.object({
+  "date": zod.string().describe('YYYY-MM-DD'),
+  "time": zod.string().describe('HH:MM (24h)')
+})
+
+export const ProposeJobScheduleResponse = zod.object({
+  "id": zod.string(),
+  "requestId": zod.string(),
+  "offerId": zod.string(),
+  "customerId": zod.string(),
+  "businessId": zod.string(),
+  "customerName": zod.string(),
+  "businessName": zod.string().optional(),
+  "title": zod.string(),
+  "category": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "status": zod.string().describe('Tracking stage (pending, on_the_way, arrived, in_progress, completed, cancelled)'),
+  "displayStatus": zod.enum(['pending', 'accepted', 'scheduled', 'in_progress', 'completed', 'cancelled', 'rejected']).describe('Customer-facing status derived from the request, offer and job workflows'),
+  "scheduledDate": zod.string().nullish().describe('Proposed service date (YYYY-MM-DD)'),
+  "scheduledTime": zod.string().nullish().describe('Proposed service time (HH:MM)'),
+  "scheduleProposedAt": zod.string().nullish(),
+  "scheduleConfirmedAt": zod.string().nullish(),
+  "cancellationStatus": zod.enum(['none', 'requested', 'approved', 'rejected']),
+  "cancellationReason": zod.string().nullish(),
+  "cancellationRequestedAt": zod.string().nullish(),
+  "cancellationResolvedAt": zod.string().nullish(),
+  "isPaid": zod.boolean(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Confirm the proposed service date and time (customer only)
+ */
+export const ConfirmJobScheduleParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const ConfirmJobScheduleBody = zod.object({
+  "date": zod.string().describe('YYYY-MM-DD'),
+  "time": zod.string().describe('HH:MM (24h)')
+})
+
+export const ConfirmJobScheduleResponse = zod.object({
+  "id": zod.string(),
+  "requestId": zod.string(),
+  "offerId": zod.string(),
+  "customerId": zod.string(),
+  "businessId": zod.string(),
+  "customerName": zod.string(),
+  "businessName": zod.string().optional(),
+  "title": zod.string(),
+  "category": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "status": zod.string().describe('Tracking stage (pending, on_the_way, arrived, in_progress, completed, cancelled)'),
+  "displayStatus": zod.enum(['pending', 'accepted', 'scheduled', 'in_progress', 'completed', 'cancelled', 'rejected']).describe('Customer-facing status derived from the request, offer and job workflows'),
+  "scheduledDate": zod.string().nullish().describe('Proposed service date (YYYY-MM-DD)'),
+  "scheduledTime": zod.string().nullish().describe('Proposed service time (HH:MM)'),
+  "scheduleProposedAt": zod.string().nullish(),
+  "scheduleConfirmedAt": zod.string().nullish(),
+  "cancellationStatus": zod.enum(['none', 'requested', 'approved', 'rejected']),
+  "cancellationReason": zod.string().nullish(),
+  "cancellationRequestedAt": zod.string().nullish(),
+  "cancellationResolvedAt": zod.string().nullish(),
+  "isPaid": zod.boolean(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * Before the provider sets off (Accepted or Scheduled) the job is cancelled immediately. Once service has started (In Progress) this records a cancellation request that the provider must approve or reject. Completed and cancelled jobs return 409.
+ * @summary Cancel an active job (customer only)
+ */
+export const RequestJobCancellationParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const requestJobCancellationBodyReasonMax = 500;
+
+
+
+export const RequestJobCancellationBody = zod.object({
+  "reason": zod.string().max(requestJobCancellationBodyReasonMax).optional()
+})
+
+export const RequestJobCancellationResponse = zod.object({
+  "id": zod.string(),
+  "requestId": zod.string(),
+  "offerId": zod.string(),
+  "customerId": zod.string(),
+  "businessId": zod.string(),
+  "customerName": zod.string(),
+  "businessName": zod.string().optional(),
+  "title": zod.string(),
+  "category": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "status": zod.string().describe('Tracking stage (pending, on_the_way, arrived, in_progress, completed, cancelled)'),
+  "displayStatus": zod.enum(['pending', 'accepted', 'scheduled', 'in_progress', 'completed', 'cancelled', 'rejected']).describe('Customer-facing status derived from the request, offer and job workflows'),
+  "scheduledDate": zod.string().nullish().describe('Proposed service date (YYYY-MM-DD)'),
+  "scheduledTime": zod.string().nullish().describe('Proposed service time (HH:MM)'),
+  "scheduleProposedAt": zod.string().nullish(),
+  "scheduleConfirmedAt": zod.string().nullish(),
+  "cancellationStatus": zod.enum(['none', 'requested', 'approved', 'rejected']),
+  "cancellationReason": zod.string().nullish(),
+  "cancellationRequestedAt": zod.string().nullish(),
+  "cancellationResolvedAt": zod.string().nullish(),
+  "isPaid": zod.boolean(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Approve the customer's cancellation request (business only)
+ */
+export const ApproveJobCancellationParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const ApproveJobCancellationResponse = zod.object({
+  "id": zod.string(),
+  "requestId": zod.string(),
+  "offerId": zod.string(),
+  "customerId": zod.string(),
+  "businessId": zod.string(),
+  "customerName": zod.string(),
+  "businessName": zod.string().optional(),
+  "title": zod.string(),
+  "category": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "status": zod.string().describe('Tracking stage (pending, on_the_way, arrived, in_progress, completed, cancelled)'),
+  "displayStatus": zod.enum(['pending', 'accepted', 'scheduled', 'in_progress', 'completed', 'cancelled', 'rejected']).describe('Customer-facing status derived from the request, offer and job workflows'),
+  "scheduledDate": zod.string().nullish().describe('Proposed service date (YYYY-MM-DD)'),
+  "scheduledTime": zod.string().nullish().describe('Proposed service time (HH:MM)'),
+  "scheduleProposedAt": zod.string().nullish(),
+  "scheduleConfirmedAt": zod.string().nullish(),
+  "cancellationStatus": zod.enum(['none', 'requested', 'approved', 'rejected']),
+  "cancellationReason": zod.string().nullish(),
+  "cancellationRequestedAt": zod.string().nullish(),
+  "cancellationResolvedAt": zod.string().nullish(),
+  "isPaid": zod.boolean(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Reject the customer's cancellation request; the job stays active (business only)
+ */
+export const RejectJobCancellationParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const RejectJobCancellationResponse = zod.object({
+  "id": zod.string(),
+  "requestId": zod.string(),
+  "offerId": zod.string(),
+  "customerId": zod.string(),
+  "businessId": zod.string(),
+  "customerName": zod.string(),
+  "businessName": zod.string().optional(),
+  "title": zod.string(),
+  "category": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "status": zod.string().describe('Tracking stage (pending, on_the_way, arrived, in_progress, completed, cancelled)'),
+  "displayStatus": zod.enum(['pending', 'accepted', 'scheduled', 'in_progress', 'completed', 'cancelled', 'rejected']).describe('Customer-facing status derived from the request, offer and job workflows'),
+  "scheduledDate": zod.string().nullish().describe('Proposed service date (YYYY-MM-DD)'),
+  "scheduledTime": zod.string().nullish().describe('Proposed service time (HH:MM)'),
+  "scheduleProposedAt": zod.string().nullish(),
+  "scheduleConfirmedAt": zod.string().nullish(),
+  "cancellationStatus": zod.enum(['none', 'requested', 'approved', 'rejected']),
+  "cancellationReason": zod.string().nullish(),
+  "cancellationRequestedAt": zod.string().nullish(),
+  "cancellationResolvedAt": zod.string().nullish(),
+  "isPaid": zod.boolean(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Accept the offer the customer chose; the request becomes Accepted (business only)
+ */
+export const AcceptJobParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const AcceptJobResponse = zod.object({
+  "id": zod.string(),
+  "requestId": zod.string(),
+  "offerId": zod.string(),
+  "customerId": zod.string(),
+  "businessId": zod.string(),
+  "customerName": zod.string(),
+  "businessName": zod.string().optional(),
+  "title": zod.string(),
+  "category": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "status": zod.string().describe('Tracking stage (pending, on_the_way, arrived, in_progress, completed, cancelled)'),
+  "displayStatus": zod.enum(['pending', 'accepted', 'scheduled', 'in_progress', 'completed', 'cancelled', 'rejected']).describe('Customer-facing status derived from the request, offer and job workflows'),
+  "scheduledDate": zod.string().nullish().describe('Proposed service date (YYYY-MM-DD)'),
+  "scheduledTime": zod.string().nullish().describe('Proposed service time (HH:MM)'),
+  "scheduleProposedAt": zod.string().nullish(),
+  "scheduleConfirmedAt": zod.string().nullish(),
+  "cancellationStatus": zod.enum(['none', 'requested', 'approved', 'rejected']),
+  "cancellationReason": zod.string().nullish(),
+  "cancellationRequestedAt": zod.string().nullish(),
+  "cancellationResolvedAt": zod.string().nullish(),
+  "isPaid": zod.boolean(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary Decline the offer the customer chose; the request becomes Rejected (business only)
+ */
+export const DeclineJobParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const declineJobBodyReasonMax = 500;
+
+
+
+export const DeclineJobBody = zod.object({
+  "reason": zod.string().max(declineJobBodyReasonMax).optional()
+})
+
+export const DeclineJobResponse = zod.object({
+  "id": zod.string(),
+  "requestId": zod.string(),
+  "offerId": zod.string(),
+  "customerId": zod.string(),
+  "businessId": zod.string(),
+  "customerName": zod.string(),
+  "businessName": zod.string().optional(),
+  "title": zod.string(),
+  "category": zod.string(),
+  "price": zod.number(),
+  "currency": zod.string(),
+  "status": zod.string().describe('Tracking stage (pending, on_the_way, arrived, in_progress, completed, cancelled)'),
+  "displayStatus": zod.enum(['pending', 'accepted', 'scheduled', 'in_progress', 'completed', 'cancelled', 'rejected']).describe('Customer-facing status derived from the request, offer and job workflows'),
+  "scheduledDate": zod.string().nullish().describe('Proposed service date (YYYY-MM-DD)'),
+  "scheduledTime": zod.string().nullish().describe('Proposed service time (HH:MM)'),
+  "scheduleProposedAt": zod.string().nullish(),
+  "scheduleConfirmedAt": zod.string().nullish(),
+  "cancellationStatus": zod.enum(['none', 'requested', 'approved', 'rejected']),
+  "cancellationReason": zod.string().nullish(),
+  "cancellationRequestedAt": zod.string().nullish(),
+  "cancellationResolvedAt": zod.string().nullish(),
   "isPaid": zod.boolean(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
@@ -776,7 +1092,7 @@ export const SendMessageResponse = zod.object({
  */
 export const ListNotificationsResponseItem = zod.object({
   "id": zod.string(),
-  "type": zod.enum(['new_offer', 'offer_accepted', 'new_message', 'provider_arriving', 'job_completed', 'payment_received', 'job_update']),
+  "type": zod.enum(['new_offer', 'offer_accepted', 'new_message', 'provider_arriving', 'job_completed', 'payment_received', 'job_update', 'offer_rejected', 'job_scheduled', 'cancellation_requested', 'cancellation_approved', 'cancellation_rejected', 'request_update']),
   "title": zod.string(),
   "body": zod.string(),
   "data": zod.record(zod.string(), zod.unknown()).nullish(),
@@ -822,6 +1138,8 @@ export const GetBusinessRequestFeedResponseItem = zod.object({
   "summary": zod.string(),
   "followUpQuestion": zod.string().nullish(),
   "status": zod.string(),
+  "displayStatus": zod.enum(['pending', 'accepted', 'scheduled', 'in_progress', 'completed', 'cancelled', 'rejected']).optional().describe('Customer-facing status derived from the request, offer and job workflows'),
+  "jobId": zod.string().nullish(),
   "offers": zod.array(zod.object({
   "id": zod.string(),
   "businessId": zod.string(),

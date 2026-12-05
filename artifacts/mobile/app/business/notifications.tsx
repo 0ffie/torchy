@@ -6,6 +6,7 @@ import { useRouter } from "expo-router";
 import { useNotifications, type AppNotification } from "@/context/NotificationContext";
 import { useI18n } from "@/context/I18nContext";
 import type { Translations } from "@/i18n/en";
+import { notificationRoute } from "@/lib/notificationRouting";
 
 const DARK = {
   bg: "#0B132B",
@@ -21,7 +22,7 @@ const DARK = {
 
 type TypeConfig = Record<AppNotification["type"], { icon: any; color: string; label: string }>;
 
-function buildTypeConfig(tb: Translations["business"]): TypeConfig {
+function buildTypeConfig(tb: Translations["business"], tj: Translations["jobFlow"]): TypeConfig {
   return {
     new_offer: { icon: "tag", color: DARK.primary, label: tb.notifTypeNewOffer },
     offer_accepted: { icon: "check-circle", color: DARK.success, label: tb.notifTypeOfferAccepted },
@@ -30,6 +31,12 @@ function buildTypeConfig(tb: Translations["business"]): TypeConfig {
     job_completed: { icon: "award", color: DARK.success, label: tb.notifTypeJobCompleted },
     payment_received: { icon: "dollar-sign", color: DARK.success, label: tb.notifTypePaymentReceived },
     job_update: { icon: "briefcase", color: DARK.amber, label: tb.notifTypeJobUpdate },
+    offer_rejected: { icon: "slash", color: DARK.muted, label: tj.notifTypeOfferRejected },
+    job_scheduled: { icon: "calendar", color: DARK.blue, label: tj.notifTypeJobScheduled },
+    cancellation_requested: { icon: "alert-circle", color: DARK.amber, label: tj.notifTypeCancellationRequested },
+    cancellation_approved: { icon: "x-circle", color: DARK.muted, label: tj.notifTypeCancellationApproved },
+    cancellation_rejected: { icon: "rotate-ccw", color: DARK.blue, label: tj.notifTypeCancellationRejected },
+    request_update: { icon: "inbox", color: DARK.muted, label: tj.notifTypeRequestUpdate },
   };
 }
 
@@ -48,7 +55,7 @@ export default function NotificationsScreen() {
   const insets = useSafeAreaInsets();
   const { notifications, unreadCount, isLoading, markRead, markAllRead } = useNotifications();
   const { t, isRTL } = useI18n();
-  const typeConfig = buildTypeConfig(t.business);
+  const typeConfig = buildTypeConfig(t.business, t.jobFlow);
 
   const sorted = [...notifications].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
@@ -56,12 +63,8 @@ export default function NotificationsScreen() {
 
   const handlePress = (n: AppNotification) => {
     markRead(n.id);
-    const data = n.data as Record<string, string> | undefined;
-    if (n.type === "offer_accepted" && data?.jobId) {
-      router.push({ pathname: "/business/jobs" as any });
-    } else if (n.type === "new_message" && data?.jobId) {
-      router.push({ pathname: "/chat", params: { jobId: data.jobId } } as any);
-    }
+    const route = notificationRoute(n.type, n.data, "business");
+    if (route) router.push(route);
   };
 
   return (

@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { CustomerStatus } from "@/types";
 import React, {
   createContext,
   useCallback,
@@ -49,6 +50,9 @@ export interface ServiceRequest {
   acceptedOfferId?: string;
   expiresAt: string;
   cancelledAt?: string | null;
+  /** Customer-facing status derived by the server from the request, offer and job workflows. */
+  displayStatus?: CustomerStatus;
+  jobId?: string | null;
   createdAt: string;
 }
 

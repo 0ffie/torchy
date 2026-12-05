@@ -1,17 +1,19 @@
 import { Router } from "express";
 import { z } from "zod";
-import { db, offers, serviceRequests, businesses, jobs, users, payments } from "@workspace/db";
+import { db, offers, serviceRequests, businesses, jobs, jobStatusHistory, users, payments } from "@workspace/db";
 import { eq, and, ne, inArray, gt, sql } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middleware/requireAuth";
-import { createNotification } from "../lib/notifications";
+import { createNotification, notifyBusinessOwners } from "../lib/notifications";
 import { expireOverdueRequests } from "../lib/requestLifecycle";
+import { notifyJobStatusChange } from "../lib/jobStatusNotifications";
 
 const router = Router();
 
 const CreateOfferSchema = z.object({
   price: z.number().positive(),
   etaMinutes: z.number().int().positive(),
-  message: z.string().min(1),
+  // Optional in the app's offer form, so an empty message is valid.
+  message: z.string().trim().max(1000).default(""),
   includedServices: z.array(z.string()).default([]),
   currency: z.string().default("USD"),
 });
@@ -251,10 +253,11 @@ router.post("/offers/:id/accept", requireAuth, requireRole("customer"), async (r
         .returning();
       if (!acceptedOffer) throw new Error("Offer changed while accepting");
 
-      await tx
+      const otherOffers = await tx
         .update(offers)
         .set({ status: "rejected" })
-        .where(and(eq(offers.requestId, offer.requestId), ne(offers.id, offerId), eq(offers.status, "pending")));
+        .where(and(eq(offers.requestId, offer.requestId), ne(offers.id, offerId), eq(offers.status, "pending")))
+        .returning({ businessId: offers.businessId });
 
       const [createdJob] = await tx
         .insert(jobs)
@@ -267,6 +270,8 @@ router.post("/offers/:id/accept", requireAuth, requireRole("customer"), async (r
         })
         .returning();
 
+      await tx.insert(jobStatusHistory).values({ jobId: createdJob!.id, status: "waiting", note: "offer accepted" });
+
       await tx
         .insert(payments)
         .values({
@@ -276,7 +281,7 @@ router.post("/offers/:id/accept", requireAuth, requireRole("customer"), async (r
           status: "pending",
         });
 
-      return { kind: "accepted" as const, offer, serviceRequest, createdJob: createdJob! };
+      return { kind: "accepted" as const, offer, serviceRequest, createdJob: createdJob!, otherOffers };
     });
 
     if (result.kind === "not-found") {
@@ -296,17 +301,18 @@ router.post("/offers/:id/accept", requireAuth, requireRole("customer"), async (r
       return;
     }
 
-    const { offer, serviceRequest, createdJob } = result;
+    const { offer, serviceRequest, createdJob, otherOffers } = result;
 
     const [customer] = await db.select().from(users).where(eq(users.id, serviceRequest.customerId)).limit(1);
     const [business] = await db.select().from(businesses).where(eq(businesses.id, offer.businessId)).limit(1);
 
-    await createNotification(
-      business!.ownerId,
-      "offer_accepted",
-      "Offer accepted!",
-      `${customer?.name ?? "A customer"} accepted your offer. Head to your jobs to get started.`,
-      { jobId: createdJob.id.toString(), requestId: offer.requestId.toString() }
+    await notifyJobStatusChange(createdJob, "pending");
+    await notifyBusinessOwners(
+      otherOffers.map((o) => o.businessId),
+      "offer_rejected",
+      "Offer not selected",
+      "The customer chose another provider for this request.",
+      { requestId: offer.requestId.toString() },
     );
 
     res.json({
@@ -323,6 +329,8 @@ router.post("/offers/:id/accept", requireAuth, requireRole("customer"), async (r
         price: offer.price,
         currency: offer.currency,
         status: "pending",
+        displayStatus: "accepted",
+        cancellationStatus: createdJob.cancellationStatus,
         isPaid: false,
         createdAt: createdJob.createdAt.toISOString(),
         updatedAt: createdJob.updatedAt.toISOString(),
@@ -381,7 +389,8 @@ router.post("/offers/:id/reject", requireAuth, requireRole("customer"), async (r
         .returning({ id: offers.id });
       if (!rejected) return { kind: "unavailable" as const };
 
-      return { kind: "rejected" as const };
+      // Only this offer is rejected; the request stays open to other providers.
+      return { kind: "rejected" as const, offer };
     });
 
     if (result.kind === "not-found") {
@@ -399,6 +408,17 @@ router.post("/offers/:id/reject", requireAuth, requireRole("customer"), async (r
     if (result.kind === "unavailable") {
       res.status(409).json({ error: "Offer is no longer available", code: "REQUEST_UNAVAILABLE" });
       return;
+    }
+
+    const [business] = await db.select().from(businesses).where(eq(businesses.id, result.offer.businessId)).limit(1);
+    if (business) {
+      await createNotification(
+        business.ownerId,
+        "offer_rejected",
+        "Offer declined",
+        "The customer declined your offer for this request.",
+        { requestId: result.offer.requestId.toString(), offerId: offerId.toString() }
+      );
     }
 
     res.json({ ok: true });

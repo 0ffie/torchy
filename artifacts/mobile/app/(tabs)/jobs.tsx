@@ -16,7 +16,8 @@ import { useI18n } from "@/context/I18nContext";
 import { LOCALE_CODES } from "@/i18n";
 import { buildApiClient } from "@/lib/api";
 import Colors from "@/constants/colors";
-import type { MockJob, JobStatus } from "@/types";
+import type { MockJob, JobStatus, CustomerStatus } from "@/types";
+import { customerStatusLabel, customerStatusStyle } from "@/constants/customerStatus";
 import { useTorchy } from "@/context/TorchyContext";
 import RequestCard from "@/components/RequestCard";
 
@@ -34,10 +35,10 @@ const API_TO_MOCK_STATUS: Record<string, JobStatus> = {
 };
 
 const STATUS_MAP: Record<Tab, JobStatus[]> = {
-  active: ["accepted", "in_progress"],
+  active: ["pending", "accepted", "in_progress"],
   scheduled: ["scheduled"],
   completed: ["completed"],
-  cancelled: ["cancelled"],
+  cancelled: ["cancelled", "rejected"],
 };
 
 interface ApiJob {
@@ -53,6 +54,7 @@ interface ApiJob {
   price: number;
   currency: string;
   status: string;
+  displayStatus?: CustomerStatus;
   isPaid: boolean;
   createdAt: string;
   updatedAt: string;
@@ -85,7 +87,7 @@ export default function JobsScreen() {
 
   const bookedJobs: MockJob[] = apiJobs.map((job) => {
     const createdDate = new Date(job.createdAt);
-    const mockStatus = API_TO_MOCK_STATUS[job.status] ?? "accepted";
+    const mockStatus = job.displayStatus ?? API_TO_MOCK_STATUS[job.status] ?? "accepted";
     return {
       id: job.id,
       serviceType: job.category as any,
@@ -120,6 +122,7 @@ export default function JobsScreen() {
   const statuses = STATUS_MAP[activeTab];
   const filtered = bookedJobs.filter((j) => statuses.includes(j.status));
   const requestsForTab = (tab: Tab) => requests.filter((request) => {
+    if (request.displayStatus) return STATUS_MAP[tab].includes(request.displayStatus);
     if (tab === "active") {
       return request.status === "broadcasting" || request.status === "receiving_offers";
     }
@@ -127,7 +130,7 @@ export default function JobsScreen() {
     if (tab === "cancelled") {
       return request.status === "cancelled" || request.status === "expired";
     }
-    return request.status === "scheduled";
+    return false;
   });
   const filteredRequests = requestsForTab(activeTab);
   const jobRequestIds = new Set(bookedJobs.map((job) => job.requestId));
@@ -135,7 +138,7 @@ export default function JobsScreen() {
     bookedJobs.length + requests.filter((request) => !jobRequestIds.has(request.id)).length;
 
   const handleJobPress = (job: MockJob) => {
-    if (job.status === "in_progress" || job.status === "accepted") {
+    if (job.status === "pending" || job.status === "in_progress" || job.status === "accepted" || job.status === "scheduled") {
       router.push({
         pathname: "/tracking",
         params: {
@@ -264,14 +267,10 @@ export default function JobsScreen() {
                   <RequestCard
                     key={request.id}
                     request={request}
-                    onPress={
-                      request.status === "broadcasting" || request.status === "receiving_offers"
-                        ? () => router.push({
-                            pathname: "/offers",
-                            params: { requestId: request.id },
-                          })
-                        : undefined
-                    }
+                    onPress={() => router.push({
+                      pathname: "/request-status",
+                      params: { requestId: request.id },
+                    })}
                   />
                 ))}
               </View>
@@ -290,21 +289,8 @@ export default function JobsScreen() {
 
 function JobCard({ job, onPress }: { job: MockJob; onPress: () => void }) {
   const { t } = useI18n();
-  const STATUS_LABELS = t.jobs.statusLabels as Record<JobStatus, string>;
-
-  const STATUS_COLORS: Record<JobStatus, { color: string; bg: string }> = {
-    analyzing: { color: "#8A94A6", bg: "#F0F2F5" },
-    broadcasting: { color: "#246BFD", bg: "#EEF4FF" },
-    receiving_offers: { color: "#FFB020", bg: "#FFF8EC" },
-    accepted: { color: "#FF5A1F", bg: "#FFF0EB" },
-    in_progress: { color: "#246BFD", bg: "#EEF4FF" },
-    completed: { color: "#22C55E", bg: "#F0FDF4" },
-    cancelled: { color: "#EF4444", bg: "#FEF2F2" },
-    scheduled: { color: "#8B5CF6", bg: "#F5F3FF" },
-  };
-
-  const statusConfig = STATUS_COLORS[job.status] ?? STATUS_COLORS.completed;
-  const statusLabel = STATUS_LABELS[job.status] ?? job.status;
+  const statusConfig = customerStatusStyle(job.status);
+  const statusLabel = customerStatusLabel(t, job.status);
 
   return (
     <Pressable
@@ -415,10 +401,14 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     color: Colors.light.mutedForeground,
   },
+  // Size to the tabs' content instead of a fixed height, so labels are not clipped
+  // when the system font size is enlarged. flexGrow: 0 stops the horizontal
+  // ScrollView from stretching to fill the screen vertically.
   tabsScroll: {
+    flexGrow: 0,
+    flexShrink: 0,
     borderBottomWidth: 1,
     borderBottomColor: Colors.light.border,
-    maxHeight: 48,
   },
   tabs: { paddingHorizontal: 16, gap: 4 },
   tabBtn: {
@@ -432,11 +422,13 @@ const styles = StyleSheet.create({
   },
   tabLabel: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
   tabBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    width: 20,
+    height: 20,
+    alignItems: "center",
+    justifyContent: "center",
     borderRadius: 100,
   },
-  tabBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  tabBadgeText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
   list: { padding: 16 },
   requestHistory: { marginTop: 4 },
   globalEmpty: {

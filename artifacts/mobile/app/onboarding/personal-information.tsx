@@ -100,7 +100,7 @@ export default function OnboardingPersonalInfoScreen() {
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: Colors.light.background }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior="padding"
     >
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <View style={styles.stepBadge}>

@@ -215,7 +215,7 @@ router.get("/businesses/me/stats", requireAuth, requireRole("business"), async (
       .where(eq(jobs.businessId, business.id));
 
     const activeJobs = allBusinessJobs.filter(
-      (j) => !["completed", "cancelled"].includes(j.status)
+      (j) => !["completed", "cancelled", "declined"].includes(j.status)
     ).length;
 
     const allOpenRequests = await db

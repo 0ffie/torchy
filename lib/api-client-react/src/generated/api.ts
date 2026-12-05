@@ -39,7 +39,9 @@ import type {
   ForgotPasswordRequest,
   GetBusinessRequestFeedParams,
   HealthStatus,
+  JobCancellationRequest,
   JobResponse,
+  JobScheduleRequest,
   LoginRequest,
   LogoutOk,
   MessageResponse,
@@ -1700,6 +1702,508 @@ export const useUpdateJobStatus = <TError = ErrorType<UnauthorizedResponse | For
         TContext
       > => {
       return useMutation(getUpdateJobStatusMutationOptions(options));
+    }
+
+export const getProposeJobScheduleUrl = (id: string,) => {
+
+
+
+
+  return `/api/jobs/${id}/schedule`
+}
+
+/**
+ * @summary Propose a service date and time (business only)
+ */
+export const proposeJobSchedule = async (id: string,
+    jobScheduleRequest: JobScheduleRequest, options?: RequestInit): Promise<JobResponse> => {
+
+  return customFetch<JobResponse>(getProposeJobScheduleUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(jobScheduleRequest)
+  }
+);}
+
+
+
+
+
+export const getProposeJobScheduleMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proposeJobSchedule>>, TError,{id: string;data: BodyType<JobScheduleRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof proposeJobSchedule>>, TError,{id: string;data: BodyType<JobScheduleRequest>}, TContext> => {
+
+const mutationKey = ['proposeJobSchedule'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof proposeJobSchedule>>, {id: string;data: BodyType<JobScheduleRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  proposeJobSchedule(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProposeJobScheduleMutationResult = NonNullable<Awaited<ReturnType<typeof proposeJobSchedule>>>
+    export type ProposeJobScheduleMutationBody = BodyType<JobScheduleRequest>
+    export type ProposeJobScheduleMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>
+
+    /**
+ * @summary Propose a service date and time (business only)
+ */
+export const useProposeJobSchedule = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proposeJobSchedule>>, TError,{id: string;data: BodyType<JobScheduleRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof proposeJobSchedule>>,
+        TError,
+        {id: string;data: BodyType<JobScheduleRequest>},
+        TContext
+      > => {
+      return useMutation(getProposeJobScheduleMutationOptions(options));
+    }
+
+export const getConfirmJobScheduleUrl = (id: string,) => {
+
+
+
+
+  return `/api/jobs/${id}/schedule/confirm`
+}
+
+/**
+ * @summary Confirm the proposed service date and time (customer only)
+ */
+export const confirmJobSchedule = async (id: string,
+    jobScheduleRequest: JobScheduleRequest, options?: RequestInit): Promise<JobResponse> => {
+
+  return customFetch<JobResponse>(getConfirmJobScheduleUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(jobScheduleRequest)
+  }
+);}
+
+
+
+
+
+export const getConfirmJobScheduleMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmJobSchedule>>, TError,{id: string;data: BodyType<JobScheduleRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmJobSchedule>>, TError,{id: string;data: BodyType<JobScheduleRequest>}, TContext> => {
+
+const mutationKey = ['confirmJobSchedule'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmJobSchedule>>, {id: string;data: BodyType<JobScheduleRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  confirmJobSchedule(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmJobScheduleMutationResult = NonNullable<Awaited<ReturnType<typeof confirmJobSchedule>>>
+    export type ConfirmJobScheduleMutationBody = BodyType<JobScheduleRequest>
+    export type ConfirmJobScheduleMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>
+
+    /**
+ * @summary Confirm the proposed service date and time (customer only)
+ */
+export const useConfirmJobSchedule = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmJobSchedule>>, TError,{id: string;data: BodyType<JobScheduleRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof confirmJobSchedule>>,
+        TError,
+        {id: string;data: BodyType<JobScheduleRequest>},
+        TContext
+      > => {
+      return useMutation(getConfirmJobScheduleMutationOptions(options));
+    }
+
+export const getRequestJobCancellationUrl = (id: string,) => {
+
+
+
+
+  return `/api/jobs/${id}/cancellation`
+}
+
+/**
+ * Before the provider sets off (Accepted or Scheduled) the job is cancelled immediately. Once service has started (In Progress) this records a cancellation request that the provider must approve or reject. Completed and cancelled jobs return 409.
+ * @summary Cancel an active job (customer only)
+ */
+export const requestJobCancellation = async (id: string,
+    jobCancellationRequest?: JobCancellationRequest, options?: RequestInit): Promise<JobResponse> => {
+
+  return customFetch<JobResponse>(getRequestJobCancellationUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(jobCancellationRequest)
+  }
+);}
+
+
+
+
+
+export const getRequestJobCancellationMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestJobCancellation>>, TError,{id: string;data?: BodyType<JobCancellationRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestJobCancellation>>, TError,{id: string;data?: BodyType<JobCancellationRequest>}, TContext> => {
+
+const mutationKey = ['requestJobCancellation'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestJobCancellation>>, {id: string;data?: BodyType<JobCancellationRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  requestJobCancellation(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestJobCancellationMutationResult = NonNullable<Awaited<ReturnType<typeof requestJobCancellation>>>
+    export type RequestJobCancellationMutationBody = BodyType<JobCancellationRequest> | undefined
+    export type RequestJobCancellationMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>
+
+    /**
+ * @summary Cancel an active job (customer only)
+ */
+export const useRequestJobCancellation = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestJobCancellation>>, TError,{id: string;data?: BodyType<JobCancellationRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof requestJobCancellation>>,
+        TError,
+        {id: string;data?: BodyType<JobCancellationRequest>},
+        TContext
+      > => {
+      return useMutation(getRequestJobCancellationMutationOptions(options));
+    }
+
+export const getApproveJobCancellationUrl = (id: string,) => {
+
+
+
+
+  return `/api/jobs/${id}/cancellation/approve`
+}
+
+/**
+ * @summary Approve the customer's cancellation request (business only)
+ */
+export const approveJobCancellation = async (id: string, options?: RequestInit): Promise<JobResponse> => {
+
+  return customFetch<JobResponse>(getApproveJobCancellationUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getApproveJobCancellationMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveJobCancellation>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveJobCancellation>>, TError,{id: string}, TContext> => {
+
+const mutationKey = ['approveJobCancellation'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveJobCancellation>>, {id: string}> = (props) => {
+          const {id} = props ?? {};
+
+          return  approveJobCancellation(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveJobCancellationMutationResult = NonNullable<Awaited<ReturnType<typeof approveJobCancellation>>>
+
+    export type ApproveJobCancellationMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>
+
+    /**
+ * @summary Approve the customer's cancellation request (business only)
+ */
+export const useApproveJobCancellation = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveJobCancellation>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof approveJobCancellation>>,
+        TError,
+        {id: string},
+        TContext
+      > => {
+      return useMutation(getApproveJobCancellationMutationOptions(options));
+    }
+
+export const getRejectJobCancellationUrl = (id: string,) => {
+
+
+
+
+  return `/api/jobs/${id}/cancellation/reject`
+}
+
+/**
+ * @summary Reject the customer's cancellation request; the job stays active (business only)
+ */
+export const rejectJobCancellation = async (id: string, options?: RequestInit): Promise<JobResponse> => {
+
+  return customFetch<JobResponse>(getRejectJobCancellationUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRejectJobCancellationMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectJobCancellation>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof rejectJobCancellation>>, TError,{id: string}, TContext> => {
+
+const mutationKey = ['rejectJobCancellation'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof rejectJobCancellation>>, {id: string}> = (props) => {
+          const {id} = props ?? {};
+
+          return  rejectJobCancellation(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RejectJobCancellationMutationResult = NonNullable<Awaited<ReturnType<typeof rejectJobCancellation>>>
+
+    export type RejectJobCancellationMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>
+
+    /**
+ * @summary Reject the customer's cancellation request; the job stays active (business only)
+ */
+export const useRejectJobCancellation = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectJobCancellation>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof rejectJobCancellation>>,
+        TError,
+        {id: string},
+        TContext
+      > => {
+      return useMutation(getRejectJobCancellationMutationOptions(options));
+    }
+
+export const getAcceptJobUrl = (id: string,) => {
+
+
+
+
+  return `/api/jobs/${id}/accept`
+}
+
+/**
+ * @summary Accept the offer the customer chose; the request becomes Accepted (business only)
+ */
+export const acceptJob = async (id: string, options?: RequestInit): Promise<JobResponse> => {
+
+  return customFetch<JobResponse>(getAcceptJobUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getAcceptJobMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptJob>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acceptJob>>, TError,{id: string}, TContext> => {
+
+const mutationKey = ['acceptJob'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acceptJob>>, {id: string}> = (props) => {
+          const {id} = props ?? {};
+
+          return  acceptJob(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcceptJobMutationResult = NonNullable<Awaited<ReturnType<typeof acceptJob>>>
+
+    export type AcceptJobMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>
+
+    /**
+ * @summary Accept the offer the customer chose; the request becomes Accepted (business only)
+ */
+export const useAcceptJob = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptJob>>, TError,{id: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof acceptJob>>,
+        TError,
+        {id: string},
+        TContext
+      > => {
+      return useMutation(getAcceptJobMutationOptions(options));
+    }
+
+export const getDeclineJobUrl = (id: string,) => {
+
+
+
+
+  return `/api/jobs/${id}/decline`
+}
+
+/**
+ * @summary Decline the offer the customer chose; the request becomes Rejected (business only)
+ */
+export const declineJob = async (id: string,
+    jobCancellationRequest?: JobCancellationRequest, options?: RequestInit): Promise<JobResponse> => {
+
+  return customFetch<JobResponse>(getDeclineJobUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(jobCancellationRequest)
+  }
+);}
+
+
+
+
+
+export const getDeclineJobMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof declineJob>>, TError,{id: string;data?: BodyType<JobCancellationRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof declineJob>>, TError,{id: string;data?: BodyType<JobCancellationRequest>}, TContext> => {
+
+const mutationKey = ['declineJob'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof declineJob>>, {id: string;data?: BodyType<JobCancellationRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  declineJob(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeclineJobMutationResult = NonNullable<Awaited<ReturnType<typeof declineJob>>>
+    export type DeclineJobMutationBody = BodyType<JobCancellationRequest> | undefined
+    export type DeclineJobMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>
+
+    /**
+ * @summary Decline the offer the customer chose; the request becomes Rejected (business only)
+ */
+export const useDeclineJob = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof declineJob>>, TError,{id: string;data?: BodyType<JobCancellationRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof declineJob>>,
+        TError,
+        {id: string;data?: BodyType<JobCancellationRequest>},
+        TContext
+      > => {
+      return useMutation(getDeclineJobMutationOptions(options));
     }
 
 export const getGetBusinessProfileUrl = () => {

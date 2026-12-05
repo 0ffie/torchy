@@ -26,6 +26,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { PushNotificationBridge } from "@/components/PushNotificationBridge";
 import { TorchyProvider } from "@/context/TorchyContext";
 import { ProfileProvider, useProfile } from "@/context/ProfileContext";
 import { BusinessProvider, useBusiness } from "@/context/BusinessContext";
@@ -202,6 +203,7 @@ function RootLayoutNav({ onboarded, langSelected }: { onboarded: boolean; langSe
         <Stack.Screen name="offers" options={{ headerShown: false }} />
         <Stack.Screen name="offer-details" options={{ headerShown: false }} />
         <Stack.Screen name="tracking" options={{ headerShown: false }} />
+        <Stack.Screen name="request-status" options={{ headerShown: false, animation: "slide_from_right" }} />
         <Stack.Screen name="review" options={{ headerShown: false }} />
         <Stack.Screen name="notifications" options={{ headerShown: false, animation: "slide_from_right" }} />
         <Stack.Screen name="chat" options={{ headerShown: false, animation: "slide_from_right" }} />
@@ -350,6 +352,7 @@ export default function RootLayout() {
                           <BusinessProvider>
                             <GestureHandlerRootView style={{ flex: 1 }}>
                               <AuthGate>
+                                <PushNotificationBridge />
                                 <RootLayoutNav onboarded={onboarded ?? false} langSelected={langSelected ?? false} />
                               </AuthGate>
                             </GestureHandlerRootView>

@@ -4,6 +4,8 @@ import { Feather } from "@expo/vector-icons";
 import { useColors } from "@/hooks/useColors";
 import ServiceBadge from "./ServiceBadge";
 import type { ServiceRequest } from "@/context/TorchyContext";
+import { useI18n } from "@/context/I18nContext";
+import { customerStatusLabel, customerStatusStyle } from "@/constants/customerStatus";
 
 interface RequestCardProps {
   request: ServiceRequest;
@@ -36,7 +38,14 @@ function formatTime(iso: string): string {
 
 export default function RequestCard({ request, onPress }: RequestCardProps) {
   const colors = useColors();
-  const config = STATUS_CONFIG[request.status] ?? STATUS_CONFIG.cancelled;
+  const { t } = useI18n();
+  const config = request.displayStatus
+    ? {
+        label: customerStatusLabel(t, request.displayStatus),
+        color: customerStatusStyle(request.displayStatus).color,
+        icon: customerStatusStyle(request.displayStatus).icon,
+      }
+    : STATUS_CONFIG[request.status] ?? STATUS_CONFIG.cancelled;
   const timestamp =
     request.status === "cancelled" && request.cancelledAt
       ? `Cancelled ${formatTime(request.cancelledAt)}`

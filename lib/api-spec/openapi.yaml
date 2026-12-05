@@ -555,6 +555,251 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /jobs/{id}/schedule:
+    post:
+      operationId: proposeJobSchedule
+      tags: [jobs]
+      summary: Propose a service date and time (business only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JobScheduleRequest"
+      responses:
+        "200":
+          description: Updated job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /jobs/{id}/schedule/confirm:
+    post:
+      operationId: confirmJobSchedule
+      tags: [jobs]
+      summary: Confirm the proposed service date and time (customer only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JobScheduleRequest"
+      responses:
+        "200":
+          description: Updated job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /jobs/{id}/cancellation:
+    post:
+      operationId: requestJobCancellation
+      tags: [jobs]
+      summary: Cancel an active job (customer only)
+      description: >-
+        Before the provider sets off (Accepted or Scheduled) the job is cancelled immediately.
+        Once service has started (In Progress) this records a cancellation request that the
+        provider must approve or reject. Completed and cancelled jobs return 409.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JobCancellationRequest"
+      responses:
+        "200":
+          description: Updated job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /jobs/{id}/cancellation/approve:
+    post:
+      operationId: approveJobCancellation
+      tags: [jobs]
+      summary: Approve the customer's cancellation request (business only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Updated job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /jobs/{id}/cancellation/reject:
+    post:
+      operationId: rejectJobCancellation
+      tags: [jobs]
+      summary: Reject the customer's cancellation request; the job stays active (business only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Updated job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /jobs/{id}/accept:
+    post:
+      operationId: acceptJob
+      tags: [jobs]
+      summary: Accept the offer the customer chose; the request becomes Accepted (business only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Updated job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /jobs/{id}/decline:
+    post:
+      operationId: declineJob
+      tags: [jobs]
+      summary: Decline the offer the customer chose; the request becomes Rejected (business only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JobCancellationRequest"
+      responses:
+        "200":
+          description: Updated job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /businesses/me:
     get:
       operationId: getBusinessProfile
@@ -1175,6 +1420,11 @@ components:
           nullable: true
         status:
           type: string
+        displayStatus:
+          $ref: "#/components/schemas/CustomerStatus"
+        jobId:
+          type: string
+          nullable: true
         offers:
           type: array
           items:
@@ -1305,13 +1555,65 @@ components:
           type: string
         status:
           type: string
+          description: Tracking stage (pending, on_the_way, arrived, in_progress, completed, cancelled)
+        displayStatus:
+          $ref: "#/components/schemas/CustomerStatus"
+        scheduledDate:
+          type: string
+          nullable: true
+          description: Proposed service date (YYYY-MM-DD)
+        scheduledTime:
+          type: string
+          nullable: true
+          description: Proposed service time (HH:MM)
+        scheduleProposedAt:
+          type: string
+          nullable: true
+        scheduleConfirmedAt:
+          type: string
+          nullable: true
+        cancellationStatus:
+          type: string
+          enum: [none, requested, approved, rejected]
+        cancellationReason:
+          type: string
+          nullable: true
+        cancellationRequestedAt:
+          type: string
+          nullable: true
+        cancellationResolvedAt:
+          type: string
+          nullable: true
         isPaid:
           type: boolean
         createdAt:
           type: string
         updatedAt:
           type: string
-      required: [id, requestId, offerId, customerId, businessId, customerName, title, category, price, currency, status, isPaid, createdAt, updatedAt]
+      required: [id, requestId, offerId, customerId, businessId, customerName, title, category, price, currency, status, displayStatus, cancellationStatus, isPaid, createdAt, updatedAt]
+
+    CustomerStatus:
+      type: string
+      description: Customer-facing status derived from the request, offer and job workflows
+      enum: [pending, accepted, scheduled, in_progress, completed, cancelled, rejected]
+
+    JobScheduleRequest:
+      type: object
+      properties:
+        date:
+          type: string
+          description: YYYY-MM-DD
+        time:
+          type: string
+          description: HH:MM (24h)
+      required: [date, time]
+
+    JobCancellationRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
 
     UpdateJobStatusRequest:
       type: object
@@ -1622,7 +1924,7 @@ components:
           type: string
         type:
           type: string
-          enum: [new_offer, offer_accepted, new_message, provider_arriving, job_completed, payment_received, job_update]
+          enum: [new_offer, offer_accepted, new_message, provider_arriving, job_completed, payment_received, job_update, offer_rejected, job_scheduled, cancellation_requested, cancellation_approved, cancellation_rejected, request_update]
         title:
           type: string
         body:

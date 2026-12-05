@@ -18,6 +18,7 @@ import * as Haptics from "expo-haptics";
 import { useTorchy } from "@/context/TorchyContext";
 import OfferCard from "@/components/OfferCard";
 import { TorchyMap } from "@/components/maps/TorchyMap";
+import { CustomerStatusTimeline } from "@/components/feedback/CustomerStatusTimeline";
 import Colors from "@/constants/colors";
 import { useAuth } from "@/context/AuthContext";
 import { buildApiClient } from "@/lib/api";
@@ -274,6 +275,7 @@ export default function OffersScreen() {
 
         {/* Content */}
         <View style={styles.offersList}>
+          <CustomerStatusTimeline status={liveRequest?.displayStatus} />
           {isUnavailable && liveRequest ? (
             <View style={styles.unavailableBanner}>
               <Feather

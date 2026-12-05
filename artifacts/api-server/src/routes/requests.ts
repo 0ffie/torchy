@@ -1,9 +1,11 @@
 import { Router } from "express";
 import { z } from "zod";
-import { db, serviceRequests, offers, businesses } from "@workspace/db";
+import { db, serviceRequests, offers, businesses, jobs } from "@workspace/db";
 import { eq, and, desc, inArray, gt } from "drizzle-orm";
 import { requireAuth } from "../middleware/requireAuth";
 import { expireOverdueRequests } from "../lib/requestLifecycle";
+import { requestCustomerStatus } from "../lib/customerStatus";
+import { notifyBusinessOwners } from "../lib/notifications";
 
 const router = Router();
 
@@ -61,6 +63,16 @@ async function formatRequest(req: typeof serviceRequests.$inferSelect, includeOf
     }));
   }
 
+  const offerStatuses = (
+    await db.select({ status: offers.status }).from(offers).where(eq(offers.requestId, req.id))
+  ).map((o) => o.status);
+  const [job] = await db
+    .select()
+    .from(jobs)
+    .where(eq(jobs.requestId, req.id))
+    .orderBy(desc(jobs.createdAt))
+    .limit(1);
+
   return {
     id: req.id.toString(),
     userMessage: req.description,
@@ -69,6 +81,8 @@ async function formatRequest(req: typeof serviceRequests.$inferSelect, includeOf
     summary: req.summary ?? req.description,
     followUpQuestion: null,
     status: mapDbStatus(req.status),
+    displayStatus: requestCustomerStatus(req, offerStatuses, job ?? null),
+    jobId: job?.id.toString() ?? null,
     offers: offerList,
     acceptedOfferId: null as string | null,
     expiresAt: req.expiresAt.toISOString(),
@@ -124,9 +138,6 @@ router.get("/requests", requireAuth, async (req, res) => {
     const withAccepted = await Promise.all(
       formatted.map(async (r, i) => {
         const row = rows[i]!;
-        const acceptedOffer = (r.offers as { id: string }[]).find(
-          (_o) => row.status === "accepted" || row.status === "in_progress" || row.status === "completed"
-        );
         const acceptedRow = await db
           .select()
           .from(offers)
@@ -262,12 +273,13 @@ router.post("/requests/:id/cancel", requireAuth, async (req, res) => {
 
       if (!updated) return null;
 
-      await tx
+      const cancelledOffers = await tx
         .update(offers)
         .set({ status: "cancelled" })
-        .where(and(eq(offers.requestId, id), eq(offers.status, "pending")));
+        .where(and(eq(offers.requestId, id), eq(offers.status, "pending")))
+        .returning({ businessId: offers.businessId });
 
-      return updated;
+      return { ...updated, cancelledOffers };
     });
 
     if (!cancelled) {
@@ -286,7 +298,16 @@ router.post("/requests/:id/cancel", requireAuth, async (req, res) => {
       return;
     }
 
-    res.json(await formatRequest(cancelled, true));
+    const { cancelledOffers, ...cancelledRequest } = cancelled;
+    await notifyBusinessOwners(
+      cancelledOffers.map((o) => o.businessId),
+      "request_update",
+      "Request cancelled",
+      `The customer cancelled "${cancelledRequest.summary ?? cancelledRequest.category}". Your offer is no longer active.`,
+      { requestId: id.toString() },
+    );
+
+    res.json(await formatRequest(cancelledRequest, true));
   } catch (err) {
     req.log.error({ err }, "Failed to cancel request");
     res.status(500).json({ error: "Failed to cancel request" });

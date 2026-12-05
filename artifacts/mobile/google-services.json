@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "399191750021",
+    "project_id": "torchy-android-fa008",
+    "storage_bucket": "torchy-android-fa008.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:399191750021:android:284808299de5da43c640ec",
+        "android_client_info": {
+          "package_name": "com.gettorchy.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyByb2Hlay_kRuntiB4vGVMw6d79-mxCHA0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
