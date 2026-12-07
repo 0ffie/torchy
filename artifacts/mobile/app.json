@@ -17,7 +17,7 @@
       "supportsTablet": false,
       "bundleIdentifier": "Torchy",
       "icon": "./assets/images/icon.png",
-      "buildNumber": "27",
+      "buildNumber": "28",
       "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
         "UIBackgroundModes": ["remote-notification"],

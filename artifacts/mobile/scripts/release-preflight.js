@@ -46,7 +46,16 @@ requireValue(
   production.env?.EXPO_PUBLIC_API_URL,
   "https://gettorchy.com",
 );
-requireValue("Expo entry point", packageConfig.main, "expo-router/entry");
+// index.js registers the FCM background handler before the app mounts, then loads
+// expo-router/entry; accept it only while it still does so.
+if (packageConfig.main === "index.js") {
+  const entrySource = fs.readFileSync(path.join(projectRoot, "index.js"), "utf8");
+  if (!entrySource.includes('require("expo-router/entry")')) {
+    failures.push('Expo entry point: index.js must require("expo-router/entry")');
+  }
+} else {
+  requireValue("Expo entry point", packageConfig.main, "expo-router/entry");
+}
 
 for (const bannedPackage of [
   "react-native-reanimated",
@@ -121,7 +130,11 @@ if (!versionIsNewerThanRejected) {
 }
 
 requireValue("Clean migration app version", expo.version, "1.2.4");
-requireValue("Clean migration iOS build number", ios.buildNumber, "27");
+// App Store Connect never accepts a build number twice, so require 27 (the clean
+// migration build) or later rather than exactly 27.
+if (!/^\d+$/.test(String(ios.buildNumber ?? "")) || Number(ios.buildNumber) < 27) {
+  failures.push(`iOS build number must be a whole number >= 27; received ${JSON.stringify(ios.buildNumber)}`);
+}
 
 if (failures.length > 0) {
   console.error("Torchy production build preflight failed:");

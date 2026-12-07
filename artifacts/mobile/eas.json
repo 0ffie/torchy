@@ -4,6 +4,12 @@
     "appVersionSource": "local"
   },
   "build": {
+    "staging": {
+      "distribution": "store",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://torchy-staging.replit.app"
+      }
+    },
     "production": {
       "distribution": "store",
       "android": {
@@ -16,6 +22,7 @@
     }
   },
   "submit": {
+    "staging": {},
     "production": {}
   }
 }
